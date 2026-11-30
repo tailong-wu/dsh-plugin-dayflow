@@ -373,6 +373,41 @@ export interface PanelCaptureEnableResponse {
   restart: boolean;
 }
 
+/** Where the first-run analysis setup may send captured frames. */
+export type PanelAnalysisSetupConsent = 'cloud' | 'local';
+
+/**
+ * Body the panel sends to enable analysis in one write.
+ *
+ * `consent` is required and cannot be `none`: the setup click is the user's
+ * explicit decision to analyse, so it must name where frames may go. The pair
+ * is optional; a body without it falls back to the host's default model
+ * selection, which is how the first-run card avoids pinning a stale pair.
+ */
+export interface PanelAnalysisSetupRequest {
+  /** Where analysis may send frames: the cloud provider or an on-machine one. */
+  consent: PanelAnalysisSetupConsent;
+  /** Provider id; omitted reads the host's current default selection. */
+  provider?: string;
+  /** Model id; omitted reads the host's current default selection. */
+  model?: string;
+}
+
+/**
+ * Answer to a successful analysis setup: the profile's `analysis` block now
+ * carries the consent and a complete provider/model pair.
+ *
+ * Like the capture enable, this is a configuration write, so the plugin
+ * restarts to mount its worker; the panel must reload after this answer
+ * instead of polling the old instance.
+ */
+export interface PanelAnalysisSetupResponse {
+  /** The profile's analysis consent is now `cloud` or `local`. */
+  enabled: boolean;
+  /** The configuration change restarts the plugin, so the panel should reload. */
+  restart: boolean;
+}
+
 /**
  * The analysis status line's answer: job counts, the day's call and token
  * budgets, the worker's state, and the consent gate's blocked reason.
@@ -455,6 +490,9 @@ export const PANEL_CAPTURE_PAUSE_PATH = '/api/dayflow/capture/pause';
 
 /** Exact Fetch route for the analysis worker's status and the day's budget ledger. */
 export const PANEL_ANALYSIS_STATUS_PATH = '/api/dayflow/analysis/status';
+
+/** Exact Fetch route that saves the first-run analysis consent and model pair. */
+export const PANEL_ANALYSIS_SETUP_PATH = '/api/dayflow/analysis/setup';
 
 /** Exact Fetch route for the scheduled day/week close's status. */
 export const PANEL_AUTOMATION_STATUS_PATH = '/api/dayflow/automation/status';

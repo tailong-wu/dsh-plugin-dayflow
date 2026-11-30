@@ -42,6 +42,7 @@ import { dayWindowContaining, dayWindowForKey, formatDayKey, timeZoneName, weekW
 import type { DayWindow } from './day.js';
 import { DayflowError, isDayflowError } from './errors.js';
 import {
+  PANEL_ANALYSIS_SETUP_PATH,
   PANEL_ANALYSIS_STATUS_PATH,
   PANEL_AUTOMATION_STATUS_PATH,
   PANEL_CAPTURE_ENABLE_PATH,
@@ -66,6 +67,9 @@ import {
   shiftDayKey,
 } from './panel-contract.js';
 import type {
+  PanelAnalysisSetupConsent,
+  PanelAnalysisSetupRequest,
+  PanelAnalysisSetupResponse,
   PanelAnalysisStatus,
   PanelAutomationStatus,
   PanelAutomationStatusResponse,
@@ -639,6 +643,38 @@ function panelReviewOptions(body: { note?: unknown; forever?: unknown }): { fore
 }
 
 /**
+ * Read the first-run analysis consent from an untrusted JSON body.
+ *
+ * `none` is rejected on purpose: the setup click is the user's explicit
+ * decision to analyse, so it must name where frames may go, and the off state
+ * is the absence of a setup rather than a choice this route stores.
+ * @param value - the body's consent field.
+ * @returns the accepted consent.
+ */
+function panelAnalysisConsent(value: unknown): PanelAnalysisSetupConsent {
+  if (value === 'cloud' || value === 'local') return value;
+  throw new DayflowError('An analysis setup needs a consent of "cloud" or "local".', 'invalid_input');
+}
+
+/**
+ * Read one optional analysis model field from an untrusted JSON body.
+ *
+ * An absent field stays absent so the composition can fill it from the host's
+ * default selection; a present one must be a non-blank string, because the
+ * profile cannot store a blank provider or model.
+ * @param value - the body's `provider` or `model` field.
+ * @param field - the field's name, for the error text.
+ * @returns the trimmed id, or undefined when the body omitted it.
+ */
+function panelAnalysisModelField(value: unknown, field: 'provider' | 'model'): string | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'string' || value.trim() === '') {
+    throw new DayflowError(`An analysis setup needs "${field}" to be a non-empty string when set.`, 'invalid_input');
+  }
+  return value.trim();
+}
+
+/**
  * Read a scan request's optional day count.
  * @param value - the untrusted `days` field.
  * @returns the day count, defaulting to the panel's two-week window.
@@ -816,6 +852,16 @@ export interface PanelRouteOptions {
    * pretending the switch changed.
    */
   enableCapture?: () => Promise<void>;
+  /**
+   * Saves the first-run analysis setup: the user's consent plus the model pair
+   * the worker will call. Only the composition may persist configuration, so it
+   * injects this callback (which reads the host's default model selection when
+   * the body names no pair and edits the current profile patch through the
+   * host's config editor); the route itself never reads or writes the profile
+   * file. Without the callback the route answers a `bridge_error` with the
+   * manual-edit instruction instead of pretending analysis is configured.
+   */
+  setupAnalysis?: (input: PanelAnalysisSetupRequest) => Promise<void>;
 }
 
 /**
@@ -825,6 +871,23 @@ export interface PanelRouteOptions {
  */
 export const CAPTURE_ENABLE_UNAVAILABLE_TEXT =
   'This profile cannot save plugin configuration; edit capture.enabled in the profile patch.';
+
+/**
+ * The failure text when this profile cannot persist the analysis setup: the
+ * route without a composition callback and the callback without a config
+ * editor or loader entry both report it, and the user edits the profile patch
+ * by hand instead.
+ */
+export const ANALYSIS_SETUP_UNAVAILABLE_TEXT =
+  'This profile cannot save plugin configuration; edit analysis.consent, analysis.provider, and analysis.model in the profile patch.';
+
+/**
+ * The failure text when the analysis setup body names no pair and the host has
+ * no current default model selection to fill it: the profile must name its own
+ * model, because the plugin never guesses a vendor.
+ */
+export const ANALYSIS_SETUP_NO_DEFAULT_MODEL_TEXT =
+  'No default model is selected; choose a DSH default model or name analysis.provider and analysis.model in the profile patch.';
 
 /** The permission the status line reports when no probe is injected. */
 const UNPROBED_CAPTURE_PERMISSION: PanelCapturePermission = 'unknown';
@@ -1143,6 +1206,40 @@ export function registerPanelRoutes(ctx: Context, runtime: ToolRuntime, options:
       fetch: async () => {
         try {
           return jsonResponse((await buildPanelAnalysisStatus(runtime, options)) satisfies PanelAnalysisStatus);
+        } catch (error) {
+          return failureResponse(error);
+        }
+      },
+    });
+    // The analysis half of the first run: one POST that saves where frames may
+    // go and which model analyses them. The route validates the body, then hands
+    // it to the composition; the callback reads the host's default model
+    // selection when the body names no pair and owns the config-editor write.
+    // The changed configuration restarts the plugin, so the answer says reload.
+    // A profile that cannot save configuration answers the shipped `{ error }`
+    // JSON, not a crash, and the route opens no journal and calls no model.
+    connection.fetch.register({
+      path: PANEL_ANALYSIS_SETUP_PATH,
+      methods: ['POST'],
+      requestBody: 'buffered',
+      fetch: async (request) => {
+        try {
+          const body = await readJsonBody(request);
+          const consent = panelAnalysisConsent(body.consent);
+          const provider = panelAnalysisModelField(body.provider, 'provider');
+          const model = panelAnalysisModelField(body.model, 'model');
+          if (options.setupAnalysis === undefined) {
+            throw new DayflowError(ANALYSIS_SETUP_UNAVAILABLE_TEXT, 'bridge_error');
+          }
+          await options.setupAnalysis({
+            consent,
+            ...(provider === undefined ? {} : { provider }),
+            ...(model === undefined ? {} : { model }),
+          });
+          return jsonResponse({
+            enabled: true,
+            restart: true,
+          } satisfies PanelAnalysisSetupResponse);
         } catch (error) {
           return failureResponse(error);
         }

@@ -56,8 +56,17 @@ import { registerCommands } from './commands.js';
 import type { CommandRegistration } from './commands.js';
 import { registerMemoryContext } from './context.js';
 import { DayflowError } from './errors.js';
-import { CAPTURE_ENABLE_UNAVAILABLE_TEXT, registerPanelRoutes } from './panel.js';
-import type { PanelAutomationStatus, PanelCapturePermission } from './panel-contract.js';
+import {
+  ANALYSIS_SETUP_NO_DEFAULT_MODEL_TEXT,
+  ANALYSIS_SETUP_UNAVAILABLE_TEXT,
+  CAPTURE_ENABLE_UNAVAILABLE_TEXT,
+  registerPanelRoutes,
+} from './panel.js';
+import type {
+  PanelAnalysisSetupRequest,
+  PanelAutomationStatus,
+  PanelCapturePermission,
+} from './panel-contract.js';
 import { CaptureEngine } from './capture/engine.js';
 import { createNativeCaptureProvider } from './capture/provider.js';
 import type { NativeCaptureProvider } from './capture/provider.js';
@@ -241,6 +250,87 @@ interface ConfigurableContext {
 }
 
 /**
+ * The host's default-model service, as far as this plugin uses it.
+ *
+ * The selection is the agent-level provider/model pair DSH itself is configured
+ * to use; the analysis setup falls back to it when the panel sends only a
+ * consent, so the card never pins a stale pair. The service is optional (a
+ * headless composition may not mount it), hence the structural shape.
+ */
+interface AgentDefaultModelService {
+  currentSelection(): { provider?: unknown; model?: unknown } | null | undefined;
+}
+
+/**
+ * Read the host's current default model selection as a complete pair.
+ *
+ * The plugin names no vendor and guesses no pair: a missing service, a partial
+ * selection, or a service that throws all mean the analysis block cannot name a
+ * model, and the setup reports a `bridge_error` instead.
+ * @param service - the host's `agentDefaultModel` service, if mounted.
+ * @returns the trimmed provider/model pair, or undefined when there is none.
+ */
+function agentDefaultModelPair(service: unknown): { provider: string; model: string } | undefined {
+  if (service === null || typeof service !== 'object') return undefined;
+  const current = service as AgentDefaultModelService;
+  if (typeof current.currentSelection !== 'function') return undefined;
+  let selection: { provider?: unknown; model?: unknown } | null | undefined;
+  try {
+    selection = current.currentSelection();
+  } catch {
+    return undefined;
+  }
+  if (selection === null || typeof selection !== 'object') return undefined;
+  const provider = typeof selection.provider === 'string' ? selection.provider.trim() : '';
+  const model = typeof selection.model === 'string' ? selection.model.trim() : '';
+  return provider === '' || model === '' ? undefined : { provider, model };
+}
+
+/**
+ * Save the first-run analysis setup into the current profile patch.
+ *
+ * The panel route validates the body and delegates here, because only the
+ * composition owns configuration writes. A body that omits the pair (or one
+ * half of it) falls back to the host's default model selection; the `analysis`
+ * block then gets the consent and a complete `provider`/`model` pair, with an
+ * empty `models: []` so the written legacy pair is the effective one instead of
+ * a named-list selector, and every other config key preserved.
+ * @param ctx - the harness context.
+ * @param input - the validated setup body.
+ */
+async function saveAnalysisSetup(ctx: Context, input: PanelAnalysisSetupRequest): Promise<void> {
+  const host = ctx as unknown as ConfigurableContext;
+  const editor = host.get?.('configEditor') as ProfileConfigEditor | undefined;
+  const entry = host.fiber?.entry;
+  if (editor?.edit === undefined || entry === undefined) {
+    throw new DayflowError(ANALYSIS_SETUP_UNAVAILABLE_TEXT, 'bridge_error');
+  }
+  let provider = input.provider ?? '';
+  let model = input.model ?? '';
+  if (provider === '' || model === '') {
+    const selection = agentDefaultModelPair(host.get?.('agentDefaultModel'));
+    if (selection === undefined) {
+      throw new DayflowError(ANALYSIS_SETUP_NO_DEFAULT_MODEL_TEXT, 'bridge_error');
+    }
+    if (provider === '') provider = selection.provider;
+    if (model === '') model = selection.model;
+  }
+  await editor.edit(entry, (current) => {
+    // Keep the rest of the row's configuration and the rest of the analysis
+    // block; only the consent and the call pair change. The named model list is
+    // cleared so it cannot contradict the pair the resolver reads.
+    const analysis =
+      typeof current.analysis === 'object' && current.analysis !== null
+        ? (current.analysis as Record<string, unknown>)
+        : {};
+    return {
+      ...current,
+      analysis: { ...analysis, consent: input.consent, provider, model, models: [] },
+    };
+  });
+}
+
+/**
  * Mount the Dayflow plugin.
  * @param ctx - the harness context.
  * @param config - validated profile configuration.
@@ -329,6 +419,13 @@ export function apply(ctx: Context, config: DayflowConfig = {}): void {
           return { ...current, capture: { ...capture, enabled: true } };
         });
       },
+      // The analysis half of the first run: save the user's consent and the
+      // model pair the worker will call. A consent-only body falls back to the
+      // agent default model, so the card cannot pin a stale pair; like the
+      // capture switch this is a profile write the plugin cannot do itself, so
+      // a context without an editor, an entry, or a default selection answers
+      // a `bridge_error` JSON instead of pretending analysis is configured.
+      setupAnalysis: async (input) => saveAnalysisSetup(ctx, input),
     });
   }
 

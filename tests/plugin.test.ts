@@ -115,9 +115,13 @@ function fakeContext(): { ctx: Context; capture: Capture } {
  * writes through: the host's config editor service and this plugin's loader
  * entry. Both are host-provided and absent from a bare fake context.
  * @param ctx - the fake context.
+ * @param current - the row config the editor's change reads.
  * @returns the recorded edits and the entry a write must target.
  */
-function installConfigEditor(ctx: Context): {
+function installConfigEditor(
+  ctx: Context,
+  current: Record<string, unknown> = { panel: true, capture: { intervalSeconds: 45 } },
+): {
   edits: { entry: unknown; config: Record<string, unknown> }[];
   entry: { id: string; name: string };
 } {
@@ -135,9 +139,9 @@ function installConfigEditor(ctx: Context): {
             change: (current: Record<string, unknown>) => Record<string, unknown>,
           ) => {
             // A real editor derives the row's whole config from the current one;
-            // one capture block and a sibling field are enough to see that the
-            // switch is merged, not replaced.
-            edits.push({ entry: target, config: change({ panel: true, capture: { intervalSeconds: 45 } }) });
+            // one block and a sibling field are enough to see that the write is
+            // merged, not replaced.
+            edits.push({ entry: target, config: change(current) });
           },
         }
       : undefined;
@@ -145,11 +149,44 @@ function installConfigEditor(ctx: Context): {
   return { edits, entry };
 }
 
+/**
+ * Give a fake context the host's default-model service, the selection the
+ * analysis setup falls back to when the body names no provider/model pair.
+ * @param ctx - the fake context.
+ * @param selection - what `currentSelection()` answers; undefined mounts no service.
+ */
+function installDefaultModel(
+  ctx: Context,
+  selection: { provider: string; model: string } | undefined,
+): void {
+  const host = ctx as unknown as { get?: (name: string) => unknown };
+  const previous = host.get;
+  host.get = (service) => {
+    if (service === 'agentDefaultModel') {
+      return selection === undefined ? undefined : { currentSelection: () => selection };
+    }
+    return previous?.(service);
+  };
+}
+
 /** POST the capture enable route the way the browser would. */
 async function postCaptureEnable(capture: Capture): Promise<Response> {
   const fetch = capture.fetchers.get('/api/dayflow/capture/enable');
   assert.ok(fetch, 'the capture enable route is registered');
   return fetch(new Request('http://127.0.0.1/api/dayflow/capture/enable', { method: 'POST' }));
+}
+
+/** POST the analysis setup route the way the first-run card would. */
+async function postAnalysisSetup(capture: Capture, body: unknown): Promise<Response> {
+  const fetch = capture.fetchers.get('/api/dayflow/analysis/setup');
+  assert.ok(fetch, 'the analysis setup route is registered');
+  return fetch(
+    new Request('http://127.0.0.1/api/dayflow/analysis/setup', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
+  );
 }
 
 test('apply registers the five human slash commands', () => {
@@ -229,6 +266,7 @@ test('apply registers twenty-three tools, eight skills, and one prompt section',
     ['dayflow', 'long-task', 'memory', 'onboarding', 'reflection', 'review-queue', 'standup', 'weekly-review'],
   );
   assert.deepEqual([...capture.routes].sort(), [
+    '/api/dayflow/analysis/setup',
     '/api/dayflow/analysis/status',
     '/api/dayflow/automation/status',
     '/api/dayflow/capture/enable',
@@ -290,6 +328,115 @@ test('the capture enable route answers bridge_error when the profile cannot save
   const body = (await response.json()) as { error: string };
   assert.match(body.error, /cannot save plugin configuration/);
   assert.match(body.error, /capture\.enabled/);
+});
+
+test('the analysis setup saves the consent and the host default model pair', async () => {
+  const { ctx, capture } = fakeContext();
+  const { edits, entry } = installConfigEditor(ctx);
+  // The card sends only the consent: the pair must come from the model DSH
+  // itself is configured to use, so the plugin never names a vendor.
+  installDefaultModel(ctx, { provider: 'deepseek', model: 'deepseek-v4' });
+  apply(ctx, { databasePath: fixture.path });
+
+  const response = await postAnalysisSetup(capture, { consent: 'cloud' });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('content-type'), 'application/json; charset=utf-8');
+  assert.deepEqual((await response.json()) as { enabled: boolean; restart: boolean }, {
+    enabled: true,
+    restart: true,
+  });
+  assert.equal(edits.length, 1, 'the route writes the profile exactly once');
+  assert.equal(edits[0]?.entry, entry, 'the write targets this plugin entry');
+  assert.deepEqual(
+    edits[0]?.config,
+    {
+      panel: true,
+      capture: { intervalSeconds: 45 },
+      analysis: { consent: 'cloud', provider: 'deepseek', model: 'deepseek-v4', models: [] },
+    },
+    'the change keeps the row config and writes the consent plus the default pair',
+  );
+
+  // A body naming only the provider keeps it and fills the model from the same
+  // default selection, so a half-written pair never reaches the profile.
+  const partial = await postAnalysisSetup(capture, { consent: 'cloud', provider: 'custom-provider' });
+  assert.equal(partial.status, 200);
+  const partialAnalysis = (edits[1]?.config as { analysis?: Record<string, unknown> }).analysis;
+  assert.deepEqual(partialAnalysis, {
+    consent: 'cloud',
+    provider: 'custom-provider',
+    model: 'deepseek-v4',
+    models: [],
+  });
+});
+
+test('the analysis setup keeps the rest of the analysis block and honours an explicit pair', async () => {
+  const { ctx, capture } = fakeContext();
+  const { edits } = installConfigEditor(ctx, {
+    panel: true,
+    analysis: { enabled: false, windowMinutes: 15, localProviders: ['ollama'] },
+  });
+  // An explicit pair needs no host default model at all.
+  apply(ctx, { databasePath: fixture.path });
+
+  const response = await postAnalysisSetup(capture, {
+    consent: 'local',
+    provider: ' ollama ',
+    model: ' qwen3:8b ',
+  });
+  assert.equal(response.status, 200);
+  assert.equal(edits.length, 1);
+  assert.deepEqual(
+    edits[0]?.config,
+    {
+      panel: true,
+      analysis: {
+        enabled: false,
+        windowMinutes: 15,
+        localProviders: ['ollama'],
+        consent: 'local',
+        provider: 'ollama',
+        model: 'qwen3:8b',
+        // The empty list clears a named-model list, so the written legacy pair
+        // is the effective one rather than a selector for an entry.
+        models: [],
+      },
+    },
+    'every other analysis key and the rest of the row config survive the write',
+  );
+});
+
+test('the analysis setup answers bridge_error when no default model is selected', async () => {
+  const { ctx, capture } = fakeContext();
+  const { edits } = installConfigEditor(ctx);
+  apply(ctx, { databasePath: fixture.path });
+
+  const response = await postAnalysisSetup(capture, { consent: 'cloud' });
+  assert.equal(response.status, 500);
+  assert.equal(response.headers.get('content-type'), 'application/json; charset=utf-8');
+  const body = (await response.json()) as { error: string };
+  assert.match(body.error, /No default model is selected/);
+  assert.match(body.error, /analysis\.provider/);
+  assert.equal(edits.length, 0, 'a setup that cannot name a pair writes nothing');
+});
+
+test('the analysis setup answers bridge_error when the profile cannot save configuration', async () => {
+  // A bare fake context has no config editor service and no loader entry: the
+  // composition callback must report that instead of crashing the route. The
+  // body names the pair, so only the profile write is missing.
+  const { ctx, capture } = fakeContext();
+  apply(ctx, { databasePath: fixture.path });
+
+  const response = await postAnalysisSetup(capture, {
+    consent: 'cloud',
+    provider: 'deepseek',
+    model: 'deepseek-v4',
+  });
+  assert.equal(response.status, 500);
+  assert.equal(response.headers.get('content-type'), 'application/json; charset=utf-8');
+  const body = (await response.json()) as { error: string };
+  assert.match(body.error, /cannot save plugin configuration/);
+  assert.match(body.error, /analysis\.consent/);
 });
 
 test('apply registers one budgeted memory context by default', () => {

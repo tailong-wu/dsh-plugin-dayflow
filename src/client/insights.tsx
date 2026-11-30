@@ -92,6 +92,7 @@ import {
   postTaskDetach,
   scanTaskHistory,
   setCapturePaused,
+  setupAnalysis,
 } from './data.js';
 import { formatClock, formatDuration, formatShare, panelLanguage, shortDate, weekdayLabels, weekRangeLabel } from './format.js';
 import type { Translate } from './format.js';
@@ -837,17 +838,36 @@ function CaptureLine(props: {
 }
 
 /**
+ * Shorten one setup failure to the card's single retry line.
+ *
+ * A host bridge error can name a whole config command; one truncated line keeps
+ * the card narrow while the button stays for a retry.
+ * @param failure - the full action sentence.
+ * @returns the line the card renders.
+ */
+function firstRunFailureText(failure: string): string {
+  return failure.length > FIRST_RUN_ERROR_PREVIEW_CHARS
+    ? `${failure.slice(0, FIRST_RUN_ERROR_PREVIEW_CHARS - 1)}…`
+    : failure;
+}
+
+/**
  * The first-run guide under the capture line.
  *
  * It appears only while the host reports `first_run` — no Dayflow database, no
  * owned journal, and capture still off — and names what switches native capture
  * on: the macOS Screen Recording permission, `capture.enabled`, the analysis
  * consent with its provider and model, and the automatic switch of the source to
- * the owned journal once no Dayflow database is present. Its one action is the
- * button that asks the host to set `capture.enabled` for this profile; the other
- * settings stay manual profile edits, and the card still adds no tab, header, or
- * second view. The button disables itself while the write is in flight, reports
- * the restart on success, and shows a short truncated reason on failure.
+ * the owned journal once no Dayflow database is present.
+ *
+ * It carries the two one-write setup actions: the first asks the host to set
+ * `capture.enabled` for this profile, and the second, under it, turns analysis on
+ * by writing `analysis.consent: cloud` plus the DSH default provider/model. The
+ * other settings stay manual profile edits, and the card still adds no tab,
+ * header, or second view. Each button disables itself while its write is in
+ * flight, reports the restart on success, and shows a short truncated reason on
+ * failure; the analysis disclosure names exactly what would leave this Mac
+ * (text-only window metadata) and where it goes (the default model).
  * @param props - the translator.
  * @returns the guide card.
  */
@@ -855,6 +875,8 @@ function FirstRunGuide(props: { t: Translate }): ReactNode {
   const { t } = props;
   const [state, setState] = useState<'idle' | 'pending' | 'done'>('idle');
   const [error, setError] = useState('');
+  const [analysisState, setAnalysisState] = useState<'idle' | 'pending' | 'done'>('idle');
+  const [analysisError, setAnalysisError] = useState('');
 
   // The host owns the profile write: the panel sends the one request and only
   // reports what came back. A failure keeps the button so the user can retry.
@@ -866,11 +888,23 @@ function FirstRunGuide(props: { t: Translate }): ReactNode {
       () => setState('done'),
       (cause: unknown) => {
         setState('idle');
-        const failure = actionFailureMessage(cause, t('firstRunEnableFailed'), t);
-        // A host bridge error can name a whole config command; one shortened
-        // line keeps the card narrow while the button stays for a retry.
-        const shortened = failure.length > FIRST_RUN_ERROR_PREVIEW_CHARS;
-        setError(shortened ? `${failure.slice(0, FIRST_RUN_ERROR_PREVIEW_CHARS - 1)}…` : failure);
+        setError(firstRunFailureText(actionFailureMessage(cause, t('firstRunEnableFailed'), t)));
+      },
+    );
+  };
+
+  // The analysis write is the capture write's sibling: one request, the host
+  // owns the profile edit, and the answer only says the plugin restarts. The
+  // card offers `cloud` only; a local model stays a manual profile edit.
+  const startAnalysis = (): void => {
+    if (analysisState !== 'idle') return;
+    setAnalysisState('pending');
+    setAnalysisError('');
+    void setupAnalysis({ consent: 'cloud' }).then(
+      () => setAnalysisState('done'),
+      (cause: unknown) => {
+        setAnalysisState('idle');
+        setAnalysisError(firstRunFailureText(actionFailureMessage(cause, t('firstRunAnalysisEnableFailed'), t)));
       },
     );
   };
@@ -900,6 +934,28 @@ function FirstRunGuide(props: { t: Translate }): ReactNode {
         {error !== '' && (
           <p className="dfp-first-run-error" role="status">
             {error}
+          </p>
+        )}
+      </div>
+      <p className="dfp-first-run-body">{t('firstRunAnalysisNote')}</p>
+      <div className="dfp-first-run-actions">
+        {analysisState === 'done' ? (
+          <p className="dfp-first-run-result" role="status">
+            {t('firstRunAnalysisEnabled')}
+          </p>
+        ) : (
+          <button
+            type="button"
+            className="dfp-first-run-action"
+            onClick={startAnalysis}
+            disabled={analysisState === 'pending'}
+          >
+            {analysisState === 'pending' ? t('firstRunAnalysisEnabling') : t('firstRunAnalysisStart')}
+          </button>
+        )}
+        {analysisError !== '' && (
+          <p className="dfp-first-run-error" role="status">
+            {analysisError}
           </p>
         )}
       </div>

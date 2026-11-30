@@ -778,3 +778,61 @@ test('the first-run capture action copy exists in both languages', () => {
   assert.notEqual(EN['firstRunStartCapture'], EN['firstRunEnabling']);
   assert.notEqual(ZH['firstRunStartCapture'], ZH['firstRunEnabling']);
 });
+
+test('the first-run analysis action copy exists in both languages', () => {
+  // The guide's second action: the privacy note that discloses what leaves this
+  // Mac, the button, its in-flight state, the restart notice, and the short
+  // failure prefix the truncated host message follows. None of the five carries
+  // a value placeholder, because the card interpolates nothing.
+  for (const key of [
+    'firstRunAnalysisNote',
+    'firstRunAnalysisStart',
+    'firstRunAnalysisEnabling',
+    'firstRunAnalysisEnabled',
+    'firstRunAnalysisEnableFailed',
+  ]) {
+    assert.ok((EN[key] ?? '').length > 0, `English copy for ${key} is not empty`);
+    assert.ok((ZH[key] ?? '').length > 0, `Chinese copy for ${key} is not empty`);
+    assert.doesNotMatch(EN[key] ?? '', /\{\w+\}/, `English copy for ${key} has no placeholder`);
+    assert.doesNotMatch(ZH[key] ?? '', /\{\w+\}/, `Chinese copy for ${key} has no placeholder`);
+  }
+  // The note is the disclosure that makes the button's consent meaningful: both
+  // languages must name the text-only window metadata, say that no pixels leave
+  // the Mac, and name the destination (the DSH default model) and the field the
+  // write sets. A bare "enable analysis" asks for a blind consent.
+  for (const dictionary of [EN, ZH]) {
+    const note = dictionary['firstRunAnalysisNote'] ?? '';
+    for (const field of ['app', 'hash', 'text-only', 'analysis.consent', 'cloud', 'provider', 'model']) {
+      assert.ok(note.includes(field), `the analysis note names ${field}`);
+    }
+    assert.match(note, /title|标题/, 'the analysis note names the window title');
+  }
+  assert.match(EN['firstRunAnalysisNote'] ?? '', /no pixels/);
+  assert.match(ZH['firstRunAnalysisNote'] ?? '', /像素/);
+  assert.match(EN['firstRunAnalysisNote'] ?? '', /default model/);
+  assert.match(ZH['firstRunAnalysisNote'] ?? '', /默认模型/);
+  // The button, its pending state, the restart notice, and the failure prefix
+  // read exactly as the route's one action, in both languages.
+  assert.equal(enT('firstRunAnalysisStart'), 'Enable cloud analysis');
+  assert.equal(zhT('firstRunAnalysisStart'), '启用云端分析');
+  assert.equal(enT('firstRunAnalysisEnabling'), 'Enabling…');
+  assert.equal(zhT('firstRunAnalysisEnabling'), '正在开启…');
+  assert.equal(enT('firstRunAnalysisEnabled'), 'Analysis enabled — the plugin restarts; reload the panel.');
+  assert.equal(zhT('firstRunAnalysisEnabled'), '已启用分析——插件会重启，请重新加载面板。');
+  assert.equal(enT('firstRunAnalysisEnableFailed'), 'Could not enable analysis');
+  assert.equal(zhT('firstRunAnalysisEnableFailed'), '无法启用分析');
+  // Both setup buttons share one in-flight word ("Enabling…"), but each names
+  // its own outcome; the button, pending state, result, and failure prefix must
+  // read separately from the capture write's, so a retry or a success line
+  // cannot be mistaken for the other action's.
+  assert.equal(EN['firstRunAnalysisEnabling'], EN['firstRunEnabling']);
+  assert.equal(ZH['firstRunAnalysisEnabling'], ZH['firstRunEnabling']);
+  for (const [analysisKey, captureKey] of [
+    ['firstRunAnalysisStart', 'firstRunStartCapture'],
+    ['firstRunAnalysisEnabled', 'firstRunEnabled'],
+    ['firstRunAnalysisEnableFailed', 'firstRunEnableFailed'],
+  ] as const) {
+    assert.notEqual(EN[analysisKey], EN[captureKey], `${analysisKey} differs from ${captureKey} in English`);
+    assert.notEqual(ZH[analysisKey], ZH[captureKey], `${analysisKey} differs from ${captureKey} in Chinese`);
+  }
+});

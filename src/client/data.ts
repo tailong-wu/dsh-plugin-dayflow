@@ -7,6 +7,7 @@
  */
 
 import {
+  PANEL_ANALYSIS_SETUP_PATH,
   PANEL_ANALYSIS_STATUS_PATH,
   PANEL_AUTOMATION_STATUS_PATH,
   PANEL_CAPTURE_ENABLE_PATH,
@@ -27,6 +28,8 @@ import {
   PANEL_WEEK_PATH,
 } from '../panel-contract.js';
 import type {
+  PanelAnalysisSetupConsent,
+  PanelAnalysisSetupResponse,
   PanelAnalysisStatus,
   PanelAutomationStatusResponse,
   PanelCaptureEnableResponse,
@@ -270,6 +273,35 @@ export async function setCapturePaused(
  */
 export async function enableNativeCapture(signal?: AbortSignal): Promise<NativeCaptureEnableResponse> {
   return postJson<NativeCaptureEnableResponse>(PANEL_CAPTURE_ENABLE_PATH, {}, signal);
+}
+
+/**
+ * The consent the first-run card can grant in one write.
+ *
+ * The card sends `cloud`: window metadata (text-only) goes to the DSH default
+ * model. `local` is a supported value of the host route for a profile that
+ * points at an owned local model, but the card offers no button for it, so a
+ * local model stays a manual configuration.
+ */
+export type AnalysisSetupConsent = PanelAnalysisSetupConsent;
+
+/**
+ * Turn analysis on for this profile in one write.
+ *
+ * The host writes `analysis.consent` plus the DSH default provider/model through
+ * the profile's config editor and answers that analysis is on and the plugin
+ * restarts; it owns the file write, so the panel never edits the profile itself.
+ * Only the consent crosses the wire — the host fills the model from its own
+ * default selection, so the card can never pin a stale provider/model pair.
+ * @param input - the consent to grant.
+ * @param signal - caller cancellation.
+ * @returns the host's answer.
+ */
+export async function setupAnalysis(
+  input: { consent: AnalysisSetupConsent },
+  signal?: AbortSignal,
+): Promise<PanelAnalysisSetupResponse> {
+  return postJson<PanelAnalysisSetupResponse>(PANEL_ANALYSIS_SETUP_PATH, input, signal);
 }
 
 /**

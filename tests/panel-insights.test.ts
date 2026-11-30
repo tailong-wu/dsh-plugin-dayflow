@@ -19,6 +19,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import {
+  PANEL_ANALYSIS_SETUP_PATH,
   PANEL_ANALYSIS_STATUS_PATH,
   PANEL_AUTOMATION_STATUS_PATH,
   PANEL_CAPTURE_ENABLE_PATH,
@@ -607,10 +608,11 @@ test('the insights route coexists with the other panel routes and answers JSON',
   const runtime = makeRuntime('/nonexistent/dayflow/chunks.sqlite', { journalPath });
   const routes = fakeHost(runtime);
 
-  // The nineteen exact Fetch routes share the registry without replacing each
-  // other: nine reads plus the ten writes that back the inline add rows, the
+  // The twenty exact Fetch routes share the registry without replacing each
+  // other: nine reads plus the eleven writes that back the inline add rows, the
   // post-add history scan/link pair, the native capture enable and pause routes,
-  // and the three interactive-insights writes (review decision, attach, detach).
+  // the first-run analysis setup, and the three interactive-insights writes
+  // (review decision, attach, detach).
   const readPaths = [
     PANEL_DAY_PATH,
     PANEL_MONTH_PATH,
@@ -630,6 +632,7 @@ test('the insights route coexists with the other panel routes and answers JSON',
     PANEL_TASK_LINK_PATH,
     PANEL_CAPTURE_ENABLE_PATH,
     PANEL_CAPTURE_PAUSE_PATH,
+    PANEL_ANALYSIS_SETUP_PATH,
     PANEL_REVIEW_DECIDE_PATH,
     PANEL_TASK_ATTACH_PATH,
     PANEL_TASK_DETACH_PATH,

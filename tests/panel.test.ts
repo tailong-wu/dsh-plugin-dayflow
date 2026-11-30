@@ -12,6 +12,7 @@ import { formatDayKey } from '../src/day.js';
 import { openJournal } from '../src/journal.js';
 import { addMemoryClaim, supersedeMemoryClaim } from '../src/memory.js';
 import {
+  PANEL_ANALYSIS_SETUP_PATH,
   PANEL_ANALYSIS_STATUS_PATH,
   PANEL_AUTOMATION_STATUS_PATH,
   PANEL_CAPTURE_ENABLE_PATH,
@@ -34,6 +35,8 @@ import {
   shiftDayKey,
 } from '../src/panel-contract.js';
 import type {
+  PanelAnalysisSetupRequest,
+  PanelAnalysisSetupResponse,
   PanelCaptureEnableResponse,
   PanelCaptureStatusResponse,
   PanelConfig,
@@ -279,6 +282,7 @@ test('the day route answers JSON and rejects an impossible date', async () => {
       PANEL_TASK_LINK_PATH,
       PANEL_CAPTURE_PAUSE_PATH,
       PANEL_ANALYSIS_STATUS_PATH,
+      PANEL_ANALYSIS_SETUP_PATH,
       PANEL_AUTOMATION_STATUS_PATH,
       PANEL_REVIEW_DECIDE_PATH,
       PANEL_TASK_ATTACH_PATH,
@@ -955,4 +959,126 @@ test('a capture enable without a composition callback explains the profile edit'
   const body = (await response.json()) as { error: string };
   assert.match(body.error, /cannot save plugin configuration/);
   assert.match(body.error, /capture\.enabled in the profile patch/);
+});
+
+// ---------------------------------------------------------------------------
+// First-run analysis setup: consent plus the model pair, saved by the composition
+// ---------------------------------------------------------------------------
+
+/**
+ * Fetch the analysis setup route the way the first-run card does.
+ * @param routes - the registered routes.
+ * @param body - the raw JSON body, or undefined for no body.
+ * @returns the route's answer.
+ */
+async function requestAnalysisSetup(
+  routes: Map<string, RegisteredRoute>,
+  body?: string,
+): Promise<Response> {
+  const route = routes.get(PANEL_ANALYSIS_SETUP_PATH);
+  assert.ok(route);
+  return route.fetch(
+    new Request(`http://127.0.0.1${PANEL_ANALYSIS_SETUP_PATH}`, {
+      method: 'POST',
+      ...(body === undefined ? {} : { headers: { 'content-type': 'application/json' }, body }),
+    }),
+  );
+}
+
+test('the analysis setup route hands the consent and model pair to the injected callback', async () => {
+  const calls: PanelAnalysisSetupRequest[] = [];
+  const routes = fakeHost(makeRuntime(fixture.path), {
+    setupAnalysis: async (input) => {
+      calls.push(input);
+    },
+  });
+  const route = routes.get(PANEL_ANALYSIS_SETUP_PATH);
+  assert.ok(route);
+  assert.deepEqual([...route.methods], ['POST'], 'the setup action is a POST');
+  assert.equal(route.requestBody, 'buffered');
+
+  // A consent-only body is the card's one click: the pair stays absent, so the
+  // composition can fill it from the host's current default model selection.
+  const consentOnly = await requestAnalysisSetup(routes, JSON.stringify({ consent: 'cloud' }));
+  assert.equal(consentOnly.status, 200);
+  assert.equal(consentOnly.headers.get('content-type'), 'application/json; charset=utf-8');
+  assert.equal(consentOnly.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(
+    (await consentOnly.json()) as PanelAnalysisSetupResponse,
+    { enabled: true, restart: true },
+    'the answer says analysis is on and the plugin restarts',
+  );
+  assert.deepEqual(calls, [{ consent: 'cloud' }], 'the pair is left to the composition');
+
+  // An explicit pair is trimmed at the route and passed through unchanged.
+  const explicit = await requestAnalysisSetup(
+    routes,
+    JSON.stringify({ consent: 'local', provider: ' ollama ', model: ' qwen3:8b ' }),
+  );
+  assert.equal(explicit.status, 200);
+  assert.deepEqual(calls[1], { consent: 'local', provider: 'ollama', model: 'qwen3:8b' });
+});
+
+test('the analysis setup route rejects a missing, unknown, or malformed body', async () => {
+  const calls: PanelAnalysisSetupRequest[] = [];
+  const routes = fakeHost(makeRuntime(fixture.path), {
+    setupAnalysis: async (input) => {
+      calls.push(input);
+    },
+  });
+
+  for (const body of ['{}', JSON.stringify({ consent: 'none' }), JSON.stringify({ consent: 'everything' })]) {
+    const response = await requestAnalysisSetup(routes, body);
+    assert.equal(response.status, 400, `${body} is invalid input`);
+    assert.equal(response.headers.get('content-type'), 'application/json; charset=utf-8');
+    const error = (await response.json()) as { error: string };
+    assert.match(error.error, /consent of "cloud" or "local"/);
+  }
+
+  for (const body of [
+    JSON.stringify({ consent: 'cloud', provider: '   ' }),
+    JSON.stringify({ consent: 'cloud', model: 7 }),
+  ]) {
+    const response = await requestAnalysisSetup(routes, body);
+    assert.equal(response.status, 400, `${body} is invalid input`);
+    const error = (await response.json()) as { error: string };
+    assert.match(error.error, /non-empty string when set/);
+  }
+
+  const malformed = await requestAnalysisSetup(routes, '{not json');
+  assert.equal(malformed.status, 400);
+  assert.match(((await malformed.json()) as { error: string }).error, /Invalid JSON body/);
+
+  // Nothing reached the composition: the callback only sees a complete body.
+  assert.deepEqual(calls, []);
+});
+
+test('a failing analysis setup answers the shipped error JSON, not a crash', async () => {
+  const routes = fakeHost(makeRuntime(fixture.path), {
+    setupAnalysis: async () => {
+      throw new DayflowError('The profile config editor rejected the change.', 'bridge_error');
+    },
+  });
+
+  const response = await requestAnalysisSetup(routes, JSON.stringify({ consent: 'cloud' }));
+  assert.equal(response.status, 500);
+  assert.equal(response.headers.get('content-type'), 'application/json; charset=utf-8');
+  assert.deepEqual((await response.json()) as { error: string }, {
+    error: 'The profile config editor rejected the change.',
+  });
+});
+
+test('an analysis setup without a composition callback explains the profile edit', async () => {
+  // A panel registered with no options (a composition that cannot save
+  // configuration) still renders the button, but the click must answer a 500
+  // JSON error telling the user how to edit the profile patch.
+  const routes = fakeHost(makeRuntime(fixture.path));
+
+  const response = await requestAnalysisSetup(routes, JSON.stringify({ consent: 'cloud' }));
+  assert.equal(response.status, 500);
+  assert.equal(response.headers.get('content-type'), 'application/json; charset=utf-8');
+  const body = (await response.json()) as { error: string };
+  assert.match(body.error, /cannot save plugin configuration/);
+  assert.match(body.error, /analysis\.consent/);
+  assert.match(body.error, /analysis\.model/);
 });
