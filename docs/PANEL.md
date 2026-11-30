@@ -82,6 +82,39 @@ card placed at its time and tinted with its category colour.
 - On touch devices hover is replaced by tap: a tap opens the day, and the back
   control sits in the day header.
 
+### Card review and edit
+
+- Every card in the day view carries two quiet controls, **Edit** and
+  **Delete**. Edit replaces the card with an inline form — a title input (up to
+  200 characters) and a category select drawn from the day's own categories —
+  with **Save** and **Cancel**. Delete replaces the card with an inline
+  confirmation, **Delete this card? It also removes its observations. This
+  cannot be undone.** / **删除这张卡片？其背后的观测也会一起删除，且无法撤销。**,
+  plus **Delete** and **Cancel**; there is no browser dialog. Both are real
+  writes, never an agent turn.
+- **The day payload's `edits_enabled` decides whether the controls exist.** An
+  **owned** profile reports `true` — there is no app switch, because the plugin
+  writes its own journal — and a **Dayflow** profile keeps the app's own
+  **Allow edits** switch, so when it is off the controls are hidden and the
+  [Settings view](#settings-view) hint applies. The `edits` switch there is a
+  different thing: it registers the plugin's editing tools for the agent — it
+  is not this app-side gate.
+- **A successful write refetches the day route.** The day payload is the single
+  source of truth for the card list, the totals, and the category chips, so the
+  row stays busy and its controls disabled until that read settles, and an
+  edit or a delete is reflected in the cards, totals, and chips together. A
+  cancelled form sends nothing; the previous card values come back unchanged.
+- **A later import cannot undo the review.** An owned update edits the
+  `activities` row in place (its `source_id` is kept, so an imported card stays
+  imported), and an owned delete soft-deletes the card and its observation rows
+  (`is_deleted = 1`, nothing is hard-deleted); both stamp `_local_edit` /
+  `_local_deleted` markers into the card's `payload_json`. The importer skips a
+  row that carries a marker — reporting it as `locally edited` / `locally
+  deleted` — so a repeat import cannot overwrite an edited card or resurrect a
+  deleted one, while imported rows the user never touched keep updating exactly
+  as before. On a Dayflow profile the bridge owns the write, so there is no
+  imported copy to protect.
+
 ## Journal insights
 
 - The panel's month/week switch has a third view, **Journal insights**: it lists
@@ -525,7 +558,9 @@ card placed at its time and tinted with its category colour.
   scan and its link submit `POST /api/dayflow/tasks/scan` and
   `POST /api/dayflow/tasks/link`. The newer writes are `POST /api/dayflow/review`
   (a review decision) and `POST /api/dayflow/tasks/attach` /
-  `POST /api/dayflow/tasks/detach` (one day of a task's sessions). The
+  `POST /api/dayflow/tasks/detach` (one day of a task's sessions); the day
+  view's card review adds `POST /api/dayflow/activities` (one card update or
+  delete, see [Card review and edit](#card-review-and-edit)). The
   native capture line adds `GET /api/dayflow/capture/status` and
   `POST /api/dayflow/capture/pause`, the first-run card adds the two setup
   actions `POST /api/dayflow/capture/enable` and
@@ -537,8 +572,8 @@ card placed at its time and tinted with its category colour.
   [Native capture](NATIVE_CAPTURE.md)), and the Settings view adds
   `/api/dayflow/settings` with **both** a `GET` and a `POST` (see
   [Settings view](#settings-view)). Together with the icon route below, those
-  are the panel's host Fetch routes — **twenty-three unique paths / twenty-four
-  method entries: ten `GET` and fourteen `POST`**. `/api/dayflow/settings` is
+  are the panel's host Fetch routes — **twenty-four unique paths / twenty-five
+  method entries: ten `GET` and fifteen `POST`**. `/api/dayflow/settings` is
   the one path that carries both methods.
 - `/api/dayflow/settings` is the Settings view's one exact route, and the
   panel's only path with two methods. The `GET` answers `{settings, editable}`:
@@ -571,6 +606,27 @@ card placed at its time and tinted with its category colour.
   the additive `briefs` and `closes` lists included, in that one response, so
   the Briefs and Close history blocks add no request. It never touches the
   database itself.
+- The card review controls add `POST /api/dayflow/activities`, the one route
+  behind the day view's Edit and Delete (see
+  [Card review and edit](#card-review-and-edit)). It takes
+  `{action: 'update', record_id, title?, category?}` or
+  `{action: 'delete', record_id, confirm: true}` and answers
+  `{activity: {record_id, title?, category?}}` or `{deleted: {record_id}}`.
+  `action` must be `update` or `delete`; `record_id` is a positive integer; an
+  update needs a non-blank trimmed `title` (at most 200 characters) or
+  `category` (at most 80), and a delete needs the user's explicit
+  `confirm: true` — a delete without it answers `400` and writes nothing. The
+  body is validated before either backend is touched, so invalid input never
+  half-writes a card: a bad action, record ID, delete confirmation, or an
+  update with neither field answers `{error: "..."}` with `400`, and a missing
+  or already soft-deleted id answers `404` on the owned backend. On the
+  **owned** backend both actions are native journal writes (see
+  [Card review and edit](#card-review-and-edit)); on the **Dayflow** backend
+  the route forwards `activity_update` / `activity_delete` over the bridge and
+  keeps the app's **Allow edits** gate, answering the JSON `{error}` without a
+  bridge call when that switch is off. The client refetches the day route after
+  either write rather than trusting the answer, because the day payload is the
+  single source of truth for the card list, the totals, and the category chips.
 - The three new writes require `confirm: true` in the body — the same guard the
   `journal_review` tool uses — and answer with the store's own payload:
   - `POST /api/dayflow/review` takes

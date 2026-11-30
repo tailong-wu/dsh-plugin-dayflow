@@ -6,7 +6,7 @@ Operator manual for a **checkout install** of `dsh-plugin-dayflow` at `v0.9.2`: 
 
 ## 1. What is installed
 
-A default profile registers **23 tools** (17 with `edits: false`; 12 read tools, `journal_import`, `journal_review`, `journal_task`, `journal_memory`, `journal_reflection`, six editing tools — [TOOLS.md](TOOLS.md)), **8 skills** (`dayflow`, `onboarding`, `standup`, `weekly-review`, `review-queue`, `long-task`, `memory`, `reflection`), **5 slash commands** (`/dayflow-task`, `/dayflow-remember`, `/dayflow-reflect`, `/dayflow-analyze`, `/dayflow-run-close` — [QUICK_CAPTURE.md](QUICK_CAPTURE.md)), and the optional Web panel: one header button, one right-Sidebar tab, month/week/day views plus Journal insights, and the fourth **Settings** view that edits the plugin's own configuration in place (no profile edit needed — [CONFIGURATION.md](CONFIGURATION.md)); **23 host Fetch routes** over 24 method entries (ten `GET`, fourteen `POST` — [PANEL.md](PANEL.md)). The default backend is `source: dayflow`, a read-only read of `~/Library/Application Support/Dayflow/chunks.sqlite` plus the app's socket for edits; the optional owned journal (`$DSH_HOME/dayflow/journal.sqlite`, schema **v10**) is not the default ([ARCHITECTURE.md](ARCHITECTURE.md#owned-journal)). Native capture is off by default and every shipped release is text-only (no attachment peer, no image bytes). Zero dependencies beyond the host (`node:sqlite` supplies SQLite). The host is DSH **0.2.2-rc.5**; `package.json` declares DSH `0.2.0-rc.2`, `0.2.1-rc.2`, and `0.2.2-rc.5` compatible (`dsh.compatibility.dshReleases`) and pins the DSH development dependencies to `0.2.2-rc.5` (the seven SDK packages plus three client host peers as devDependencies; `cordis` `4.1.0`). Node ≥ 22.5.
+A default profile registers **23 tools** (17 with `edits: false`; 12 read tools, `journal_import`, `journal_review`, `journal_task`, `journal_memory`, `journal_reflection`, six editing tools — [TOOLS.md](TOOLS.md)), **8 skills** (`dayflow`, `onboarding`, `standup`, `weekly-review`, `review-queue`, `long-task`, `memory`, `reflection`), **5 slash commands** (`/dayflow-task`, `/dayflow-remember`, `/dayflow-reflect`, `/dayflow-analyze`, `/dayflow-run-close` — [QUICK_CAPTURE.md](QUICK_CAPTURE.md)), and the optional Web panel: one header button, one right-Sidebar tab, month/week/day views plus Journal insights, and the fourth **Settings** view that edits the plugin's own configuration in place (no profile edit needed — [CONFIGURATION.md](CONFIGURATION.md)), whose day view also edits a card's title/category and deletes a card with an inline confirmation (native on the owned journal, bridged behind the app's **Allow edits** switch on a Dayflow profile); **24 host Fetch routes** over 25 method entries (ten `GET`, fifteen `POST` — [PANEL.md](PANEL.md)). The default backend is `source: dayflow`, a read-only read of `~/Library/Application Support/Dayflow/chunks.sqlite` plus the app's socket for edits; the optional owned journal (`$DSH_HOME/dayflow/journal.sqlite`, schema **v10**) is not the default ([ARCHITECTURE.md](ARCHITECTURE.md#owned-journal)). Native capture is off by default and every shipped release is text-only (no attachment peer, no image bytes). Zero dependencies beyond the host (`node:sqlite` supplies SQLite). The host is DSH **0.2.2-rc.5**; `package.json` declares DSH `0.2.0-rc.2`, `0.2.1-rc.2`, and `0.2.2-rc.5` compatible (`dsh.compatibility.dshReleases`) and pins the DSH development dependencies to `0.2.2-rc.5` (the seven SDK packages plus three client host peers as devDependencies; `cordis` `4.1.0`). Node ≥ 22.5.
 
 ### Health checks
 
@@ -17,10 +17,10 @@ node -p "require('./package.json').version"   # 0.9.2
 node -p "require('./package.json').dsh.compatibility.dshReleases['0.2.2-rc.5']"  # compatible
 git describe --tags                           # v0.9.2 (tag) / v0.9.2-N-g<sha> after later docs commits
 git tag --list | wc -l                        # 25
-npm test                                      # tests 693 · pass 693 · fail 0 (builds first; 557 at v0.9.2)
+npm test                                      # tests 723 · pass 723 · fail 0 (builds first; 557 at v0.9.2)
 npm run typecheck                             # exit 0, no output
 npm run rehearsal                             # REHEARSAL PASS: 20/20 checks passed
-npm run check:package                         # check-package: ok · 152 files · 2.59 MB packed · 4.10 MB unpacked (the count grows as docs land)
+npm run check:package                         # check-package: ok · 163 files · 2.77 MB packed · 4.76 MB unpacked (the count grows as docs land)
 J="${DSH_HOME:-$HOME/.dsh}/dayflow/journal.sqlite"; test -f "$J" && sqlite3 "$J" 'SELECT version FROM schema_version;'  # 10 once it exists
 ```
 
@@ -63,7 +63,7 @@ J="${DSH_HOME:-$HOME/.dsh}/dayflow/journal.sqlite"; test -f "$J" && sqlite3 "$J"
 journal_import({})   # no source_path: uses the configured databasePath
 ```
 
-It opens the Dayflow database read-only, imports additively and idempotently, and prints imported/updated/unchanged counts per table plus the `Skipped` tables (provider call logs and chat history are deliberately not imported). Then set `source: owned` — or `dayflow: false`, never both — under the plugin's row in the profile's `cordis.patch.yml`, and let the host reload. Limits: editing tools stay Dayflow-only, so `dayflow_status` reports `Edits: disabled (reads only)` on owned (use `source: dayflow` to edit); re-run `journal_import` to pick up new rows (it only adds); native capture cards live only in the owned journal; read the imported journal in the same timezone for exact 04:00-boundary totals ([ARCHITECTURE.md](ARCHITECTURE.md#owned-journal)).
+It opens the Dayflow database read-only, imports additively and idempotently, and prints imported/updated/unchanged counts per table plus the `Skipped` tables (provider call logs and chat history are deliberately not imported). Then set `source: owned` — or `dayflow: false`, never both — under the plugin's row in the profile's `cordis.patch.yml`, and let the host reload. Limits: the three category tools stay Dayflow-only, so the panel's category edits and those tools still need `source: dayflow` and the app's **Allow edits** switch; the two activity tools and the goal tool are dual-backend and write the owned journal natively (`dayflow_status` still reports `Edits: disabled (reads only)` on owned because that line describes the app bridge); re-run `journal_import` to pick up new rows (it only adds); native capture cards live only in the owned journal; read the imported journal in the same timezone for exact 04:00-boundary totals ([ARCHITECTURE.md](ARCHITECTURE.md#owned-journal)).
 
 ## 3. Safe switches
 
@@ -88,7 +88,7 @@ A minimal patch that states the safety-relevant keys explicitly. Put it in the p
 | `analysis.provider` / `model` | `''` / `''` | No implicit agent default; empty means "not configured". Under `local`, the provider id must also be in `analysis.localProviders` (empty accepts none). |
 | `automation.enabled` | `true` | Mounts only with capture + analysis + host `llm`; once mounted a close still needs `cloud`/`local` consent and an explicit provider and model, otherwise it is recorded `skipped`. |
 | `panel` | `true` | The views are read-only; the panel's own writes are only user-initiated journal edits (inline task/memory/reflection, review decisions, task-session attach/detach, and the capture pause flag). |
-| `edits` | `true` | Registers the six editing tools; Dayflow's own **Allow edits** switch still gates every write. |
+| `edits` | `true` | Registers the six editing tools; on a Dayflow profile the app's **Allow edits** switch gates every bridge write, while the two activity tools and the goal tool also write the owned journal natively. |
 | `icons` | `true` | The only outbound request: one `favicon.ico` per domain, no cookie or referrer; `false` stops it. |
 | `allowInstall` | `false` | The installer tool exists only when true and `source: dayflow`; it runs `brew install --cask dayflow` after an explicit `confirm: true`. |
 
@@ -197,7 +197,7 @@ Apply it in the profile's patch and reload; Dayflow's own app data is untouched.
 
 | Check | Command (repo root) | Expected while paused |
 | --- | --- | --- |
-| Suite | `npm test` | `693 pass / 0 fail` (557 at `v0.9.2`) |
+| Suite | `npm test` | `723 pass / 0 fail` (557 at `v0.9.2`) |
 | Types | `npm run typecheck` | exit 0, no output |
 | Fixture rehearsal | `npm run rehearsal` | `REHEARSAL PASS: 20/20 checks passed` |
 | Package shape | `npm run check:package` | `check-package: ok`, exactly one package, no `src/`, `tests/`, `scripts/`, sourcemaps |
@@ -207,7 +207,7 @@ Apply it in the profile's patch and reload; Dayflow's own app data is untouched.
 | Defaults untouched | `git diff v0.9.2 -- src/config.ts cordis.patch.yml package.json` | empty |
 | Schema | `J="${DSH_HOME:-$HOME/.dsh}/dayflow/journal.sqlite"; test -f "$J" && sqlite3 "$J" 'SELECT version FROM schema_version;'` | `10` |
 | Docs links | open the changed pages; no repository script checks links | every relative link resolves |
-| Shipped counts | README/ROADMAP/ARCHITECTURE: 693 tests in the current tree (557 at `v0.9.2`), 23 routes / 24 method entries, 5 commands, 23 tools, 8 skills, schema v10 | unchanged |
+| Shipped counts | README/ROADMAP/ARCHITECTURE: 723 tests in the current tree (557 at `v0.9.2`), 24 routes / 25 method entries, 5 commands, 23 tools, 8 skills, schema v10 | unchanged |
 
 Record **date, commit (`git rev-parse --short HEAD`), tag, Node version, macOS version, and each result**, including deviations. A green run is the expected state; during the pause any change in a shipped count or default is a finding to explain, not a routine bump. A tag without a GitHub Release is a release-trail gap only — fix it by hand (the `v0.6.0` gap was backfilled that way) and record it; it does not affect the plugin's runtime or this runbook's upgrade path.
 
@@ -219,7 +219,7 @@ Start with `dayflow_status` in a conversation and the panel's three status lines
 | --- | --- | --- |
 | `No Dayflow database at …` or `dayflow_status` says **not set up** | `ls ~/Library/Application\ Support/Dayflow/chunks.sqlite` | Open Dayflow, finish onboarding, record for a few minutes. Setup walk-through: [ARCHITECTURE.md](ARCHITECTURE.md#setting-dayflow-up). |
 | An edit fails because the bridge is not listening (e.g. `the edit bridge is not listening at …`) | `dayflow_status` → `Edit bridge:` | Open Dayflow. Reads work while the app is closed; writes need the app and its socket. |
-| `Editing is off…` | `dayflow_status` → `Edits:` | Dayflow → Settings → AI Tools → **Allow edits**. `edits: true` only registers the tools; the app's switch gates every write. |
+| `Editing is off…` | `dayflow_status` → `Edits:` | Dayflow → Settings → AI Tools → **Allow edits**. `edits: true` only registers the tools; a Dayflow profile's bridge writes (and the category tools on any backend) need the app's switch. |
 | `This Node.js (…) has no built-in SQLite` | `node --version` | Use Node 22.13+/23.4+ (24 included), or pass `--experimental-sqlite` on 22.5–22.12/23.0–23.3. |
 | Owned journal cannot be opened or written | `ls -ld "${DSH_HOME:-$HOME/.dsh}/dayflow"` and the schema query | Check `DSH_HOME`, disk space, and ownership/mode (directory `0700`, file `0600`); a newer schema than the installed plugin is refused — see §4. |
 | Panel has no header button or tab | profile patch `panel: true`; `ls -l ~/.dsh/profiles/*/node_modules/dsh-plugin-dayflow` | Re-check the bundle entry and symlink, then reload or restart `dsh web`; the Desktop App needs its own `desktop` profile (§2). See [PANEL.md](PANEL.md). |
@@ -235,7 +235,7 @@ Deeper routes: [PANEL.md](PANEL.md), [NATIVE_PORT.md](NATIVE_PORT.md) for the ca
 
 ## 9. Maintenance notes
 
-**Revision checked.** This runbook was revised on **2026-11-30** for the current 0.12.x tree: package version **0.11.2**, DSH host **0.2.2-rc.5** (declared compatible and pinned in the development dependencies, with `cordis` `4.1.0`), Node **v25.8.1**, macOS **15.1** (arm64). The §1 release-gate numbers for this tree: 693/693 tests (557 at `v0.9.2`), typecheck clean, rehearsal 20/20, package shape OK, npm 404, 25 tags and 25 GitHub Releases with `v0.11.2` Latest; re-run §1 before trusting them. The runbook is **written, not exercised**: no first-run or rollback has been walked through on a real cutover profile, because that needs D10 and a real captured week.
+**Revision checked.** This runbook was revised on **2026-11-30** for the current 0.12.x tree: package version **0.11.2**, DSH host **0.2.2-rc.5** (declared compatible and pinned in the development dependencies, with `cordis` `4.1.0`), Node **v25.8.1**, macOS **15.1** (arm64). The §1 release-gate numbers for this tree: 723/723 tests (557 at `v0.9.2`), typecheck clean, rehearsal 20/20, package shape OK, npm 404, 25 tags and 25 GitHub Releases with `v0.11.2` Latest; re-run §1 before trusting them. The runbook is **written, not exercised**: no first-run or rollback has been walked through on a real cutover profile, because that needs D10 and a real captured week.
 
 **Host cohort.** DSH `0.2.0-rc.2`, `0.2.1-rc.2`, and `0.2.2-rc.5` are declared compatible in `dsh.compatibility.dshReleases`; this Mac runs **0.2.2-rc.5**, and the DSH development dependencies are pinned to it (`cordis` `4.1.0`). `0.9.2` is a compatibility patch only: no behaviour, default, schema, route, command, tool, skill, peer-range, or runtime-dependency change, and no owner decision changed — npm remains **404** (D7) and the pause continues.
 

@@ -33,8 +33,12 @@ dsh  ──tools──▶  dsh-plugin-dayflow  ──read──▶  chunks.sqlit
   through Dayflow: `journal_import`, `journal_review`, `journal_task`,
   `journal_memory`, and `journal_reflection` write through `withJournalWrite`
   (`src/journal.ts`), so they are not gated by Dayflow's edit switch. The
-  quick-capture slash commands, the panel's three inline add routes, and its
-  review/task-session decision routes write the same way. A panel review
+  quick-capture slash commands, the panel's three inline add routes, its
+  review/task-session decision routes, and its card update/delete route
+  (`src/activities.ts`) write the same way. The card writers stamp
+  `_local_edit` / `_local_deleted` markers into the row's `payload_json`, and
+  the importer skips a marked row so a re-import cannot overwrite an edited
+  card or resurrect a deleted one. A panel review
   decision calls `applyReviewDecision` (`src/review-actions.ts`) — the same
   module the `journal_review` tool uses — so both paths combine the item with
   its task or memory claim identically. The 0.7.4 automation adds a third writer
@@ -152,8 +156,13 @@ rows. The owned store exposes the same query views, so the existing tools and
 panel routes keep their payloads. Dayflow's 4 AM buckets use the machine's local
 timezone; read an imported journal in the same timezone for exact cross-midnight
 totals. The importer also reports data it deliberately skips (for example
-provider call logs and chat history). Editing tools remain Dayflow-only in this
-increment; use `source: dayflow` when you need app edits.
+provider call logs and chat history). The three category tools remain
+Dayflow-only in this increment; use `source: dayflow` when you need the app's
+category edits. The two activity tools and the goal tool are dual-backend, so
+an owned profile writes them natively. The panel's per-card edit/delete takes
+the same native path: on an owned profile it updates the row in place or
+soft-deletes the card and its observations, with the import-protection markers
+above.
 
 ## Layout
 
@@ -200,7 +209,8 @@ src/
   setup.ts        read-only detection of the Dayflow install
   errors.ts       the stable failure codes
   paths.ts        Dayflow's database/socket and the plugin's own paths
-  panel.ts        the host Fetch routes behind the Web panel (reads, adds, decisions, settings, status lines)
+  activities.ts   card review/edit native store: update in place, soft delete with import markers
+  panel.ts        the host Fetch routes behind the Web panel (reads, adds, decisions, card review, settings, status lines)
   panel-contract.ts  the wire payloads shared by host and browser
   settings.ts     the Settings view's host half: resolved snapshot, patch validation, one configEditor merge
   tools/read.ts   the twelve read tools
@@ -212,7 +222,7 @@ src/
   tools/reflection.ts the journal_reflection tool
   tools/write.ts  the six editing tools
   client/         the browser half: month calendar, week swim lanes, day
-                  detail, insights tab, settings form, rings, styles
+                  detail, card edit form, insights tab, settings form, rings, styles
 skills/           SKILL.md per skill, shipped in the npm package
 tests/            node:test suite with a fixture database and a fake socket
 scripts/smoke.mjs real-data smoke test
@@ -276,7 +286,7 @@ answers 404 (no publish authorization, owner decision D7).
 ```sh
 npm install
 npm run build       # TypeScript → lib/, with .d.ts files
-npm test            # 693 tests (557 at the v0.9.2 tag): boundaries, SQL, adapters, import, review queue, long tasks, memory, reflections, context injection, panel, settings view, history scan, native capture, cutover rehearsal, bundle
+npm test            # 723 tests (557 at the v0.9.2 tag): boundaries, SQL, adapters, import, review queue, long tasks, memory, reflections, context injection, panel, card review, settings view, history scan, native capture, cutover rehearsal, bundle
 npm run typecheck   # type-check sources and tests together
 npm run smoke       # read this Mac's real Dayflow database (needs real data)
 npm run check:package  # assert the tarball ships lib/ and skills/ and no src/, tests/, or sourcemaps

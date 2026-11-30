@@ -39,8 +39,43 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   editor or loader entry, and an invalid patch answers `{error}` with `400`
   before any write. No new header button, tab, or entry point (the view shares
   the panel's own switch), no schema change, no new configuration key, and no
-  journal write. The suite measures **693/693** in the current tree;
-  typecheck, build, and `check:package` are green.
+  journal write. The suite measured **693/693** when the settings view
+  landed; typecheck, build, and `check:package` are green.
+- **Card review/edit entry (0.12.2, in progress — not tagged).** The day view
+  gains per-card review, so the panel can change or remove a card without the
+  Dayflow app: **Edit** opens an inline title input and a category select drawn
+  from the day's own categories with **Save**/**Cancel**, and **Delete** replaces
+  the card with the inline confirmation **Delete this card? It also removes its
+  observations. This cannot be undone.** before it writes (no browser dialog).
+  A new `POST /api/dayflow/activities` (the **25th** host Fetch route) takes
+  `{action: 'update', record_id, title?, category?}` or `{action: 'delete',
+  record_id, confirm: true}` and answers `{activity}` or `{deleted:
+  {record_id}}`; an update needs a non-blank trimmed title (at most 200
+  characters) or category (at most 80), a delete without the explicit
+  `confirm: true` writes nothing, and invalid input answers `400` before either
+  backend is touched (a missing or already soft-deleted id answers `404` on
+  owned). On the **owned** backend the route writes the plugin's own journal
+  through a new `src/activities.ts` store — the card is updated in place with
+  its `source_id` kept, and a delete soft-deletes the card and its observations
+  (`is_deleted = 1`, nothing hard-deleted) — and both writers stamp
+  `_local_edit` / `_local_deleted` markers into the row's `payload_json`. The
+  importer skips a marked row (reporting it as `locally edited` / `locally
+  deleted`), so a later re-import cannot overwrite an edited card or resurrect
+  a deleted one while untouched imported rows keep updating as before. On the
+  **Dayflow** backend the route forwards `activity_update` /
+  `activity_delete` over the shipped bridge and keeps the app's **Allow edits**
+  gate. The owned day payload now reports `edits_enabled: true` (a Dayflow
+  profile keeps the app's switch and hides the controls when it is off), and a
+  successful write refetches the day route so the cards, totals, and category
+  chips stay in step. The two activity tools (`dayflow_update_activity` /
+  `dayflow_delete_activity`) become **dual-backend** as well: on an owned
+  profile they call the same `src/activities.ts` store natively with no app and
+  no edit switch, while a Dayflow profile keeps the bridge; the three category
+  tools stay bridge-only. The route set moves **24 → 25 method entries** (10
+  `GET` + 15 `POST`) over **24 unique paths**. No schema change, no new
+  command, tool, skill, or configuration key, and no privacy-default change.
+  The suite measures **723/723** in the current tree; typecheck, build, and
+  `check:package` are green.
 
 ## [0.11.2] - 2026-11-30
 
