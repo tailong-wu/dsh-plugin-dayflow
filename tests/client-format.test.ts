@@ -836,3 +836,31 @@ test('the first-run analysis action copy exists in both languages', () => {
     assert.notEqual(ZH[analysisKey], ZH[captureKey], `${analysisKey} differs from ${captureKey} in Chinese`);
   }
 });
+
+test('the analysis-only setup copy exists in both languages', () => {
+  // The card's second state: the capture action is done, so the title and body
+  // name the one step that is left. Both languages must carry the copy, neither
+  // interpolates a value, and each line reads differently from the full
+  // first-run copy so the two states cannot be mistaken for each other.
+  for (const key of ['firstRunAnalysisOnlyTitle', 'firstRunAnalysisOnlyBody']) {
+    assert.ok((EN[key] ?? '').length > 0, `English copy for ${key} is not empty`);
+    assert.ok((ZH[key] ?? '').length > 0, `Chinese copy for ${key} is not empty`);
+    assert.doesNotMatch(EN[key] ?? '', /\{\w+\}/, `English copy for ${key} has no placeholder`);
+    assert.doesNotMatch(ZH[key] ?? '', /\{\w+\}/, `Chinese copy for ${key} has no placeholder`);
+  }
+  assert.equal(enT('firstRunAnalysisOnlyTitle'), 'Finish enabling analysis');
+  assert.equal(zhT('firstRunAnalysisOnlyTitle'), '完成分析启用');
+  // The body is what tells the user capture is already on: it must name both
+  // halves in each language, not just the one it still asks for.
+  for (const dictionary of [EN, ZH]) {
+    assert.match(dictionary['firstRunAnalysisOnlyBody'] ?? '', /capture|采集/i);
+    assert.match(dictionary['firstRunAnalysisOnlyBody'] ?? '', /analysis|分析/i);
+  }
+  for (const [onlyKey, fullKey] of [
+    ['firstRunAnalysisOnlyTitle', 'firstRunTitle'],
+    ['firstRunAnalysisOnlyBody', 'firstRunBody'],
+  ] as const) {
+    assert.notEqual(EN[onlyKey], EN[fullKey], `${onlyKey} differs from ${fullKey} in English`);
+    assert.notEqual(ZH[onlyKey], ZH[fullKey], `${onlyKey} differs from ${fullKey} in Chinese`);
+  }
+});

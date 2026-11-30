@@ -14,10 +14,11 @@
  * state instead of implying that frames are being written. It also names the
  * active capture source — the Dayflow app's database or the owned native
  * journal — because that is the first question the cutover raises. While the
- * host reports a first run, one guide card under the line lists the settings
- * that switch native capture on, links the setup notes, and carries the one
- * action that asks the host to turn capture on; it adds no tab and no second
- * entry point.
+ * host reports a first run, or while setup has begun but analysis still lacks
+ * its consent or model, one guide card under the line lists the settings that
+ * switch the setup on, links the setup notes, and carries the one-write actions
+ * that ask the host to turn capture or analysis on; it adds no tab and no
+ * second entry point.
  *
  * Under it, a second read-only line reports the analysis worker: whether
  * analysis is enabled, what the consent gate is still waiting for, whether the
@@ -96,6 +97,7 @@ import {
 } from './data.js';
 import { formatClock, formatDuration, formatShare, panelLanguage, shortDate, weekdayLabels, weekRangeLabel } from './format.js';
 import type { Translate } from './format.js';
+import { needsAnalysisSetup } from './setup.js';
 import type { Phase } from './types.js';
 
 const REFRESH_GLYPH = (
@@ -854,25 +856,38 @@ function firstRunFailureText(failure: string): string {
 /**
  * The first-run guide under the capture line.
  *
- * It appears only while the host reports `first_run` — no Dayflow database, no
- * owned journal, and capture still off — and names what switches native capture
- * on: the macOS Screen Recording permission, `capture.enabled`, the analysis
- * consent with its provider and model, and the automatic switch of the source to
- * the owned journal once no Dayflow database is present.
+ * It stays visible while the host reports `first_run` — no Dayflow database, no
+ * owned journal, and capture still off — and it stays visible after the capture
+ * action too, while analysis has neither a consent nor a model. Enabling capture
+ * clears the host's first-run flag on the next start, so without the second
+ * condition the card would vanish with the analysis action still unclicked; the
+ * two-step install would break in the middle.
  *
- * It carries the two one-write setup actions: the first asks the host to set
- * `capture.enabled` for this profile, and the second, under it, turns analysis on
- * by writing `analysis.consent: cloud` plus the DSH default provider/model. The
- * other settings stay manual profile edits, and the card still adds no tab,
- * header, or second view. Each button disables itself while its write is in
- * flight, reports the restart on success, and shows a short truncated reason on
- * failure; the analysis disclosure names exactly what would leave this Mac
- * (text-only window metadata) and where it goes (the default model).
- * @param props - the translator.
+ * It names what switches the setup on: the macOS Screen Recording permission,
+ * `capture.enabled`, the analysis consent with its provider and model, and the
+ * automatic switch of the source to the owned journal once no Dayflow database
+ * is present. Each one-write action asks the host to write its own switch: the
+ * capture action sets `capture.enabled` for this profile, and the analysis
+ * action, under it, turns analysis on by writing `analysis.consent: cloud` plus
+ * the DSH default provider/model. An action whose step is already done is not
+ * rendered — capture hides once `capture.enabled` is on, analysis hides once its
+ * consent and model are configured — so the second state of the card offers only
+ * the step that is left. With capture already on, the title and body name that
+ * remaining step; otherwise they keep the full first-run copy. The other
+ * settings stay manual profile edits, and the card still adds no tab, header, or
+ * second view. Each button disables itself while its write is in flight, reports
+ * the restart on success, and shows a short truncated reason on failure; the
+ * analysis disclosure names exactly what would leave this Mac (text-only window
+ * metadata) and where it goes (the default model).
+ * @param props - the translator, whether capture is already on, and whether the analysis step is configured.
  * @returns the guide card.
  */
-function FirstRunGuide(props: { t: Translate }): ReactNode {
-  const { t } = props;
+function FirstRunGuide(props: {
+  t: Translate;
+  captureEnabled: boolean;
+  analysisConfigured: boolean;
+}): ReactNode {
+  const { t, captureEnabled, analysisConfigured } = props;
   const [state, setState] = useState<'idle' | 'pending' | 'done'>('idle');
   const [error, setError] = useState('');
   const [analysisState, setAnalysisState] = useState<'idle' | 'pending' | 'done'>('idle');
@@ -912,53 +927,61 @@ function FirstRunGuide(props: { t: Translate }): ReactNode {
   return (
     <section className="dfp-first-run" aria-labelledby="dfp-first-run-title">
       <p className="dfp-first-run-title" id="dfp-first-run-title">
-        {t('firstRunTitle')}
+        {captureEnabled ? t('firstRunAnalysisOnlyTitle') : t('firstRunTitle')}
       </p>
-      <p className="dfp-first-run-body">{t('firstRunBody')}</p>
+      <p className="dfp-first-run-body">
+        {captureEnabled ? t('firstRunAnalysisOnlyBody') : t('firstRunBody')}
+      </p>
       <ol className="dfp-first-run-steps">
         <li className="dfp-first-run-step">{t('firstRunStepPermission')}</li>
         <li className="dfp-first-run-step">{t('firstRunStepCapture')}</li>
         <li className="dfp-first-run-step">{t('firstRunStepConsent')}</li>
         <li className="dfp-first-run-step">{t('firstRunStepSource')}</li>
       </ol>
-      <div className="dfp-first-run-actions">
-        {state === 'done' ? (
-          <p className="dfp-first-run-result" role="status">
-            {t('firstRunEnabled')}
-          </p>
-        ) : (
-          <button type="button" className="dfp-first-run-action" onClick={startCapture} disabled={state === 'pending'}>
-            {state === 'pending' ? t('firstRunEnabling') : t('firstRunStartCapture')}
-          </button>
-        )}
-        {error !== '' && (
-          <p className="dfp-first-run-error" role="status">
-            {error}
-          </p>
-        )}
-      </div>
-      <p className="dfp-first-run-body">{t('firstRunAnalysisNote')}</p>
-      <div className="dfp-first-run-actions">
-        {analysisState === 'done' ? (
-          <p className="dfp-first-run-result" role="status">
-            {t('firstRunAnalysisEnabled')}
-          </p>
-        ) : (
-          <button
-            type="button"
-            className="dfp-first-run-action"
-            onClick={startAnalysis}
-            disabled={analysisState === 'pending'}
-          >
-            {analysisState === 'pending' ? t('firstRunAnalysisEnabling') : t('firstRunAnalysisStart')}
-          </button>
-        )}
-        {analysisError !== '' && (
-          <p className="dfp-first-run-error" role="status">
-            {analysisError}
-          </p>
-        )}
-      </div>
+      {!captureEnabled && (
+        <div className="dfp-first-run-actions">
+          {state === 'done' ? (
+            <p className="dfp-first-run-result" role="status">
+              {t('firstRunEnabled')}
+            </p>
+          ) : (
+            <button type="button" className="dfp-first-run-action" onClick={startCapture} disabled={state === 'pending'}>
+              {state === 'pending' ? t('firstRunEnabling') : t('firstRunStartCapture')}
+            </button>
+          )}
+          {error !== '' && (
+            <p className="dfp-first-run-error" role="status">
+              {error}
+            </p>
+          )}
+        </div>
+      )}
+      {!analysisConfigured && (
+        <>
+          <p className="dfp-first-run-body">{t('firstRunAnalysisNote')}</p>
+          <div className="dfp-first-run-actions">
+            {analysisState === 'done' ? (
+              <p className="dfp-first-run-result" role="status">
+                {t('firstRunAnalysisEnabled')}
+              </p>
+            ) : (
+              <button
+                type="button"
+                className="dfp-first-run-action"
+                onClick={startAnalysis}
+                disabled={analysisState === 'pending'}
+              >
+                {analysisState === 'pending' ? t('firstRunAnalysisEnabling') : t('firstRunAnalysisStart')}
+              </button>
+            )}
+            {analysisError !== '' && (
+              <p className="dfp-first-run-error" role="status">
+                {analysisError}
+              </p>
+            )}
+          </div>
+        </>
+      )}
       <p className="dfp-first-run-docs">
         <span>{t('firstRunDocsHint')}</span>
         {FIRST_RUN_DOCS.map((doc) => (
@@ -1498,6 +1521,15 @@ export function InsightsPanel({ loadInsights, t }: InsightsPanelProps): ReactNod
   // The closes ride the same payload, newest first; the section renders them as
   // read.
   const closes = data?.closes ?? [];
+  // The setup card is not only the host's first run: enabling capture clears
+  // `first_run` on the next start while the analysis consent and model are still
+  // missing, so the card must survive that half-finished state or its second
+  // action could never be pressed. Both status reads must have arrived before
+  // the rule is asked, so an unsent analysis status cannot hide or invent a step.
+  const analysisNeedsSetup =
+    captureStatus !== undefined &&
+    analysisStatus !== undefined &&
+    needsAnalysisSetup(captureStatus, analysisStatus);
 
   // Each add writes the owned journal directly, then refreshes the whole view so
   // the new row and its section count arrive together with no local merge.
@@ -1612,7 +1644,13 @@ export function InsightsPanel({ loadInsights, t }: InsightsPanelProps): ReactNod
         />
       )}
 
-      {captureStatus !== undefined && captureStatus.first_run === true && <FirstRunGuide t={t} />}
+      {captureStatus !== undefined && (captureStatus.first_run === true || analysisNeedsSetup) && (
+        <FirstRunGuide
+          t={t}
+          captureEnabled={captureStatus.enabled}
+          analysisConfigured={!analysisNeedsSetup}
+        />
+      )}
 
       {analysisStatus !== undefined && <AnalysisLine status={analysisStatus} t={t} />}
 
