@@ -6,9 +6,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent, ReactNode } from 'react';
 
-import type { PanelCategory, PanelDay, PanelGoal, PanelRating } from '../panel-contract.js';
-import { setDayGoal } from './data.js';
+import type { PanelCard, PanelCategory, PanelDay, PanelGoal, PanelRating } from '../panel-contract.js';
+import { deleteActivity, setDayGoal, updateActivity } from './data.js';
 import {
+  ACTIVITY_TITLE_MAX,
+  activityCategoryChoices,
+  activityFormErrorCopy,
+  activityFormValues,
+  buildActivityDeleteInput,
+  buildActivityUpdateInput,
   buildDayGoalInput,
   formatClock,
   formatDuration,
@@ -22,9 +28,18 @@ import {
   ratingLabel,
   ratingTimeRange,
   toggleGoalCategory,
+  truncateActivityError,
   truncateGoalError,
 } from './format.js';
-import type { GoalCategoryChoice, GoalCategoryRole, GoalFormValues, GoalFormResult, Translate } from './format.js';
+import type {
+  ActivityFormError,
+  ActivityFormValues,
+  GoalCategoryChoice,
+  GoalCategoryRole,
+  GoalFormValues,
+  GoalFormResult,
+  Translate,
+} from './format.js';
 import type { RingState } from './ring.js';
 import { AppBadge } from './app-badge.js';
 import { dayState } from './state.js';
@@ -407,6 +422,279 @@ function RatingMarks(props: { ratings: readonly PanelRating[]; t: Translate }): 
   );
 }
 
+/** The three states one card row can be in. */
+type CardMode = 'view' | 'edit' | 'confirm';
+
+/**
+ * One timeline card, with its Edit/Delete review entry.
+ *
+ * The day payload's `edits_enabled` decides whether the two quiet controls
+ * exist at all: an owned profile always shows them, and a Dayflow profile whose
+ * app switch is off hides them, because the host would refuse the write. Edit
+ * replaces the card's text with an inline title/category form; Delete replaces
+ * it with the inline confirmation that names both the observations and the
+ * irreversibility. Both writes mark the row busy until they settle, and a
+ * successful one asks the day view to refetch, which is what updates the card
+ * list, the totals, and the category chips together.
+ * @param props - the card, the day's categories, its color, and the refresh action.
+ * @returns the card row in its current state.
+ */
+function CardRow(props: {
+  card: PanelCard;
+  categories: readonly PanelCategory[];
+  color: string;
+  editable: boolean;
+  t: Translate;
+  onRefresh: () => void;
+}): ReactNode {
+  const { card, categories, color, editable, t, onRefresh } = props;
+  const [mode, setMode] = useState<CardMode>('view');
+  const [values, setValues] = useState<ActivityFormValues>(() => activityFormValues(card));
+  const [invalid, setInvalid] = useState<ActivityFormError | undefined>(undefined);
+  const [failure, setFailure] = useState('');
+  const [pending, setPending] = useState(false);
+  const request = useRef<AbortController | undefined>(undefined);
+
+  // A write still in flight when the row unmounts must not call onRefresh or
+  // set state on a card that is already gone.
+  useEffect(() => () => request.current?.abort(), []);
+
+  const choices = useMemo(
+    () => activityCategoryChoices(categories, card.category),
+    [categories, card.category],
+  );
+
+  const openEdit = (): void => {
+    setValues(activityFormValues(card));
+    setInvalid(undefined);
+    setFailure('');
+    setMode('edit');
+  };
+
+  const openConfirm = (): void => {
+    setInvalid(undefined);
+    setFailure('');
+    setMode('confirm');
+  };
+
+  const close = (): void => {
+    if (pending) return;
+    setMode('view');
+    setInvalid(undefined);
+    setFailure('');
+  };
+
+  // One request at a time: a retry after a failure replaces the previous
+  // controller, whose promise already settled.
+  const begin = (): AbortController => {
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
+    setInvalid(undefined);
+    setFailure('');
+    setPending(true);
+    return controller;
+  };
+
+  // Aborted means the row unmounted; there is no state left to update.
+  const settle = (controller: AbortController, done: () => void): void => {
+    if (controller.signal.aborted) return;
+    setPending(false);
+    done();
+  };
+
+  const fail = (controller: AbortController, error: unknown): void => {
+    if (controller.signal.aborted) return;
+    setPending(false);
+    setFailure(truncateActivityError(error instanceof Error ? error.message : String(error)));
+  };
+
+  const save = (): void => {
+    if (pending) return;
+    const form = buildActivityUpdateInput(values, card.record_id);
+    if (!form.ok) {
+      setInvalid(form.error);
+      return;
+    }
+    const controller = begin();
+    updateActivity(form.input, controller.signal).then(
+      () =>
+        settle(controller, () => {
+          setMode('view');
+          onRefresh();
+        }),
+      (error: unknown) => fail(controller, error),
+    );
+  };
+
+  const remove = (): void => {
+    if (pending) return;
+    const controller = begin();
+    deleteActivity(buildActivityDeleteInput(card.record_id), controller.signal).then(
+      () =>
+        settle(controller, () => {
+          setMode('view');
+          onRefresh();
+        }),
+      (error: unknown) => fail(controller, error),
+    );
+  };
+
+  const updateTitle = (event: ChangeEvent<HTMLInputElement>): void => {
+    const next = event.target.value;
+    setValues((current) => ({ ...current, title: next }));
+    setInvalid(undefined);
+  };
+
+  const updateCategory = (event: ChangeEvent<HTMLSelectElement>): void => {
+    const next = event.target.value;
+    setValues((current) => ({ ...current, category: next }));
+    setInvalid(undefined);
+  };
+
+  const escapeCloses = (event: { key: string; stopPropagation: () => void }): void => {
+    if (event.key !== 'Escape') return;
+    event.stopPropagation();
+    close();
+  };
+
+  const titleInvalid = invalid === 'activityTitleRequired' || invalid === 'activityTitleTooLong';
+  const categoryInvalid = invalid === 'activityCategoryTooLong';
+  const categoryColor =
+    choices.find((choice) => choice.name === values.category)?.color_hex ??
+    'var(--dsw-alias-label-tertiary)';
+
+  return (
+    <li className="dfp-event">
+      <div className="dfp-event-time">
+        {formatClock(card.start, panelLanguage(t))}
+        <span className="dfp-event-duration">{formatDuration(card.duration_minutes)}</span>
+      </div>
+      <div className="dfp-event-body">
+        {mode === 'view' && (
+          <>
+            <div className="dfp-event-head">
+              <span className="dfp-event-title">{card.title === '' ? t('untitled') : card.title}</span>
+              {editable && (
+                <span className="dfp-event-actions">
+                  <button type="button" className="dfp-event-action" onClick={openEdit}>
+                    {t('activityEdit')}
+                  </button>
+                  <button type="button" className="dfp-event-action is-danger" onClick={openConfirm}>
+                    {t('activityDelete')}
+                  </button>
+                </span>
+              )}
+            </div>
+            <span className="dfp-event-meta">
+              {card.apps !== undefined && card.apps[0] !== undefined && (
+                <AppBadge
+                  domain={card.apps[0]}
+                  color={color}
+                  size={15}
+                  className="dfp-event-badge"
+                />
+              )}
+              <span className="dfp-dot" style={{ background: color }} />
+              {card.category === '' ? t('uncategorized') : card.category}
+              {card.subcategory !== undefined && card.subcategory !== '' && ` · ${card.subcategory}`}
+              {card.apps !== undefined && card.apps.length > 0 && ` · ${card.apps.join(' · ')}`}
+            </span>
+            {card.summary !== '' && <p className="dfp-event-summary">{card.summary}</p>}
+          </>
+        )}
+        {mode === 'edit' && (
+          <form
+            className="dfp-event-edit"
+            noValidate
+            onSubmit={(event) => {
+              event.preventDefault();
+              save();
+            }}
+            onKeyDown={escapeCloses}
+          >
+            <div className="dfp-event-edit-fields">
+              <label className="dfp-event-field">
+                <span className="dfp-event-label">{t('activityTitleField')}</span>
+                <input
+                  className="dfp-event-input"
+                  type="text"
+                  maxLength={ACTIVITY_TITLE_MAX}
+                  value={values.title}
+                  disabled={pending}
+                  aria-invalid={titleInvalid}
+                  onChange={updateTitle}
+                />
+              </label>
+              <label className="dfp-event-field">
+                <span className="dfp-event-label">
+                  <span className="dfp-dot" style={{ background: categoryColor }} />
+                  {t('activityCategoryField')}
+                </span>
+                <select
+                  className="dfp-event-select"
+                  value={values.category}
+                  disabled={pending}
+                  aria-invalid={categoryInvalid}
+                  onChange={updateCategory}
+                >
+                  {values.category === '' && <option value="">{t('uncategorized')}</option>}
+                  {choices.map((choice) => (
+                    <option key={choice.name} value={choice.name}>
+                      {choice.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            {invalid !== undefined && (
+              <p className="dfp-event-error" role="alert">
+                {activityFormErrorCopy(invalid, t)}
+              </p>
+            )}
+            {failure !== '' && (
+              <p className="dfp-event-error" role="alert">
+                {t('activitySaveError')}: {failure}
+              </p>
+            )}
+            <div className="dfp-event-edit-actions">
+              <button type="submit" className="dfp-event-save" disabled={pending}>
+                {pending ? t('activitySaving') : t('activitySave')}
+              </button>
+              <button type="button" className="dfp-event-action" disabled={pending} onClick={close}>
+                {t('cancel')}
+              </button>
+            </div>
+          </form>
+        )}
+        {mode === 'confirm' && (
+          <div className="dfp-event-confirm" onKeyDown={escapeCloses}>
+            <p className="dfp-event-confirm-text">{t('activityDeleteConfirm')}</p>
+            {failure !== '' && (
+              <p className="dfp-event-error" role="alert">
+                {t('activityDeleteError')}: {failure}
+              </p>
+            )}
+            <div className="dfp-event-confirm-actions">
+              <button
+                type="button"
+                className="dfp-event-action is-confirm"
+                disabled={pending}
+                onClick={remove}
+              >
+                {pending ? t('activityDeleting') : t('activityDelete')}
+              </button>
+              <button type="button" className="dfp-event-action" disabled={pending} onClick={close}>
+                {t('cancel')}
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </li>
+  );
+}
+
 /**
  * Render one day.
  * @param props - the day, its load state, and the navigation callbacks.
@@ -514,30 +802,15 @@ export function DayView(props: DayViewProps): ReactNode {
           ) : (
             <ul className="dfp-events">
               {cards.map((card) => (
-                <li key={card.record_id} className="dfp-event">
-                  <div className="dfp-event-time">
-                    {formatClock(card.start, panelLanguage(t))}
-                    <span className="dfp-event-duration">{formatDuration(card.duration_minutes)}</span>
-                  </div>
-                  <div className="dfp-event-body">
-                    <span className="dfp-event-title">{card.title === '' ? t('untitled') : card.title}</span>
-                    <span className="dfp-event-meta">
-                      {card.apps !== undefined && card.apps[0] !== undefined && (
-                        <AppBadge
-                          domain={card.apps[0]}
-                          color={colors.get(card.category) ?? 'var(--dsw-alias-label-tertiary)'}
-                          size={15}
-                          className="dfp-event-badge"
-                        />
-                      )}
-                      <span className="dfp-dot" style={{ background: colors.get(card.category) ?? 'var(--dsw-alias-label-tertiary)' }} />
-                      {card.category === '' ? t('uncategorized') : card.category}
-                      {card.subcategory !== undefined && card.subcategory !== '' && ` · ${card.subcategory}`}
-                      {card.apps !== undefined && card.apps.length > 0 && ` · ${card.apps.join(' · ')}`}
-                    </span>
-                    {card.summary !== '' && <p className="dfp-event-summary">{card.summary}</p>}
-                  </div>
-                </li>
+                <CardRow
+                  key={card.record_id}
+                  card={card}
+                  categories={day.categories}
+                  color={colors.get(card.category) ?? 'var(--dsw-alias-label-tertiary)'}
+                  editable={day.edits_enabled === true}
+                  t={t}
+                  onRefresh={onRefresh}
+                />
               ))}
             </ul>
           )}

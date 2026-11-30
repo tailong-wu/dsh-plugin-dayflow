@@ -10,11 +10,13 @@ import { tmpdir } from 'node:os';
 
 import { DatabaseSync } from 'node:sqlite';
 
+import { deleteOwnedActivity, updateOwnedActivity } from '../src/activities.js';
 import { DEFAULT_CATEGORIES } from '../src/categories.js';
 import { openDatabase } from '../src/db.js';
 import { DayflowError } from '../src/errors.js';
 import { importDayflowDatabase, JOURNAL_SCHEMA_VERSION, migrateJournal, openJournal } from '../src/journal.js';
 import { buildPanelDay, buildPanelMonth, buildPanelWeek } from '../src/panel.js';
+import type { PanelDay, PanelMonth, PanelWeek } from '../src/panel-contract.js';
 import type {
   ActivityPayload,
   BreakdownPayload,
@@ -60,6 +62,26 @@ const EXPECTED_IMPORTED: Record<string, number> = {
 
 /** Tables the importer must refuse to copy, with a reason in the report. */
 const EXPECTED_SKIPPED = ['chat_history', 'llm_calls'];
+
+/**
+ * Clear the one field the owned and Dayflow day payloads deliberately disagree
+ * on: an owned day reports native card editing as always available, while a
+ * Dayflow day keeps the app's own "Allow edits" switch (off in this fixture).
+ * Every other field must match between the two backends.
+ */
+function withoutEditFlag(day: PanelDay): PanelDay {
+  return { ...day, edits_enabled: false };
+}
+
+/** Normalize a month payload's days for the owned/Dayflow parity comparison. */
+function withoutEditFlagsMonth(month: PanelMonth): PanelMonth {
+  return { ...month, days: month.days.map(withoutEditFlag) };
+}
+
+/** Normalize a week payload's days for the owned/Dayflow parity comparison. */
+function withoutEditFlagsWeek(week: PanelWeek): PanelWeek {
+  return { ...week, days: week.days.map(withoutEditFlag) };
+}
 
 /** sha256 of a file's bytes, used to prove the source file is untouched. */
 function sha256Of(path: string): string {
@@ -491,9 +513,17 @@ test('Dayflow import is additive, idempotent, and preserves the read payloads', 
   assert.equal(ownedStatus.database_present, true);
   assert.equal(ownedStatus.setup, undefined);
 
-  assert.deepEqual(buildPanelDay(ownedRuntime, '2026-10-19'), buildPanelDay(dayflowRuntime, '2026-10-19'));
-  assert.deepEqual(buildPanelMonth(ownedRuntime, '2026-10'), buildPanelMonth(dayflowRuntime, '2026-10'));
-  assert.deepEqual(buildPanelWeek(ownedRuntime, '2026-10-19'), buildPanelWeek(dayflowRuntime, '2026-10-19'));
+  const ownedDay = buildPanelDay(ownedRuntime, '2026-10-19');
+  assert.equal(ownedDay.edits_enabled, true, 'an owned day reports native card editing available');
+  assert.deepEqual(withoutEditFlag(ownedDay), buildPanelDay(dayflowRuntime, '2026-10-19'));
+  assert.deepEqual(
+    withoutEditFlagsMonth(buildPanelMonth(ownedRuntime, '2026-10')),
+    buildPanelMonth(dayflowRuntime, '2026-10'),
+  );
+  assert.deepEqual(
+    withoutEditFlagsWeek(buildPanelWeek(ownedRuntime, '2026-10-19')),
+    buildPanelWeek(dayflowRuntime, '2026-10-19'),
+  );
 
   const ownedDb = new DatabaseSync(journalPath);
   ownedDb.exec("UPDATE daily_standup_entries SET is_deleted = 1; UPDATE analysis_batches SET is_deleted = 1 WHERE status = 'pending';");
@@ -670,6 +700,136 @@ test('re-importing after a source row changes updates that row only', () => {
   }
 });
 
+test('a re-import keeps a locally edited card and does not resurrect a locally deleted one', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'dsh-dayflow-reimport-review-'));
+  const sourceCopy = join(directory, 'chunks.sqlite');
+  const reviewedJournal = join(directory, 'journal.sqlite');
+  try {
+    copyFileSync(fixture.path, sourceCopy);
+    importDayflowDatabase({ sourcePath: sourceCopy, journalPath: reviewedJournal, categories: DEFAULT_CATEGORIES });
+
+    // Review two imported cards from the panel: edit card 2 and delete card 1
+    // (which carries the fixture's observations).
+    const db = openJournal(reviewedJournal);
+    let editedId: number;
+    let deletedId: number;
+    let untouchedId: number;
+    try {
+      const localId = (sourceKey: string): number => {
+        const row = db
+          .prepare(
+            "SELECT local_id FROM sources WHERE source_id = 'dayflow' AND entity_type = 'activities' AND source_key = ?",
+          )
+          .get(sourceKey) as { local_id?: unknown } | undefined;
+        assert.ok(row !== undefined, `source card ${sourceKey} was imported`);
+        return Number(row.local_id);
+      };
+      editedId = localId('2');
+      deletedId = localId('1');
+      untouchedId = localId('3');
+
+      const edited = updateOwnedActivity(db, {
+        record_id: editedId,
+        title: 'Reviewed standup',
+        category: 'Personal',
+      });
+      assert.equal(edited.activity.title, 'Reviewed standup');
+      assert.deepEqual(deleteOwnedActivity(db, { record_id: deletedId }), { deleted: { record_id: deletedId } });
+    } finally {
+      db.close();
+    }
+
+    // Simulate the app re-analysing the same cards: every title changes, which
+    // is exactly the import pass that would overwrite the user's edit and
+    // resurrect the deleted card without the review markers.
+    const writer = new DatabaseSync(sourceCopy);
+    writer.prepare('UPDATE timeline_cards SET title = ? WHERE id = 1').run('Writing the DSH plugin (reanalyzed)');
+    writer.prepare('UPDATE timeline_cards SET title = ? WHERE id = 2').run('Team standup (reanalyzed)');
+    writer.prepare('UPDATE timeline_cards SET title = ? WHERE id = 3').run('Ordering groceries (reanalyzed)');
+    writer.close();
+
+    const second = importDayflowDatabase({
+      sourcePath: sourceCopy,
+      journalPath: reviewedJournal,
+      categories: DEFAULT_CATEGORIES,
+    });
+    assert.deepEqual(second.imported, {});
+    assert.deepEqual(second.updated, { timeline_cards: 1 }, 'the untouched card still updates');
+    assert.equal(
+      second.unchanged.timeline_cards,
+      EXPECTED_IMPORTED.timeline_cards - 3,
+      'the reviewed rows count as skipped, and the untouched ones as unchanged',
+    );
+    const cardSkips = second.skipped.filter((entry) => entry.table === 'timeline_cards');
+    assert.deepEqual(cardSkips.map((entry) => entry.reason).sort(), ['locally deleted', 'locally edited']);
+    assert.ok(second.warnings.some((line) => /locally edited/.test(line)));
+    assert.ok(second.warnings.some((line) => /locally deleted/.test(line)));
+
+    const after = openDatabase(reviewedJournal);
+    try {
+      const editedRow = after
+        .prepare('SELECT title, category, is_deleted, payload_json FROM activities WHERE id = ?')
+        .get(editedId) as { title: string; category: string; is_deleted: number; payload_json: string };
+      assert.equal(editedRow.title, 'Reviewed standup', 'the native edit survives the import');
+      assert.equal(editedRow.category, 'Personal');
+      assert.equal(Number(editedRow.is_deleted), 0);
+      assert.equal((JSON.parse(editedRow.payload_json) as Record<string, unknown>)._local_edit, true);
+
+      const deletedRow = after
+        .prepare('SELECT title, is_deleted, payload_json FROM activities WHERE id = ?')
+        .get(deletedId) as { title: string; is_deleted: number; payload_json: string };
+      assert.equal(Number(deletedRow.is_deleted), 1, 'the deleted card is not resurrected');
+      assert.equal(deletedRow.title, 'Writing the DSH plugin', 'the row is soft-deleted, not rewritten');
+      assert.equal((JSON.parse(deletedRow.payload_json) as Record<string, unknown>)._local_deleted, true);
+      const observations = after
+        .prepare('SELECT is_deleted FROM observations WHERE activity_id = ? ORDER BY id')
+        .all(deletedId) as { is_deleted: number }[];
+      assert.equal(observations.length, 2, "the deleted card's observations stay linked");
+      assert.ok(observations.every((row) => Number(row.is_deleted) === 1));
+
+      const untouchedRow = after
+        .prepare('SELECT title FROM activities WHERE id = ?')
+        .get(untouchedId) as { title: string };
+      assert.equal(untouchedRow.title, 'Ordering groceries (reanalyzed)');
+    } finally {
+      after.close();
+    }
+
+    // The day route hides the soft-deleted card and still lists the edited one.
+    const runtime = makeRuntime('/nonexistent/dayflow/chunks.sqlite', {
+      source: 'owned',
+      dayflow: false,
+      journalPath: reviewedJournal,
+    });
+    const day = buildPanelDay(runtime, FIXTURE_DAY);
+    assert.ok(day.cards.every((card) => card.record_id !== deletedId), 'the deleted card is gone from the day');
+    const editedCard = day.cards.find((card) => card.record_id === editedId);
+    assert.ok(editedCard, 'the edited card is still listed');
+    assert.equal(editedCard.title, 'Reviewed standup');
+    assert.equal(editedCard.category, 'Personal');
+
+    // The markers stick: a third import skips the same two rows again and
+    // updates nothing, while the refreshed untouched row is unchanged now.
+    const third = importDayflowDatabase({
+      sourcePath: sourceCopy,
+      journalPath: reviewedJournal,
+      categories: DEFAULT_CATEGORIES,
+    });
+    assert.deepEqual(third.updated, {});
+    assert.deepEqual(
+      third.skipped.filter((entry) => entry.table === 'timeline_cards').map((entry) => entry.reason).sort(),
+      ['locally deleted', 'locally edited'],
+    );
+    assert.equal(
+      third.unchanged.timeline_cards,
+      EXPECTED_IMPORTED.timeline_cards - 2,
+      'the reviewed rows stay skipped on every import',
+    );
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test('import never writes to the Dayflow source database', () => {
   const directory = mkdtempSync(join(tmpdir(), 'dsh-dayflow-readonly-'));
   const sourceCopy = join(directory, 'chunks.sqlite');
@@ -763,10 +923,13 @@ test('the owned backend keeps every read tool and panel view after Dayflow is go
     assert.equal(status.database_present, true);
     assert.equal(status.database_path, detachedJournal);
 
-    // The panel builders read through the same owned backend the tools use.
-    assert.deepEqual(buildPanelDay(ownedRuntime, FIXTURE_DAY), expectedDay);
-    assert.deepEqual(buildPanelMonth(ownedRuntime, '2026-10'), expectedMonth);
-    assert.deepEqual(buildPanelWeek(ownedRuntime, FIXTURE_DAY), expectedWeek);
+    // The panel builders read through the same owned backend the tools use; the
+    // only intentional difference is the owned day's always-available edit flag.
+    const ownedDay = buildPanelDay(ownedRuntime, FIXTURE_DAY);
+    assert.equal(ownedDay.edits_enabled, true);
+    assert.deepEqual(withoutEditFlag(ownedDay), expectedDay);
+    assert.deepEqual(withoutEditFlagsMonth(buildPanelMonth(ownedRuntime, '2026-10')), expectedMonth);
+    assert.deepEqual(withoutEditFlagsWeek(buildPanelWeek(ownedRuntime, FIXTURE_DAY)), expectedWeek);
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }

@@ -395,6 +395,59 @@ test('the goal editor copy exists in both dictionaries', () => {
   assert.equal(zhT('cancel'), '取消');
 });
 
+test('the card review copy exists in both dictionaries', () => {
+  // Every label the per-card Edit/Delete entry renders. None carry a
+  // placeholder: the host's own failure text is appended to the error line at
+  // runtime, exactly as in the goal form.
+  const fixed = [
+    'activityEdit',
+    'activityDelete',
+    'activityTitleField',
+    'activityCategoryField',
+    'activitySave',
+    'activitySaving',
+    'activityDeleting',
+    'activitySaveError',
+    'activityDeleteError',
+    'activityTitleRequired',
+  ];
+  for (const key of fixed) {
+    assert.ok((EN[key] ?? '').length > 0, `English copy for ${key} is not empty`);
+    assert.ok((ZH[key] ?? '').length > 0, `Chinese copy for ${key} is not empty`);
+    assert.doesNotMatch(EN[key] ?? '', /\{\w+\}/, `English copy for ${key} has no placeholder`);
+    assert.doesNotMatch(ZH[key] ?? '', /\{\w+\}/, `Chinese copy for ${key} has no placeholder`);
+  }
+  // The two card actions are distinct verbs, in both languages.
+  assert.equal(enT('activityEdit'), 'Edit');
+  assert.equal(zhT('activityEdit'), '编辑');
+  assert.equal(enT('activityDelete'), 'Delete');
+  assert.equal(zhT('activityDelete'), '删除');
+  assert.notEqual(enT('activityEdit'), enT('activityDelete'));
+  assert.notEqual(zhT('activityEdit'), zhT('activityDelete'));
+  // The save button's pending copy names the same action, just in progress.
+  assert.equal(enT('activitySave'), 'Save');
+  assert.equal(zhT('activitySave'), '保存');
+  assert.equal(enT('activitySaving'), 'Saving…');
+  assert.notEqual(enT('activitySave'), enT('activitySaving'));
+  assert.equal(enT('activitySaveError'), 'Could not save this card');
+  assert.equal(zhT('activityDeleteError'), '卡片删除失败');
+  // The delete confirmation is the destructive contract's one sentence: it must
+  // name both the observations and the irreversibility in both languages.
+  assert.equal(
+    enT('activityDeleteConfirm'),
+    'Delete this card? It also removes its observations. This cannot be undone.',
+  );
+  assert.equal(zhT('activityDeleteConfirm'), '删除这张卡片？其背后的观测也会一起删除，且无法撤销。');
+  // The two bound errors interpolate the same maximum, so neither language can
+  // leak a raw placeholder when a value is too long.
+  for (const key of ['activityTitleTooLong', 'activityCategoryTooLong']) {
+    assert.match(EN[key] ?? '', /\{max\}/, `English copy for ${key} names the maximum`);
+    assert.match(ZH[key] ?? '', /\{max\}/, `Chinese copy for ${key} names the maximum`);
+  }
+  assert.equal(enT('activityTitleTooLong', { max: 200 }), 'Title is too long (max 200 characters)');
+  assert.equal(zhT('activityCategoryTooLong', { max: 80 }), '分类名太长（最多 80 个字符）');
+});
+
 test('the insights copy exists in both dictionaries', () => {
   const keys = [
     'insightsTitle',

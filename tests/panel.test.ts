@@ -3,7 +3,10 @@
  * and the panel's exact Fetch routes.
  */
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { createServer } from 'node:net';
+import type { Server, Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
@@ -12,6 +15,7 @@ import { formatDayKey, dayWindowContaining } from '../src/day.js';
 import { importDayflowDatabase, openJournal } from '../src/journal.js';
 import { addMemoryClaim, supersedeMemoryClaim } from '../src/memory.js';
 import {
+  PANEL_ACTIVITIES_PATH,
   PANEL_ANALYSIS_SETUP_PATH,
   PANEL_ANALYSIS_STATUS_PATH,
   PANEL_AUTOMATION_STATUS_PATH,
@@ -38,6 +42,8 @@ import {
   shiftDayKey,
 } from '../src/panel-contract.js';
 import type {
+  PanelActivityDeleteResponse,
+  PanelActivityUpdateResponse,
   PanelAnalysisSetupRequest,
   PanelAnalysisSetupResponse,
   PanelCaptureEnableResponse,
@@ -298,6 +304,7 @@ test('the day route answers JSON and rejects an impossible date', async () => {
     [
       PANEL_DAY_PATH,
       PANEL_GOAL_SET_PATH,
+      PANEL_ACTIVITIES_PATH,
       PANEL_MONTH_PATH,
       PANEL_WEEK_PATH,
       PANEL_ICON_PATH,
@@ -322,16 +329,16 @@ test('the day route answers JSON and rejects an impossible date', async () => {
     ].sort(),
   );
 
-  // Twenty-three exact paths carry the twenty-four routes of this patch: the
+  // Twenty-four exact paths carry the twenty-five routes of this patch: the
   // settings path owns both a GET and a POST, and every other path owns one
-  // method. The split stays at ten reads and fourteen writes.
+  // method. The split stays at ten reads and fifteen writes.
   const methodRoutes = [...routes.values()].flatMap((route) =>
     route.methods.map((method) => `${method} ${route.path}`),
   );
-  assert.equal(routes.size, 23);
-  assert.equal(methodRoutes.length, 24);
+  assert.equal(routes.size, 24);
+  assert.equal(methodRoutes.length, 25);
   assert.equal(methodRoutes.filter((entry) => entry.startsWith('GET ')).length, 10);
-  assert.equal(methodRoutes.filter((entry) => entry.startsWith('POST ')).length, 14);
+  assert.equal(methodRoutes.filter((entry) => entry.startsWith('POST ')).length, 15);
 
   const settings = routes.get(PANEL_SETTINGS_PATH);
   assert.ok(settings);
@@ -659,6 +666,331 @@ test('a Dayflow goal write with no app bridge answers a 500 JSON error', async (
   assert.equal(response.headers.get('content-type'), 'application/json; charset=utf-8');
   const error = (await response.json()) as PanelError;
   assert.match(error.error, /edit bridge is not listening/);
+});
+
+// ---------------------------------------------------------------------------
+// Card review/edit: the owned write route and the Dayflow edit gate
+// ---------------------------------------------------------------------------
+
+/** The day the card-route tests seed and read. */
+const CARD_DAY = '2026-11-22';
+
+/** One bridge request the fake Dayflow app received. */
+interface PanelBridgeRequest {
+  protocol_version: number;
+  operation: string;
+  arguments: Record<string, unknown>;
+}
+
+/**
+ * Start a fake Dayflow edit bridge that records requests and answers ok.
+ * @returns the socket path, the recorded requests, and a close helper.
+ */
+async function startFakeBridge(): Promise<{
+  socketPath: string;
+  requests: PanelBridgeRequest[];
+  close: () => Promise<void>;
+}> {
+  // Keep the socket path short: macOS bounds a Unix-domain socket path at 104 bytes.
+  const socketPath = join(tmpdir(), `dsh-df-${randomUUID().slice(0, 8)}.sock`);
+  const requests: PanelBridgeRequest[] = [];
+  const server: Server = createServer((socket: Socket) => {
+    let received = '';
+    socket.setEncoding('utf8');
+    socket.on('data', (chunk: string) => {
+      received += chunk;
+      const newline = received.indexOf('\n');
+      if (newline === -1) return;
+      const request = JSON.parse(received.slice(0, newline)) as PanelBridgeRequest;
+      requests.push(request);
+      socket.end(`${JSON.stringify({ ok: true, data: { updated: true, record_id: request.arguments.record_id } })}\n`);
+    });
+  });
+  await new Promise<void>((resolve) => {
+    server.listen(socketPath, resolve);
+  });
+  return {
+    socketPath,
+    requests,
+    close: () =>
+      new Promise<void>((resolve) => {
+        server.close(() => resolve());
+        rmSync(socketPath, { force: true });
+      }),
+  };
+}
+
+/**
+ * Seed one owned journal with two cards on {@link CARD_DAY}, the first with an
+ * observation and an app payload key the marker must preserve.
+ * @param journalPath - the disposable journal to seed.
+ */
+function seedOwnedCards(journalPath: string): void {
+  const db = openJournal(journalPath);
+  try {
+    const insertActivity = db.prepare(
+      `INSERT INTO activities
+         (id, source_id, source_key, start, end, start_ts, end_ts, day, title, summary, category, payload_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    );
+    const cards: readonly { id: number; title: string; category: string; hour: number; payload: string | null }[] = [
+      { id: 1, title: 'Deep work block', category: 'Work', hour: 9, payload: JSON.stringify({ app: { label: 'Cursor' } }) },
+      { id: 2, title: 'Reading break', category: 'Personal', hour: 11, payload: null },
+    ];
+    for (const card of cards) {
+      const start = new Date(2026, 10, 22, card.hour, 0, 0);
+      const end = new Date(start.getTime() + 25 * 60_000);
+      insertActivity.run(
+        card.id,
+        'dayflow',
+        `card:${String(card.id)}`,
+        start.toISOString(),
+        end.toISOString(),
+        Math.floor(start.getTime() / 1000),
+        Math.floor(end.getTime() / 1000),
+        CARD_DAY,
+        card.title,
+        '',
+        card.category,
+        card.payload,
+      );
+    }
+    db.prepare(
+      `INSERT INTO observations (id, source_id, source_key, activity_id, start_ts, end_ts, payload_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    ).run(10, 'dayflow', 'observation:10', 1, 0, 1, '{}');
+  } finally {
+    db.close();
+  }
+}
+
+/** Read one activity row from a journal file a route wrote. */
+function readCardRow(journalPath: string, id: number): Record<string, unknown> | undefined {
+  const db = openJournal(journalPath);
+  try {
+    return db.prepare('SELECT * FROM activities WHERE id = ?').get(id) as Record<string, unknown> | undefined;
+  } finally {
+    db.close();
+  }
+}
+
+/** Read one observation row from a journal file a route wrote. */
+function readObservationRow(journalPath: string, id: number): Record<string, unknown> | undefined {
+  const db = openJournal(journalPath);
+  try {
+    return db.prepare('SELECT * FROM observations WHERE id = ?').get(id) as Record<string, unknown> | undefined;
+  } finally {
+    db.close();
+  }
+}
+
+test('the activities route edits an owned card and every day view reads the new values', async () => {
+  assert.equal(PANEL_ACTIVITIES_PATH, '/api/dayflow/activities');
+  const journalPath = journalFile('card-update');
+  seedOwnedCards(journalPath);
+  const runtime = ownedRuntime(journalPath);
+  const routes = fakeHost(runtime);
+
+  const response = await postJson(routes, PANEL_ACTIVITIES_PATH, {
+    action: 'update',
+    record_id: 1,
+    title: '  Deep work, corrected  ',
+    category: 'Personal',
+  });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('content-type'), 'application/json; charset=utf-8');
+  assert.deepEqual((await response.json()) as PanelActivityUpdateResponse, {
+    activity: { record_id: 1, title: 'Deep work, corrected', category: 'Personal' },
+  });
+
+  // The row is edited in place: it stays an imported row and keeps its app payload.
+  const row = readCardRow(journalPath, 1);
+  assert.ok(row);
+  assert.equal(row.source_id, 'dayflow');
+  assert.equal(row.title, 'Deep work, corrected');
+  assert.equal(row.category, 'Personal');
+  const storedPayload = JSON.parse(String(row.payload_json)) as Record<string, unknown>;
+  assert.equal(storedPayload._local_edit, true);
+  assert.deepEqual(storedPayload.app, { label: 'Cursor' });
+
+  // Category-only updates keep the title.
+  const categoryOnly = await postJson(routes, PANEL_ACTIVITIES_PATH, {
+    action: 'update',
+    record_id: 2,
+    category: 'Work',
+  });
+  assert.equal(categoryOnly.status, 200);
+  assert.deepEqual((await categoryOnly.json()) as PanelActivityUpdateResponse, {
+    activity: { record_id: 2, title: 'Reading break', category: 'Work' },
+  });
+
+  // The day, month, and week reads all surface the edit and recompute the totals.
+  const day = buildPanelDay(runtime, CARD_DAY);
+  const dayCard = day.cards.find((card) => card.record_id === 1);
+  assert.ok(dayCard);
+  assert.equal(dayCard.title, 'Deep work, corrected');
+  assert.equal(dayCard.category, 'Personal');
+  assert.deepEqual(
+    day.categories.map((category) => category.name).sort(),
+    ['Personal', 'Work'],
+    'the day categories follow the edited rows',
+  );
+  assert.equal(day.edits_enabled, true);
+  const monthDay = buildPanelMonth(runtime, '2026-11').days.find((entry) => entry.date === CARD_DAY);
+  assert.ok(monthDay);
+  assert.equal(monthDay.cards.find((card) => card.record_id === 1)?.title, 'Deep work, corrected');
+  const weekDay = buildPanelWeek(runtime, CARD_DAY).days.find((entry) => entry.date === CARD_DAY);
+  assert.ok(weekDay);
+  assert.equal(weekDay.cards.find((card) => card.record_id === 1)?.title, 'Deep work, corrected');
+});
+
+test('the activities route deletes an owned card and its observations only with confirm: true', async () => {
+  const journalPath = journalFile('card-delete');
+  seedOwnedCards(journalPath);
+  const runtime = ownedRuntime(journalPath);
+  const routes = fakeHost(runtime);
+
+  // A delete without the user's explicit confirmation writes nothing.
+  const unconfirmed = await postJson(routes, PANEL_ACTIVITIES_PATH, { action: 'delete', record_id: 1 });
+  assert.equal(unconfirmed.status, 400);
+  assert.equal(unconfirmed.headers.get('content-type'), 'application/json; charset=utf-8');
+  assert.match(((await unconfirmed.json()) as PanelError).error, /confirm: true/);
+  assert.equal(readCardRow(journalPath, 1)?.is_deleted, 0);
+  assert.equal(readObservationRow(journalPath, 10)?.is_deleted, 0);
+
+  const response = await postJson(routes, PANEL_ACTIVITIES_PATH, { action: 'delete', record_id: 1, confirm: true });
+  assert.equal(response.status, 200);
+  assert.deepEqual((await response.json()) as PanelActivityDeleteResponse, { deleted: { record_id: 1 } });
+
+  const row = readCardRow(journalPath, 1);
+  assert.ok(row, 'the row still exists: the delete is soft');
+  assert.equal(row.is_deleted, 1);
+  assert.equal((JSON.parse(String(row.payload_json)) as Record<string, unknown>)._local_deleted, true);
+  assert.equal(readObservationRow(journalPath, 10)?.is_deleted, 1, "the card's observations are soft-deleted too");
+  assert.equal(readCardRow(journalPath, 2)?.is_deleted, 0, 'the other card is untouched');
+
+  const day = buildPanelDay(runtime, CARD_DAY);
+  assert.ok(day.cards.every((card) => card.record_id !== 1), 'the day no longer lists the deleted card');
+
+  // A missing or already-deleted card is the 404 the panel explains.
+  const again = await postJson(routes, PANEL_ACTIVITIES_PATH, { action: 'delete', record_id: 1, confirm: true });
+  assert.equal(again.status, 404);
+  assert.match(((await again.json()) as PanelError).error, /No activity with record ID 1/);
+  const missing = await postJson(routes, PANEL_ACTIVITIES_PATH, { action: 'update', record_id: 99, title: 'Nope' });
+  assert.equal(missing.status, 404);
+});
+
+test('the activities route rejects invalid input with a 400 and writes nothing', async () => {
+  const journalPath = journalFile('card-invalid');
+  seedOwnedCards(journalPath);
+  const routes = fakeHost(ownedRuntime(journalPath));
+
+  const cases: readonly [string, unknown][] = [
+    ['a missing action', { record_id: 1, title: 'Nope' }],
+    ['an unknown action', { action: 'rename', record_id: 1, title: 'Nope' }],
+    ['a missing record id', { action: 'update', title: 'Nope' }],
+    ['a zero record id', { action: 'update', record_id: 0, title: 'Nope' }],
+    ['a fractional record id', { action: 'update', record_id: 1.5, title: 'Nope' }],
+    ['a string record id', { action: 'update', record_id: '1', title: 'Nope' }],
+    ['an update with no field', { action: 'update', record_id: 1 }],
+    ['a blank title', { action: 'update', record_id: 1, title: '   ' }],
+    ['an overlong title', { action: 'update', record_id: 1, title: 'x'.repeat(201) }],
+    ['a non-string title', { action: 'update', record_id: 1, title: 7 }],
+    ['a blank category', { action: 'update', record_id: 1, category: '' }],
+    ['an overlong category', { action: 'update', record_id: 1, category: 'x'.repeat(81) }],
+    ['a delete without confirm', { action: 'delete', record_id: 1 }],
+    ['a delete with confirm false', { action: 'delete', record_id: 1, confirm: false }],
+  ];
+  for (const [label, body] of cases) {
+    const response = await postJson(routes, PANEL_ACTIVITIES_PATH, body);
+    assert.equal(response.status, 400, label);
+    assert.equal(response.headers.get('content-type'), 'application/json; charset=utf-8', label);
+    assert.equal(typeof ((await response.json()) as PanelError).error, 'string', label);
+  }
+
+  const malformed = await postJson(routes, PANEL_ACTIVITIES_PATH, '{not json');
+  assert.equal(malformed.status, 400);
+  assert.match(((await malformed.json()) as PanelError).error, /Invalid JSON body/);
+
+  // No refusal touched the journal, and the route still works afterwards.
+  const row = readCardRow(journalPath, 1);
+  assert.ok(row);
+  assert.equal(row.title, 'Deep work block');
+  assert.equal(row.category, 'Work');
+  assert.equal(row.payload_json, JSON.stringify({ app: { label: 'Cursor' } }));
+  assert.equal(readObservationRow(journalPath, 10)?.is_deleted, 0);
+  const ok = await postJson(routes, PANEL_ACTIVITIES_PATH, { action: 'update', record_id: 2, title: 'Still writable' });
+  assert.equal(ok.status, 200);
+});
+
+test('a Dayflow card write while edits are off answers the Allow-edits error and calls nothing', async () => {
+  const journalPath = journalFile('card-edits-off');
+  // The default runtime reads Dayflow and reports the app's edit switch as off.
+  const routes = fakeHost(makeRuntime(fixture.path, { journalPath }));
+
+  for (const body of [
+    { action: 'update', record_id: 12, title: 'Renamed' },
+    { action: 'delete', record_id: 12, confirm: true },
+  ]) {
+    const response = await postJson(routes, PANEL_ACTIVITIES_PATH, body);
+    assert.equal(response.status, 500);
+    assert.equal(response.headers.get('content-type'), 'application/json; charset=utf-8');
+    assert.match(((await response.json()) as PanelError).error, /Editing is off/);
+  }
+  assert.equal(existsSync(journalPath), false, 'a refused Dayflow write never touches the owned journal');
+});
+
+test('the activities route forwards a Dayflow card write over the edit bridge', async () => {
+  const bridge = await startFakeBridge();
+  try {
+    const runtime = makeRuntime(fixture.path, {
+      journalPath: journalFile('card-bridge'),
+      editsEnabled: true,
+      agentSocket: bridge.socketPath,
+    });
+    const routes = fakeHost(runtime);
+
+    const updated = await postJson(routes, PANEL_ACTIVITIES_PATH, { action: 'update', record_id: 12, title: ' Renamed ' });
+    assert.equal(updated.status, 200);
+    assert.deepEqual((await updated.json()) as PanelActivityUpdateResponse, {
+      activity: { record_id: 12, title: 'Renamed' },
+    });
+
+    const deleted = await postJson(routes, PANEL_ACTIVITIES_PATH, { action: 'delete', record_id: 12, confirm: true });
+    assert.equal(deleted.status, 200);
+    assert.deepEqual((await deleted.json()) as PanelActivityDeleteResponse, { deleted: { record_id: 12 } });
+
+    assert.deepEqual(bridge.requests, [
+      { protocol_version: 1, operation: 'activity_update', arguments: { record_id: 12, title: 'Renamed' } },
+      { protocol_version: 1, operation: 'activity_delete', arguments: { record_id: 12 } },
+    ]);
+  } finally {
+    await bridge.close();
+  }
+});
+
+test('a Dayflow card write with no app bridge answers app_not_running', async () => {
+  const runtime = makeRuntime(fixture.path, {
+    journalPath: journalFile('card-offline'),
+    editsEnabled: true,
+    agentSocket: join(tmpdir(), `dsh-df-off-${randomUUID().slice(0, 8)}.sock`),
+  });
+  const routes = fakeHost(runtime);
+
+  const response = await postJson(routes, PANEL_ACTIVITIES_PATH, { action: 'update', record_id: 12, title: 'Renamed' });
+  assert.equal(response.status, 500);
+  assert.match(((await response.json()) as PanelError).error, /edit bridge is not listening/);
+});
+
+test('an owned day payload reports card editing as always available', () => {
+  const runtime = ownedRuntime(journalFile('owned-edits'));
+  assert.equal(buildPanelDay(runtime, CARD_DAY).edits_enabled, true);
+  assert.ok(buildPanelMonth(runtime, '2026-11').days.every((entry) => entry.edits_enabled));
+  assert.ok(buildPanelWeek(runtime, CARD_DAY).days.every((entry) => entry.edits_enabled));
+
+  // A Dayflow profile keeps the app's own switch, both ways.
+  assert.equal(buildPanelDay(makeRuntime(fixture.path), '2026-10-19').edits_enabled, false);
+  assert.equal(buildPanelDay(makeRuntime(fixture.path, { editsEnabled: true }), '2026-10-19').edits_enabled, true);
 });
 
 test('a missing database answers 503 so the panel can explain it', async () => {

@@ -5,6 +5,8 @@
 
 import { shiftDayKey } from '../panel-contract.js';
 import type {
+  PanelActivityDeleteRequest,
+  PanelActivityUpdateRequest,
   PanelCard,
   PanelCategory,
   PanelGoal,
@@ -297,6 +299,14 @@ export function buildDayGoalInput(values: GoalFormValues, date?: string): GoalFo
 /** How much of a host failure the goal card shows before it cuts it short. */
 export const GOAL_ERROR_MAX_LENGTH = 160;
 
+/** Trim the edges and cut a long message with an ellipsis. */
+function truncateLine(message: string, limit: number): string {
+  const trimmed = message.trim();
+  const max = Math.max(0, Math.floor(limit));
+  if (trimmed.length <= max) return trimmed;
+  return `${trimmed.slice(0, max)}…`;
+}
+
 /**
  * Fit a host failure into the goal card's one error line: trim the edges and
  * cut a long message with an ellipsis, so a verbose failure cannot grow the
@@ -306,10 +316,157 @@ export const GOAL_ERROR_MAX_LENGTH = 160;
  * @returns the message, shortened when it is longer than `limit`.
  */
 export function truncateGoalError(message: string, limit = GOAL_ERROR_MAX_LENGTH): string {
-  const trimmed = message.trim();
-  const max = Math.max(0, Math.floor(limit));
-  if (trimmed.length <= max) return trimmed;
-  return `${trimmed.slice(0, max)}…`;
+  return truncateLine(message, limit);
+}
+
+/* ── The card review: the inline edit form and the delete confirmation ── */
+
+/**
+ * The longest card title the activities route accepts, in characters.
+ *
+ * The host enforces the same bound; the inline form checks it first so a pasted
+ * title never costs a round trip.
+ */
+export const ACTIVITY_TITLE_MAX = 200;
+
+/** The longest category name the activities route accepts, in characters. */
+export const ACTIVITY_CATEGORY_MAX = 80;
+
+/** How much of a host failure a card's inline form shows before it cuts it short. */
+export const ACTIVITY_ERROR_MAX_LENGTH = 160;
+
+/** What one card's inline edit form holds while the user types. */
+export interface ActivityFormValues {
+  readonly title: string;
+  readonly category: string;
+}
+
+/** One option the card's category select offers. */
+export interface ActivityCategoryChoice {
+  readonly name: string;
+  readonly color_hex?: string;
+}
+
+/** Why the card form refused to build a write; each value is a locale key. */
+export type ActivityFormError =
+  | 'activityTitleRequired'
+  | 'activityTitleTooLong'
+  | 'activityCategoryTooLong';
+
+/** The outcome of {@link buildActivityUpdateInput}: a request, or the copy to show. */
+export type ActivityFormResult =
+  | { readonly ok: true; readonly input: PanelActivityUpdateRequest }
+  | { readonly ok: false; readonly error: ActivityFormError };
+
+/**
+ * Seed the inline edit form from the card it edits.
+ *
+ * The form always starts on the saved values, so Save with no change is the
+ * harmless "write the same values back" case, and Cancel is the only way to
+ * leave without a write.
+ * @param card - the card being edited.
+ * @returns the form's initial values.
+ */
+export function activityFormValues(card: PanelCard): ActivityFormValues {
+  return { title: card.title, category: card.category };
+}
+
+/**
+ * The options the card's category select offers: the day's own categories in
+ * their day order, then the card's current category when the day no longer
+ * lists it.
+ *
+ * Keeping the card-only name matters: a category that left the day would
+ * otherwise be silently changed to the first option when the title is saved.
+ * The empty category is not offered, because the route cannot clear it; the
+ * form renders its own "uncategorized" placeholder for a card that carries
+ * none.
+ * @param categories - the day's category shares.
+ * @param current - the card's current category name.
+ * @returns each offered category once, in display order.
+ */
+export function activityCategoryChoices(
+  categories: readonly PanelCategory[],
+  current: string,
+): ActivityCategoryChoice[] {
+  const choices: ActivityCategoryChoice[] = [];
+  const seen = new Set<string>();
+  for (const category of categories) {
+    if (category.name === '' || seen.has(category.name)) continue;
+    seen.add(category.name);
+    choices.push({ name: category.name, color_hex: category.color_hex });
+  }
+  const trimmed = current.trim();
+  if (trimmed !== '' && !seen.has(trimmed)) choices.push({ name: trimmed });
+  return choices;
+}
+
+/**
+ * Turn the card form's raw values into the activities route's update body.
+ *
+ * The title is required: trimmed, non-empty, and at most
+ * {@link ACTIVITY_TITLE_MAX} characters, exactly like the host's own bound. The
+ * category is optional; a blank category means the card carries none, so it is
+ * omitted rather than sent as an empty string the route would reject. Both
+ * provided values always travel, so saving the form writes the card's full
+ * editable state.
+ * @param values - the form's current values.
+ * @param recordId - the card's record ID.
+ * @returns the update body, or the copy that explains the refusal.
+ */
+export function buildActivityUpdateInput(
+  values: ActivityFormValues,
+  recordId: number,
+): ActivityFormResult {
+  const title = values.title.trim();
+  if (title === '') return { ok: false, error: 'activityTitleRequired' };
+  if (title.length > ACTIVITY_TITLE_MAX) return { ok: false, error: 'activityTitleTooLong' };
+  const category = values.category.trim();
+  if (category.length > ACTIVITY_CATEGORY_MAX) return { ok: false, error: 'activityCategoryTooLong' };
+  const input: PanelActivityUpdateRequest = { action: 'update', record_id: recordId, title };
+  if (category !== '') input.category = category;
+  return { ok: true, input };
+}
+
+/**
+ * Build the activities route's delete body for one card.
+ *
+ * The inline confirmation is what puts the user's agreement on screen, so this
+ * body always carries `confirm: true`; there is no unconfirmed delete path from
+ * the panel.
+ * @param recordId - the card's record ID.
+ * @returns the delete body.
+ */
+export function buildActivityDeleteInput(recordId: number): PanelActivityDeleteRequest {
+  return { action: 'delete', record_id: recordId, confirm: true };
+}
+
+/**
+ * The localised copy for one rejected card form, with the bound it names
+ * interpolated.
+ * @param error - the refusal from {@link buildActivityUpdateInput}.
+ * @param t - the bound translator.
+ * @returns the copy to show under the fields.
+ */
+export function activityFormErrorCopy(error: ActivityFormError, t: Translate): string {
+  if (error === 'activityTitleTooLong') return t(error, { max: ACTIVITY_TITLE_MAX });
+  if (error === 'activityCategoryTooLong') return t(error, { max: ACTIVITY_CATEGORY_MAX });
+  return t(error);
+}
+
+/**
+ * Fit a host failure into a card's one error line: trim the edges and cut a
+ * long message with an ellipsis, so a verbose failure cannot grow the row or
+ * push the form's actions out of view.
+ * @param message - the host's error message.
+ * @param limit - the maximum characters to keep.
+ * @returns the message, shortened when it is longer than `limit`.
+ */
+export function truncateActivityError(
+  message: string,
+  limit = ACTIVITY_ERROR_MAX_LENGTH,
+): string {
+  return truncateLine(message, limit);
 }
 
 /** The locale key for each review rating Dayflow writes. */

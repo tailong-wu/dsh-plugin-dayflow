@@ -7,6 +7,7 @@
  */
 
 import {
+  PANEL_ACTIVITIES_PATH,
   PANEL_ANALYSIS_SETUP_PATH,
   PANEL_ANALYSIS_STATUS_PATH,
   PANEL_AUTOMATION_STATUS_PATH,
@@ -31,6 +32,10 @@ import {
   PANEL_WEEK_PATH,
 } from '../panel-contract.js';
 import type {
+  PanelActivityDeleteRequest,
+  PanelActivityDeleteResponse,
+  PanelActivityUpdateRequest,
+  PanelActivityUpdateResponse,
   PanelAnalysisSetupConsent,
   PanelAnalysisSetupResponse,
   PanelAnalysisStatus,
@@ -235,6 +240,60 @@ export async function setDayGoal(
   signal?: AbortSignal,
 ): Promise<DayGoalSetResponse> {
   return postJson<DayGoalSetResponse>(PANEL_GOAL_SET_PATH, input, signal);
+}
+
+/**
+ * The card update body and its answer, as the contract module names them.
+ *
+ * The contract module defines the wire shape once beside the route; these
+ * aliases keep the client's own imports free of the host-side panel modules.
+ */
+export type ActivityUpdateRequest = PanelActivityUpdateRequest;
+
+/** Answer to a successful card update: the card the write produced. */
+export type ActivityUpdateResponse = PanelActivityUpdateResponse;
+
+/** The delete body and its answer, as the contract module names them. */
+export type ActivityDeleteRequest = PanelActivityDeleteRequest;
+
+/** Answer to a successful card delete: the record ID that was removed. */
+export type ActivityDeleteResponse = PanelActivityDeleteResponse;
+
+/**
+ * Change one card's title and/or category.
+ *
+ * The host writes the card on the active backend — the owned journal natively,
+ * or Dayflow through its edit bridge when edits are enabled there — and answers
+ * the card it stored. The panel refetches the day route afterwards, because the
+ * day payload stays the single source of truth for the card list, the totals,
+ * and the category chips.
+ * @param input - the card to change and the values the user provided.
+ * @param signal - caller cancellation.
+ * @returns the card the write produced.
+ */
+export async function updateActivity(
+  input: ActivityUpdateRequest,
+  signal?: AbortSignal,
+): Promise<ActivityUpdateResponse> {
+  return postJson<ActivityUpdateResponse>(PANEL_ACTIVITIES_PATH, input, signal);
+}
+
+/**
+ * Delete one card and its observations.
+ *
+ * The body always carries `confirm: true`: the panel asks for the user's
+ * explicit inline confirmation before it ever builds the request. The host
+ * soft-deletes the card and its observations, so nothing is recoverable from
+ * the panel.
+ * @param input - the card to delete, with the user's confirmation.
+ * @param signal - caller cancellation.
+ * @returns the record ID the host removed.
+ */
+export async function deleteActivity(
+  input: ActivityDeleteRequest,
+  signal?: AbortSignal,
+): Promise<ActivityDeleteResponse> {
+  return postJson<ActivityDeleteResponse>(PANEL_ACTIVITIES_PATH, input, signal);
 }
 
 /**

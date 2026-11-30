@@ -91,6 +91,61 @@ export interface PanelRating {
   title?: string;
 }
 
+/**
+ * Body the panel sends to change one activity card.
+ *
+ * The route is the native card entry: an owned profile edits its own journal,
+ * while a Dayflow profile forwards the same operation to the running app over
+ * its edit bridge. `action` selects the write; the update carries at least one
+ * of `title`/`category`, and the delete carries the user's explicit
+ * `confirm: true`.
+ */
+export interface PanelActivityUpdateRequest {
+  action: 'update';
+  /** The activity's record ID; a positive integer. */
+  record_id: number;
+  /** New title, trimmed, 1-200 characters; at least one field is required. */
+  title?: string;
+  /** New category name, trimmed, 1-80 characters; at least one field is required. */
+  category?: string;
+}
+
+/** Body the panel sends to delete one card and its observations. */
+export interface PanelActivityDeleteRequest {
+  action: 'delete';
+  /** The activity's record ID; a positive integer. */
+  record_id: number;
+  /** The user's explicit agreement; a delete without it writes nothing. */
+  confirm: true;
+}
+
+/** Either card write the activities route accepts. */
+export type PanelActivityWriteRequest = PanelActivityUpdateRequest | PanelActivityDeleteRequest;
+
+/**
+ * The card fields a successful update answers.
+ *
+ * An owned write answers the row it now holds, so both fields are present; a
+ * Dayflow write echoes only the fields it sent over the bridge and leaves the
+ * untouched ones absent. The panel refetches the day route afterwards, so the
+ * day payload stays the source of truth for the card.
+ */
+export interface PanelActivityEdit {
+  record_id: number;
+  title?: string;
+  category?: string;
+}
+
+/** Answer to a successful card update: the card the write produced. */
+export interface PanelActivityUpdateResponse {
+  activity: PanelActivityEdit;
+}
+
+/** Answer to a successful card delete: the record ID that was soft-deleted. */
+export interface PanelActivityDeleteResponse {
+  deleted: { record_id: number };
+}
+
 /** Everything the panel needs for one day, in one response. */
 export interface PanelDay {
   /** The Dayflow day these cards belong to. */
@@ -104,6 +159,13 @@ export interface PanelDay {
   categories: PanelCategory[];
   pending_batches: number;
   last_capture_at?: string;
+  /**
+   * Whether the day's cards can be edited from the panel. An owned profile
+   * reports true: the journal is the plugin's own store, so a native update or
+   * delete needs no Dayflow app and no "Allow edits" switch. A Dayflow profile
+   * keeps the app's own switch, so edits off reports false and the panel hides
+   * the per-card controls behind the "Allow edits" hint.
+   */
   edits_enabled: boolean;
   /**
    * The goal the user set for this day; null means no goal. The day, month, and
@@ -760,6 +822,12 @@ export const PANEL_REFLECTION_ADD_PATH = '/api/dayflow/reflections';
 
 /** Exact Fetch route that sets or replaces one day's goal. */
 export const PANEL_GOAL_SET_PATH = '/api/dayflow/goals';
+
+/**
+ * Exact Fetch route that updates or deletes one activity card; the body's
+ * `action` selects which native/system write the route performs.
+ */
+export const PANEL_ACTIVITIES_PATH = '/api/dayflow/activities';
 
 /** Exact Fetch route that scans a task's recent history for matching activity. */
 export const PANEL_TASK_SCAN_PATH = '/api/dayflow/tasks/scan';

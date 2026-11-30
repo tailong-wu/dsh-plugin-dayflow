@@ -296,6 +296,7 @@ test('apply registers twenty-three tools, eight skills, and one prompt section',
     ['dayflow', 'long-task', 'memory', 'onboarding', 'reflection', 'review-queue', 'standup', 'weekly-review'],
   );
   assert.deepEqual([...capture.routes].sort(), [
+    '/api/dayflow/activities',
     '/api/dayflow/analysis/setup',
     '/api/dayflow/analysis/status',
     '/api/dayflow/automation/status',

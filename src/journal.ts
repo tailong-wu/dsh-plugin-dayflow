@@ -13,6 +13,7 @@ import { createHash } from 'node:crypto';
 import { basename, dirname, join, resolve as resolvePath } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 
+import { LOCAL_DELETED_MARKER, LOCAL_EDIT_MARKER } from './activities.js';
 import { DayflowError } from './errors.js';
 import { dayWindowForKey, epochSeconds } from './day.js';
 import { openDatabase, openJournalDatabase, withDatabase } from './db.js';
@@ -845,6 +846,35 @@ function upsertScreenshot(
   return ids;
 }
 
+/**
+ * Which local-review marker protects one imported activity from a re-import.
+ *
+ * The panel's native update/delete writes `_local_edit` / `_local_deleted` into
+ * the row's payload JSON. A row carrying either marker is the user's own
+ * review: the importer skips it, so an explicit re-import cannot overwrite the
+ * edit or resurrect the deleted card. A delete marker wins when a row carries
+ * both, because the row is gone from every read either way.
+ * @param db - the owned journal being imported into.
+ * @param localId - the local activity row id.
+ * @returns the skip reason, or undefined when the row is not protected.
+ */
+function localActivityProtection(db: DatabaseSync, localId: number): string | undefined {
+  const rows = db.prepare('SELECT payload_json FROM activities WHERE id = ?').all(localId) as Row[];
+  const text = asText(rows[0]?.payload_json);
+  if (text === undefined || text === '') return undefined;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return undefined;
+  const payload = parsed as Record<string, unknown>;
+  if (payload[LOCAL_DELETED_MARKER] === true) return 'locally deleted';
+  if (payload[LOCAL_EDIT_MARKER] === true) return 'locally edited';
+  return undefined;
+}
+
 function upsertActivity(
   db: DatabaseSync,
   row: Row,
@@ -1347,6 +1377,17 @@ export function importDayflow(sourceOrOptions: string | DayflowImportOptions, jo
         const sourceKey = stableRowKey(row, activityOccurrences, 'id', 'record_id');
         const payload = rowJson(row);
         const existing = existingSource(target, 'activities', sourceIdValue, sourceKey);
+        const protection = existing === undefined ? undefined : localActivityProtection(target, existing.localId);
+        if (existing !== undefined && protection !== undefined) {
+          // The user reviewed this card in the panel: a re-import must not
+          // overwrite an edited title/category or resurrect a deleted card. The
+          // mapping is still kept so this row's observations and ratings link
+          // to the local row instead of orphaning.
+          activityIds.set(sourceKey, existing.localId);
+          skip('timeline_cards', protection);
+          warnings.push(`Skipped timeline_cards row ${sourceKey}: ${protection}.`);
+          continue;
+        }
         if (existing?.fingerprint === payload) {
           activityIds.set(sourceKey, existing.localId);
           setCount(unchanged, 'timeline_cards');

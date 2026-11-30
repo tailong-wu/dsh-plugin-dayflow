@@ -15,10 +15,12 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { Context } from '@deepseek-ai/cordis';
 import type {} from '@deepseek-ai/dsh-client-connection';
 
-import { readDatabase } from './tools/shared.js';
+import { compactArgs, dayArgument, readDatabase } from './tools/shared.js';
+import { deleteOwnedActivity, readActivityField, updateOwnedActivity } from './activities.js';
 import { buildAnalysisStatus } from './analyse/status.js';
 import type { AnalysisStatusPayload } from './analyse/status.js';
 import { readPanelCloses } from './automation/read.js';
+import { sendBridgeOperation } from './bridge.js';
 import { countScreenshotsForDay, readCaptureState, writeCaptureState } from './capture/state.js';
 import { readPanelBriefs } from './briefs/read.js';
 import { panelGoal, setDayGoal } from './goals.js';
@@ -44,6 +46,7 @@ import { dayWindowContaining, dayWindowForKey, formatDayKey, timeZoneName, weekW
 import type { DayWindow } from './day.js';
 import { DayflowError, isDayflowError } from './errors.js';
 import {
+  PANEL_ACTIVITIES_PATH,
   PANEL_ANALYSIS_SETUP_PATH,
   PANEL_ANALYSIS_STATUS_PATH,
   PANEL_AUTOMATION_STATUS_PATH,
@@ -72,6 +75,8 @@ import {
   shiftDayKey,
 } from './panel-contract.js';
 import type {
+  PanelActivityDeleteResponse,
+  PanelActivityUpdateResponse,
   PanelAnalysisSetupConsent,
   PanelAnalysisSetupRequest,
   PanelAnalysisSetupResponse,
@@ -135,7 +140,6 @@ import type { DayGoalPayload } from './queries.js';
 import { SETTINGS_UNAVAILABLE_TEXT, buildPanelSettings, parsePanelSettingsPatch } from './settings.js';
 import type { PanelSettingsBridge } from './settings.js';
 import type { ToolRuntime } from './tools/shared.js';
-import { dayArgument } from './tools/shared.js';
 
 /** Connection members this module uses; typed narrowly so the host stays testable. */
 export interface FetchRouteRegistry {
@@ -290,7 +294,11 @@ function panelPreferences(runtime: ToolRuntime): { categories: readonly { name: 
   const categories = journalCategories(runtime.config.journalPath, runtime.config.databasePath);
   return {
     categories: categories.length > 0 ? categories : preferences.categories,
-    editsEnabled: false,
+    // The owned journal is the plugin's own store: a native card edit or delete
+    // needs no Dayflow app and no "Allow edits" switch, so an owned profile
+    // reports editing as always available. The Dayflow backend keeps the app's
+    // own switch above.
+    editsEnabled: true,
   };
 }
 
@@ -596,6 +604,22 @@ function panelConfirm(body: { confirm?: unknown }, action: string): void {
       'invalid_input',
     );
   }
+}
+
+/**
+ * Refuse a Dayflow card write while the app's own "Allow edits" switch is off.
+ *
+ * The owned backend never reaches this gate: its native write needs no app and
+ * no switch. A Dayflow profile forwards the card write over the edit bridge, so
+ * the app's switch applies exactly as it does for the editing tools.
+ * @param runtime - the plugin runtime.
+ */
+function requireDayflowEdits(runtime: ToolRuntime): void {
+  if (runtime.preferences().editsEnabled) return;
+  throw new DayflowError(
+    'Editing is off. Turn on "Allow edits" in Dayflow → Settings → AI Tools, then try again.',
+    'edits_disabled',
+  );
 }
 
 /** The decisions the review route accepts; the store enforces kind compatibility. */
@@ -1563,6 +1587,83 @@ export function registerPanelRoutes(ctx: Context, runtime: ToolRuntime, options:
             request.signal,
           );
           return jsonResponse({ goal } satisfies PanelGoalSetResponse);
+        } catch (error) {
+          return failureResponse(error);
+        }
+      },
+    });
+    // The card write: one POST updates a card's title and/or category, or
+    // soft-deletes the card together with its observations. An owned profile
+    // writes its own journal, so review never needs the Dayflow app; a Dayflow
+    // profile forwards the same operation over the edit bridge and keeps the
+    // app's own "Allow edits" gate. The body is validated before either backend
+    // is touched, so invalid input never half-writes a card.
+    connection.fetch.register({
+      path: PANEL_ACTIVITIES_PATH,
+      methods: ['POST'],
+      requestBody: 'buffered',
+      fetch: async (request) => {
+        try {
+          const body = (await readJsonBody(request)) as Record<string, unknown>;
+          const action = body.action;
+          if (action !== 'update' && action !== 'delete') {
+            throw new DayflowError(
+              "An activity write needs an action of 'update' or 'delete'.",
+              'invalid_input',
+            );
+          }
+          const recordId = panelPositiveId(body.record_id, 'An activity write needs a positive record_id.');
+          if (action === 'delete') {
+            // A delete owns the user's screen history, so the click has to carry
+            // the explicit confirmation the destructive-route pattern demands.
+            panelConfirm(body, 'card delete');
+            if (runtime.config.dayflow) {
+              requireDayflowEdits(runtime);
+              await sendBridgeOperation(
+                'activity_delete',
+                { record_id: recordId },
+                { socketPath: runtime.config.agentSocket, signal: request.signal },
+              );
+              return jsonResponse({ deleted: { record_id: recordId } } satisfies PanelActivityDeleteResponse);
+            }
+            const deleted = withJournalWrite(runtime.config.journalPath, (db) =>
+              deleteOwnedActivity(db, { record_id: recordId }),
+            );
+            return jsonResponse(deleted satisfies PanelActivityDeleteResponse);
+          }
+          const title = readActivityField(body.title, 'title');
+          const category = readActivityField(body.category, 'category');
+          if (title === undefined && category === undefined) {
+            throw new DayflowError(
+              'An activity update needs a new title or category. Nothing was changed.',
+              'invalid_input',
+            );
+          }
+          if (runtime.config.dayflow) {
+            requireDayflowEdits(runtime);
+            await sendBridgeOperation(
+              'activity_update',
+              compactArgs({ record_id: recordId, title, category }),
+              { socketPath: runtime.config.agentSocket, signal: request.signal },
+            );
+            // A Dayflow write answers what it sent: the app owns the row, and
+            // the client refetches the day route for the card's final state.
+            return jsonResponse({
+              activity: {
+                record_id: recordId,
+                ...(title === undefined ? {} : { title }),
+                ...(category === undefined ? {} : { category }),
+              },
+            } satisfies PanelActivityUpdateResponse);
+          }
+          const updated = withJournalWrite(runtime.config.journalPath, (db) =>
+            updateOwnedActivity(db, {
+              record_id: recordId,
+              ...(title === undefined ? {} : { title }),
+              ...(category === undefined ? {} : { category }),
+            }),
+          );
+          return jsonResponse(updated satisfies PanelActivityUpdateResponse);
         } catch (error) {
           return failureResponse(error);
         }

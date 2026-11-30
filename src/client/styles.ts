@@ -1417,6 +1417,239 @@ export const PANEL_CSS = `
   overflow: hidden;
 }
 
+/* Card review: the quiet per-card Edit/Delete entries and the inline forms they
+ * open. The two controls stay hidden until the row is hovered or holds focus,
+ * and are always visible on a touch device, where there is no hover to reveal
+ * them. Both the edit form and the delete confirmation stay inside the card
+ * row, so reviewing a card never leaves the day view. */
+
+.dfp-event-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.dfp-event-head .dfp-event-title {
+  flex: 1;
+  min-width: 0;
+}
+
+.dfp-event-actions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+}
+
+.dfp-event:hover .dfp-event-actions,
+.dfp-event:focus-within .dfp-event-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (hover: none) {
+  .dfp-event-actions {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+.dfp-event-action {
+  height: 20px;
+  padding: 0 7px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 11px;
+  line-height: 15px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.dfp-event-action:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+.dfp-event-action.is-danger {
+  color: color-mix(in srgb, var(--dsw-static-red-500) 78%, var(--dsw-alias-label-secondary));
+}
+
+.dfp-event-action.is-danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--dsw-static-red-500) 12%, transparent);
+  color: color-mix(in srgb, var(--dsw-static-red-500) 88%, var(--dsw-alias-label-primary));
+}
+
+.dfp-event-action.is-confirm {
+  border-color: color-mix(in srgb, var(--dsw-static-red-500) 42%, var(--dsw-alias-border-l2));
+  background: color-mix(in srgb, var(--dsw-static-red-500) 12%, transparent);
+  color: color-mix(in srgb, var(--dsw-static-red-500) 82%, var(--dsw-alias-label-primary));
+  font-weight: 600;
+}
+
+.dfp-event-action.is-confirm:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--dsw-static-red-500) 20%, transparent);
+}
+
+.dfp-event-action:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color);
+  outline-offset: 1px;
+}
+
+.dfp-event-action:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.dfp-event-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 3px;
+}
+
+.dfp-event-edit-fields {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.dfp-event-field {
+  display: flex;
+  flex: 1 1 140px;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.dfp-event-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11px;
+  line-height: 15px;
+}
+
+.dfp-event-input,
+.dfp-event-select {
+  width: 100%;
+  height: 27px;
+  padding: 0 8px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  box-sizing: border-box;
+}
+
+.dfp-event-select {
+  cursor: pointer;
+}
+
+.dfp-event-input:focus-visible,
+.dfp-event-select:focus-visible {
+  border-color: var(--dsw-alias-label-tertiary);
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--dsw-alias-label-primary) 8%, transparent);
+}
+
+.dfp-event-input[aria-invalid='true'],
+.dfp-event-select[aria-invalid='true'] {
+  border-color: color-mix(in srgb, var(--dsw-static-red-500) 55%, var(--dsw-alias-border-l2));
+}
+
+.dfp-event-input:disabled,
+.dfp-event-select:disabled {
+  opacity: 0.55;
+}
+
+.dfp-event-edit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.dfp-event-save {
+  flex: none;
+  height: 24px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--dsw-alias-label-primary);
+  color: var(--dsw-alias-label-primary-foreground);
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.dfp-event-save:hover:not(:disabled) {
+  opacity: 0.88;
+}
+
+.dfp-event-save:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color);
+  outline-offset: 1px;
+}
+
+.dfp-event-save:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.dfp-event-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 3px;
+  padding: 7px 9px;
+  border: 0.5px solid color-mix(in srgb, var(--dsw-static-red-500) 34%, var(--dsw-alias-border-l1));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--dsw-static-red-500) 7%, transparent);
+}
+
+.dfp-event-confirm-text {
+  margin: 0;
+  color: color-mix(in srgb, var(--dsw-static-red-500) 78%, var(--dsw-alias-label-primary));
+  font-size: 11px;
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}
+
+.dfp-event-confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.dfp-event-error {
+  margin: 0;
+  color: color-mix(in srgb, var(--dsw-static-red-500) 82%, var(--dsw-alias-label-primary));
+  font-size: 11px;
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}
+
+/* A docked sidebar leaves about 280px: the two fields stack instead of pushing
+ * the select past the card's edge. */
+@container (max-width: 300px) {
+  .dfp-event-edit-fields {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
 /* ── States ──────────────────────────────────────────────────────────── */
 
 .dfp-state {
