@@ -15,10 +15,10 @@
 > suite measured **610/610** on the current tree (595 at the 0.11.0 mechanics commit `d52c451`) — 583 at
 > the 0.10.0 head (581 on the
 > implementation head plus the two quality-pass pipeline cases) plus the 12
-> cases the 0.11.0 cutover mechanics added, and the capture setup action's route
-> and client cases took it to 601 — and the first-run **analysis setup** action's
-> route, composition, and client cases add on top, so the current tree measures
-> **610** (the exact count is recorded at the cut); typecheck, build, and
+> cases the 0.11.0 cutover mechanics added; the capture setup action's route and
+> client cases took it to 601, and the first-run **analysis setup** action's
+> route, composition, and client cases took it to **610** (the exact count is
+> recorded at the cut); typecheck, build, and
 > `check:package` are green. **Nothing is tagged and no npm publish
 > has run** — the tag waits on the plan's hard gate, one real-cloud smoke
 > recorded without a key ([`PATCH_PLAN_0.10.md`](PATCH_PLAN_0.10.md)
@@ -112,8 +112,8 @@
 > 0.10.0's implementation added 23, the quality pass added the last two
 > pipeline list-mode cases (581 → 583), and the 0.11.0 cutover mechanics added
 > 12 (583 → 595); the capture setup action then added its route and client cases
-> (601), and the analysis setup action adds its route, composition, and client
-> cases on top, so the current tree measures **610** — the exact count is
+> (601), and the analysis setup action added its route, composition, and client
+> cases, so the current tree measures **610** — the exact count is
 > recorded at the cut. **The wall-clock date-rot case measured at `a3d9ce0` is
 > fixed** (the lint fixture pins its `now`), because a patch's
 > gate is a green suite — [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §1.
@@ -255,13 +255,12 @@
 > (`tests/compatibility.test.ts`) joined the suite after that tag too — no tag
 > and no new patch — taking the tree from 557 to **558**; 0.10.0's
 > implementation added 23 cases and the quality pass added two pipeline
-> list-mode cases, and the 0.11.0 cutover mechanics added 12, so the tree is
-> **601** test cases after the capture setup action's route cases (**601** pass /
-> 0 fail; 595 at that mechanics commit; the
-> `a3d9ce0` date-rot case is fixed) and **610** once the first-run **analysis
-> setup** action's route, composition, and client cases join it, against **557**
-> at `v0.9.2` (581 at the `0d8d3c8` implementation head; the exact count is
-> recorded at the cut).
+> list-mode cases, and the 0.11.0 cutover mechanics added 12; the capture setup
+> action's route cases then took the tree to **601** (**601** pass / 0 fail; 595
+> at that mechanics commit; the `a3d9ce0` date-rot case is fixed), and the
+> first-run **analysis setup** action's route, composition, and client cases to
+> **610**, against **557** at `v0.9.2` (581 at the `0d8d3c8` implementation
+> head; the exact count is recorded at the cut).
 
 ## Where this starts
 
@@ -1357,8 +1356,8 @@ measured gates, the file-level scope, and the post-tag publish preconditions in
 green at the 0.11.0 mechanics commit — 583 at the 0.10.0 head plus the 12 cases
 the 0.11.0 cutover mechanics
 added (558 at the planning baseline, 557 at `v0.9.2`) — and the first-run setup
-actions add their routes and client cases on top (**601** after the capture
-action; the analysis action takes it to **610**; the exact count is
+actions added their routes and client cases on top (**601** after the capture
+action; **610** after the analysis action; the exact count is
 recorded at the cut); `npm run
 typecheck`, `npm run build`, and `npm run check:package` are green, and CI on
 `main` is green. **Nothing is tagged and no npm publish has run**, and **this
@@ -1477,7 +1476,7 @@ calls a model; a profile that cannot save configuration (or a host with no
 default model selection) answers `{ error }` JSON with `500` (`bridge_error`)
 instead of crashing. The mechanics commit measured **595/595**; the capture
 setup action's route and client cases took the tree to **601**, and the analysis
-setup action adds its route, composition, and client cases on top (**610**; the
+setup action's route, composition, and client cases took it to **610** (the
 exact count is recorded at the cut). Nothing is tagged: 0.10.0 is still untagged
 and tags are ordered.
 

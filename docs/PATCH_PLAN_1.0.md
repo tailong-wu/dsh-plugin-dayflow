@@ -75,8 +75,8 @@
 > crashing. The mechanics commit measured **595/595** (up from the
 > 583-case/1-failure baseline; the date-rot guard is fixed); the capture setup
 > action added its route and client cases (the tree measured **601**), and the
-> analysis setup action adds its route, composition, and client cases on top, so
-> the tree measures **610** — the exact count is recorded at the cut.
+> analysis setup action added its route, composition, and client cases, so the
+> tree measures **610** — the exact count is recorded at the cut.
 > Typecheck, build and `check:package` are green. Nothing is tagged or landed:
 > the route set is **20** (9 `GET` + 11 `POST`, asserted as an exact union), and
 > 0.10.0 is still untagged and tags are ordered, so 0.11.0's cut waits on that
@@ -400,8 +400,8 @@ act, and they are the line's whole route addition:**
       the analysis block's `consent`/pair/`models`, and the patch itself calls
       no model.
 - [x] Suite green (**595** at the mechanics commit, none reduced; the capture
-      setup action took it to **601**, and the analysis setup action adds its
-      route, composition, and client cases on top, so **610** — the exact count
+      setup action took it to **601**, and the analysis setup action added its
+      route, composition, and client cases, so **610** — the exact count
       is measured at the cut), `npm run typecheck`, `npm run build`, and
       `npm run check:package` green.
 - [ ] `package.json` **0.11.0**, annotated tag `v0.11.0` and a GitHub Release
@@ -701,8 +701,8 @@ and there is no second state to keep in sync.
 - One theme; the declared file scope only; no unrelated refactor rides along.
 - Suite green at the measured baseline or above (0.11.0's mechanics measured
   **595** at `d52c451`; the capture setup action took it to **601**, and the
-  analysis setup action adds its route, composition, and client cases on top —
-  **610** — and none is removed or weakened), `npm run
+  analysis setup action took it to **610** — none is removed or weakened),
+  `npm run
   typecheck`, `npm run build`, and `npm run check:package` green; CI green on
   `main`.
 - Budgets held unless the patch's own section says otherwise: schema **v10**,
