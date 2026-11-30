@@ -28,8 +28,7 @@ switch its entry point off entirely.
   exactly as before. Both arrive inside the existing `GET /api/dayflow/month`
   answer — the same records and semantics as the day view, with `goal` `null`
   and `ratings` `[]` when the user recorded nothing — so the calendar adds no
-  request, no route, no entry point, and no model call: the panel stays at its
-  **18 host Fetch routes**.
+  request, no route, no entry point, and no model call.
 - Hovering a day shows its total, category split, and the two longest activities;
   hovering one arc shows that category's name, duration, and share. The card
   clamps to the viewport and flips above the anchor near the bottom edge.
@@ -63,7 +62,7 @@ card placed at its time and tinted with its category colour.
   sidebar wraps it. It is read-only like the calendar: no control and no extra
   request, because the fields ride in the existing `GET /api/dayflow/week`
   answer (`goal` `null` and `ratings` `[]` when empty). The panel still has one
-  entry, three views, and **18 host Fetch routes**.
+  entry and three views, and the week surface adds no route.
 - Every card carries the icon of the site or app it was recorded from, and falls
   back to a lettered tile in the category colour when a site has no favicon.
 
@@ -115,7 +114,7 @@ card placed at its time and tinted with its category colour.
   replayed. That state is drawn before the stopped-worker and running/idle
   tones — the stop is about the day's spend, not the worker — and it is
   still status, not a control — no button, no settings surface, and no new
-  route: the panel stays at its 18 host Fetch routes.
+  route.
 - The third line is the **close-state line**: one compact row under the
   analysis line that reads `Day closes 04:00`, the last stored day close and
   its status (`last close Nov 26 complete`), `Week close Mon`, and
@@ -129,7 +128,40 @@ card placed at its time and tinted with its category colour.
   makes it readable: the week brief appears in the insights view's **Briefs**
   block with that digest inside its expanded body (see below). The close-state
   line itself still reports only the schedule and the last week close — it adds
-  no route, line, or button, and the panel stays at its 18 host Fetch routes.
+  no route, line, or button.
+
+### First-run setup
+
+- The first-run card appears under the capture strip, above the analysis line,
+  and only while the host reports `first_run` — capture off, no Dayflow database
+  at the configured path, and no plugin-owned journal yet. A default profile, an
+  existing Dayflow user, and any profile that has already recorded never see it.
+  It is part of the same **Journal insights** view, so it adds no tab, no header
+  button, and no second entry point.
+- The card lists the four setup acts — the macOS Screen Recording permission,
+  `capture.enabled`, `analysis.consent` with a provider/model pair, and the
+  automatic switch of the source to the owned journal once no Dayflow database
+  is present — and links the README, [CONFIGURATION.md](CONFIGURATION.md), and
+  [PROVIDERS.md](PROVIDERS.md). The permission, the consent, and the model pair
+  stay profile edits; **the card performs exactly one of the steps itself.**
+- **Start native capture** is the card's one control, in both languages. While
+  the request is in flight the button is disabled and says it is enabling; on
+  success the card says capture is enabled and that the plugin restarts, and
+  asks the user to reload the panel (the action does not force a reload);
+  a failure shows the host's short reason inline, shortened to one line, and
+  the button stays usable so a retry is one click.
+- The button submits `POST /api/dayflow/capture/enable` (see
+  [Panel routes and icons](#panel-routes-and-icons)). It writes only
+  `capture.enabled: true` into the current profile patch through the host's
+  config editor, which the plugin composition injects — the panel route never
+  reads or writes the profile file — and it never sets `analysis.consent`,
+  names a provider or model, pauses capture, or touches the journal. A profile
+  that cannot save configuration answers `{error}` JSON and the card shows that
+  failure instead of pretending the switch changed.
+- Nothing is persisted for the first run itself: once capture is enabled (by the
+  button or by a profile edit) and the plugin restarts, the derived `first_run`
+  is false and the card is gone; turning capture off later does not bring it
+  back, because the journal exists.
 
 ### Decisions in the panel
 
@@ -177,9 +209,8 @@ card placed at its time and tinted with its category colour.
 - The block is **read-only**. It has no add row, no decision row, and no button
   beyond expanding a row, so the view keeps its existing controls. The entries
   arrive inside the existing `GET /api/dayflow/insights` answer as the additive
-  `briefs` field: the panel adds no request and stays at its **18 host Fetch
-  routes** — nine `GET` and nine `POST` — with no tab, header button, or
-  settings page, and the plugin keeps its single entry point.
+  `briefs` field: the panel adds no request and no route, with no tab, header
+  button, or settings page, and the plugin keeps its single entry point.
 - The list is bounded and ordered: newest period first, at most ten entries, one
   entry per kind and period (a stored brief wins over a standup for the same
   day). A standup deleted in the journal is not shown, and an unreadable stored
@@ -190,8 +221,8 @@ card placed at its time and tinted with its category colour.
 - That was the 0.8.x line's last panel change: `v0.8.1` added the block, the
   planned `0.8.2` image admission and `0.8.3` Phase 4 cutover are deferred to
   the next line (owner-gated), and `v0.8.4` is a release close with no panel
-  change — so the panel keeps its one entry, three views, and 18 host Fetch
-  routes.
+  change — so the panel keeps its one entry and three views, and the block adds
+  no route of its own.
 
 ### Close history in the panel
 
@@ -216,9 +247,8 @@ card placed at its time and tinted with its category colour.
   and the plugin keeps its single entry point.
 - The entries arrive inside the existing `GET /api/dayflow/insights` answer as
   the additive `closes` field (`job`, `day`, `status`, `attempts`, optional
-  `error`, `updated_at`), so the panel adds no request: still **18 host Fetch
-  routes** — nine `GET` and nine `POST` — with no tab, header button, or
-  settings page, and no model call.
+  `error`, `updated_at`), so the panel adds no request and no route, with no
+  tab, header button, or settings page, and no model call.
 - The list is bounded and ordered: most recently updated first (ties by row id,
   newest first), at most ten entries. A missing journal answers `[]` and creates
   no file, so a default profile reads an empty list without writing to disk.
@@ -260,15 +290,17 @@ card placed at its time and tinted with its category colour.
   (a review decision) and `POST /api/dayflow/tasks/attach` /
   `POST /api/dayflow/tasks/detach` (one day of a task's sessions). The
   native capture line adds `GET /api/dayflow/capture/status` and
-  `POST /api/dayflow/capture/pause`, the analysis line adds
+  `POST /api/dayflow/capture/pause`, the first-run card adds the setup action
+  `POST /api/dayflow/capture/enable` (see
+  [First-run setup](#first-run-setup)), the analysis line adds
   `GET /api/dayflow/analysis/status`, and the close-state line adds
   `GET /api/dayflow/automation/status` (see
   [Native capture](NATIVE_CAPTURE.md)). Together with the icon route
-  below, those are the panel's host Fetch routes — eighteen in all, nine `GET`
-  and nine `POST`. The insights answer carries every section of the view, the
-  additive `briefs` and `closes` lists included, in that one response, so the
-  Briefs and Close history blocks add no request. It never touches the database
-  itself.
+  below, those are the panel's host Fetch routes — **nineteen** in all, nine
+  `GET` and ten `POST`. The insights answer carries every section of the view,
+  the additive `briefs` and `closes` lists included, in that one response, so
+  the Briefs and Close history blocks add no request. It never touches the
+  database itself.
 - The three new writes require `confirm: true` in the body — the same guard the
   `journal_review` tool uses — and answer with the store's own payload:
   - `POST /api/dayflow/review` takes
@@ -285,6 +317,19 @@ card placed at its time and tinted with its category colour.
     `{task}`; the detached day's recorded activities stay in the journal. An
     unknown task id answers `404`, and detaching a day that was never attached
     is a no-op that still answers with the current task.
+- `POST /api/dayflow/capture/enable` is the first-run card's setup action and
+  the only route that can change plugin configuration. It takes no request body
+  (the client sends `{}`; any body is ignored) and answers
+  `{enabled: true, restart: true}`: the write sets `capture.enabled: true`, the
+  config change restarts the plugin, and the panel must be reloaded. The panel
+  route never touches the profile file — the plugin composition injects a
+  callback that edits the current profile patch through the host's config
+  editor — and the write changes no other key. A profile that cannot save
+  configuration (no editor, or no current plugin entry) answers
+  `{error: "..."}` with `500` (`bridge_error`), and any other thrown failure
+  takes the same JSON path, so the card can show the reason instead of a crash.
+  It needs no `confirm: true`: the click is the explicit act, and the route
+  cannot set anything besides `capture.enabled`.
 - Icons come from `GET /api/dayflow/icon?domain=…`, which fetches one
   `favicon.ico` per domain on first use and caches it under
   `$DSH_HOME/dayflow-icons`. That is the plugin's only outbound request: it

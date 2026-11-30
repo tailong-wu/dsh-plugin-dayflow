@@ -7,7 +7,8 @@
 > and fill the plugin's own journal, with the Dayflow app reduced to an optional
 > import source. It opens the **1.0.x cutover line** planned here:
 > **0.11.0 — cutover mechanics** (the `source: owned` auto-selection, the panel
-> naming the active source, a read-only first-run guide, docs and tests),
+> naming the active source, a first-run guide and its single setup action — the
+> 19th host route — docs and tests),
 > **0.11.1 — real-capture validation** (the owner's real week on the flipped
 > default, the first-run walkthrough recorded), and **1.0.0 — the replacement
 > release**, cut only after that week passes without data loss. **D10 is answered
@@ -17,11 +18,13 @@
 > `privacy_apps` list enters it. **The privacy defaults do not move:** capture
 > stays explicit (`capture.enabled` is still `false` by default) and
 > `analysis.consent` stays `none`; "installed" does not mean "recording", and the
-> first-run guide explains the one-time setup rather than performing it.
+> first-run guide explains the one-time setup — its one button performs only the
+> capture switch (`capture.enabled`), never the consent or the model pair.
 >
 > **Baseline, measured on `main` `a3d9ce0` (2026-11-30):** the latest tag is
 > **`v0.9.2`** (`ccac653`, annotated), **22 tags / 22 GitHub Releases**, schema
-> **v10**, **18** panel routes (9 `GET` + 9 `POST`), **5** slash commands,
+> **v10**, **18** panel routes (9 `GET` + 9 `POST`; the mechanics round adds the
+> nineteenth, §3), **5** slash commands,
 > **23** tools, **8** skills, DSH `0.2.2-rc.5` declared and pinned, and **npm
 > still answers 404** (never published; this machine is not logged in). The suite
 > is **583 test cases**; measured at that commit on 2026-11-30 it is **582 pass /
@@ -38,10 +41,24 @@
 > and no Dayflow database exists (explicit `source`/`dayflow` still wins); the
 > capture-status payload carries the additive `source` /
 > `dayflow_database_present` / `first_run` fields; the insights view shows the
-> active source and a read-only first-run guide. The suite measures **595/595**
-> (up from the 583-case/1-failure baseline; the date-rot guard is fixed), and
-> typecheck, build and `check:package` are green. Nothing is tagged: 0.10.0 is
-> still untagged and tags are ordered, so 0.11.0's cut waits on that decision.
+> active source, the first-run guide, and **the guide's one setup action**: a
+> **Start native capture** button that submits the line's one route addition,
+> `POST /api/dayflow/capture/enable` (the **19th** host Fetch route). The route
+> takes no request body (any body is ignored) and delegates to an
+> `enableCapture` callback the composition injects — the callback edits the
+> current profile patch through the host's `configEditor` and sets
+> `capture.enabled: true` — and answers `{ enabled: true, restart: true }`
+> because the config change restarts the plugin. The panel route itself never
+> reads or writes the profile file; a profile that cannot save configuration
+> (no editor or no current entry) answers the shipped `{ error }` JSON with
+> `500` (`bridge_error`) from `failureResponse` instead of crashing. The
+> mechanics commit measured **595/595** (up from the 583-case/1-failure
+> baseline; the date-rot guard is fixed); the setup action adds its route and
+> client cases on top, so the tree measures **601** and the exact count is
+> recorded at the cut. Typecheck, build and `check:package` are green. Nothing
+> is tagged or landed: the route set is **19** (9 `GET` + 10 `POST`, asserted as
+> an exact union), and 0.10.0 is still untagged and tags are ordered, so
+> 0.11.0's cut waits on that decision.
 
 > **0.10.0 is untagged and runs in parallel.** Its implementation round is
 > complete (`main` `0d8d3c8`: cloud analysis + the named `analysis.models` list,
@@ -69,6 +86,12 @@
 > D10 recorded as answered, D11 recorded as open and off the line, the three
 > patches and their gates written, the design questions answered with a
 > recommendation each, and the route/command/tool/schema budget held flat.
+> **Second revision, same round:** the implementation round's record includes
+> the first-run guide's one setup action, which is the line's one route
+> addition — **18 → 19 host routes**, one `POST`
+> (`/api/dayflow/capture/enable`), composition-injected `configEditor`, no
+> general settings write (§3, §4.Q6); every count in this file is re-measured at
+> the cut.
 
 ## 1. Starting point, measured
 
@@ -87,6 +110,12 @@ Everything below was read from the tree at `a3d9ce0`, not assumed.
 | Route budget | 18 paths, asserted as an exact union in `tests/panel.test.ts` | `src/panel-contract.ts`, `tests/panel.test.ts` |
 | Rehearsal | fixture chain **20/20 PASS**, recorded 2026-11-27; real-week row empty | [`CUTOVER_REHEARSAL.md`](CUTOVER_REHEARSAL.md) |
 | Phase 4 acceptance | fresh profile with Dayflow closed: install → permission → capture → a day in the panel → next morning standup, reflection, review queue with no agent turn | [`NATIVE_PORT.md`](NATIVE_PORT.md) §8 Phase 4 |
+
+**Moved since that baseline (implementation round, 2026-11-30):** the first-run
+surface now exists — the source segment, the first-run guide card, and the
+guide's one setup action (`POST /api/dayflow/capture/enable`, §3) — and the
+route budget is **19** (9 `GET` + 10 `POST`), not 18. The rows above are kept as
+measured at `a3d9ce0` so the change is visible against the baseline.
 
 **What D10's answer does and does not change.** It authorises the default flip
 and the replacement claim; it does not flip a default by itself (0.11.0 does
@@ -107,9 +136,15 @@ accepted against — one that is honest about the privacy boundary:
    opens, and the first-run guide lists the four setup acts: grant Screen
    Recording, set `capture.enabled: true`, choose `analysis.consent` and the
    provider/model pair, and understand that with no Dayflow database the active
-   source becomes the plugin's own journal. **No profile is written by the
-   panel** — the guide is read-only (see §4.Q7) — so "installed" does not mean
-   "recording", and the owner makes the capture decision explicitly.
+   source becomes the plugin's own journal. **The panel can perform exactly one
+   of them:** the card's **Start native capture** button writes
+   `capture.enabled: true` into the current profile patch through the host's
+   `configEditor` (injected by the composition; the panel never edits the
+   profile file), then the plugin restarts and the card says to reload. The
+   permission, the consent, and the model pair stay profile edits
+   ([CONFIGURATION.md](CONFIGURATION.md)); the first-run state is derived, never
+   persisted, and "installed" does not mean "recording" before that click or
+   that edit.
 2. **The journal is the plugin's own.** With no Dayflow database present, a
    capture-enabled profile resolves `source: owned` automatically; the plugin
    records, analyses (text-only), and reads its own journal. The Dayflow app is
@@ -128,11 +163,13 @@ accepted against — one that is honest about the privacy boundary:
 ## 3. The line at patch level
 
 One theme per patch (the repo's iteration rule), decision-free except where the
-owner has now answered. **All three are planned, none is landed.**
+owner has now answered. **All three are planned and none is landed; the 0.11.0
+mechanics — the first-run setup action included — are implemented in the tree,
+untagged.**
 
 | Patch | Theme | Roadmap item | Status |
 | --- | --- | --- | --- |
-| 0.11.0 | **Cutover mechanics**: the `source: owned` auto-selection rule, the panel naming the active source, the read-only first-run guide, the docs/tests for the rule and the budget held flat | Native port Phase 4 (mechanics) | **planned** — not started/tagged; no default flipped in a tagged tree |
+| 0.11.0 | **Cutover mechanics**: the `source: owned` auto-selection rule, the panel naming the active source, the first-run guide **and its one setup action** (`POST /api/dayflow/capture/enable`, the 19th route), the docs/tests for the rule, and the route budget moved **18 → 19** | Native port Phase 4 (mechanics) | **implemented in the tree, untagged** — not landed; no tag, no default flipped in a tagged tree |
 | 0.11.1 | **Real-capture validation**: the owner's real week on the flipped default (throwaway profile, Dayflow database absent), the first-run walkthrough recorded, the week's record in the rehearsal doc, any blocking fixes | Native port Phase 4 (acceptance) / 1.0.0 prerequisite | **planned** — depends on 0.11.0 |
 | 1.0.0 | **Replacement release**: the first release whose fresh-install story is "the plugin owns the journal"; version bump, honest release copy, tag and GitHub Release; npm publication only if separately confirmed | The owner's 2026-11-30 goal | **planned** — cut only after 0.11.1's week PASS |
 
@@ -140,7 +177,8 @@ owner has now answered. **All three are planned, none is landed.**
 
 **One theme:** a fresh capture-enabled profile with no Dayflow database reads
 the plugin's own journal, and the panel says which journal it is reading and
-what is still missing.
+what is still missing — and can make the one capture decision without asking
+the user to edit the profile by hand.
 
 **The source rule (exact).** Evaluation order, once per plugin start, in config
 resolution:
@@ -158,7 +196,7 @@ and tested as a table. It is a **read-backend choice, not a data migration**: no
 row moves, no schema changes, and the Dayflow database is only ever stat'ed,
 never opened by the rule.
 
-**Panel surface — additive, no new route.** The existing
+**Panel surface — additive fields, one new route.** The existing
 `GET /api/dayflow/capture/status` payload gains three fields:
 
 - `source: 'dayflow' | 'owned'` — the resolved backend;
@@ -168,11 +206,35 @@ never opened by the rule.
   !owned_journal_present`, i.e. "nothing has started on this Mac yet".
 
 The panel's existing capture line names the source, and while `first_run` is
-true one **read-only** guide card under it lists the setup steps and links the
-README / CONFIGURATION / PROVIDERS docs. No button, no second view, no POST, no
-profile-write path: reading the status stays side-effect free and creates no
-file. This deliberately keeps the **route set at 18** (see §4.Q6) and the
-client's render a function of the payload.
+true one guide card under it lists the setup steps and links the README /
+CONFIGURATION / PROVIDERS docs. **The guide carries exactly one control**, and
+that control is the line's whole route addition:
+
+- `POST /api/dayflow/capture/enable` — the **19th** host Fetch route. Takes no
+  request body (any body is ignored). The route delegates to an
+  `enableCapture` callback the composition injects; the callback edits the
+  current profile patch through the host's `configEditor` — `capture.enabled:
+  true` and no other key — so the panel route itself never reads or writes the
+  profile file and opens no journal. Success answers
+  `{ enabled: true, restart: true }`: the config change restarts the plugin, and
+  the card's copy says so and asks the user to reload the panel.
+- **Failure is JSON, not a crash.** A profile that cannot save configuration (no
+  `configEditor`, or no current plugin entry) makes the callback throw
+  `DayflowError(..., 'bridge_error')`; the shipped `failureResponse` answers
+  `{ error: "..." }` with `500`, the same path every other thrown route failure
+  takes. The client shows that message in the card, truncated, with the button
+  usable again.
+- **The card appears only on a first run** — `first_run` true, i.e. capture off,
+  no Dayflow database, no owned journal — so a default profile, an existing
+  Dayflow user, and a profile that already recorded never see it. It is the
+  same **Journal insights** view: no new tab, header button, settings page, or
+  second entry point, and the panel's one entry / three views are unchanged.
+- **The write is the capture switch only.** The button never sets
+  `analysis.consent`, never names a provider or model, never pauses capture, and
+  never edits the journal; those stay profile edits. This is why the line can
+  add a route at all (§4.Q6) and why `first_run` is still derived rather than
+  persisted (§4.Q7). The route set moves **18 → 19** (9 `GET` + 10 `POST`), and
+  the exact-union test in `tests/panel.test.ts` moves with it in this patch.
 
 **Deliverables (file level).**
 
@@ -180,22 +242,39 @@ client's render a function of the payload.
   `Config` schema description; the rule in one place — ideally a pure helper over
   the three inputs — plus one existence check, so the table is testable without
   spawning a host.
-- `src/panel-contract.ts` — the three additive `PanelCaptureStatus` fields.
-- `src/panel.ts` — fill them in `buildCaptureStatus` (read-only checks only).
+- `src/panel-contract.ts` — the three additive `PanelCaptureStatus` fields, the
+  `PANEL_CAPTURE_ENABLE_PATH` route constant, and the answer type for the setup
+  action.
+- `src/panel.ts` — fill the fields in `buildCaptureStatus` (read-only checks
+  only) and register the one `POST` route, calling the injected
+  `enableCapture` and answering through the shipped `failureResponse`; the
+  route does not open the journal.
+- `src/index.ts` — inject `enableCapture` at `registerPanelRoutes`: take
+  `configEditor` from the context, edit the current entry's config patch to
+  `capture.enabled: true` (spread the existing `capture` block so a profile's
+  other capture keys survive), and throw the `bridge_error` `DayflowError` when
+  there is no editor or no entry.
+- `src/client/data.ts` — the `enableNativeCapture()` POST helper.
 - `src/client/insights.tsx`, `locale.ts`, `styles.ts` — the source segment in
-  the capture line and the first-run guide card; EN/ZH keys in both
-  dictionaries; no new interaction.
+  the capture line and the first-run guide card **with its Start native capture
+  button** (pending, success, and inline-error copy; EN/ZH keys in both
+  dictionaries); no new tab, view, or entry.
 - `tests/config.test.ts` — the rule table (including the no-capture and
   database-present rows and the existing error cases, unchanged).
 - `tests/panel.test.ts` — payload cases for the three fields, the `first_run`
-  matrix, "a status read on a fresh profile creates no file", and the route
-  union still **18**.
-- `tests/client-format.test.ts` / the client bundle test — locale parity and the
-  guide's presence only when `first_run` is true.
+  matrix, "a status read on a fresh profile creates no file", the enable route's
+  success case (a fake callback is called once, the answer is
+  `{ enabled: true, restart: true }`, no file is created), its error cases
+  (callback throws → `{ error }` JSON with `500`; no callback → the same JSON
+  failure, not a crash), and the route union **19** (9 `GET` + 10 `POST`).
+- `tests/client-format.test.ts` / the client bundle test — locale parity for the
+  new copy and the guide's presence only when `first_run` is true.
 - Docs that travel with the tag (R6): README + README.zh (the replacement
-  scope, "native vs imported", the source rule), [`CONFIGURATION.md`](CONFIGURATION.md)
-  (the decision table), [`ARCHITECTURE.md`](ARCHITECTURE.md) (where the
-  existence check lives), [`NATIVE_PORT.md`](NATIVE_PORT.md) Phase 4 status,
+  scope, "native vs imported", the source rule and the first-run action),
+  [`CONFIGURATION.md`](CONFIGURATION.md) (the decision table),
+  [`ARCHITECTURE.md`](ARCHITECTURE.md) (where the existence check lives and why
+  the config write is composition-injected), [`PANEL.md`](PANEL.md) (the route
+  list and the button), [`NATIVE_PORT.md`](NATIVE_PORT.md) Phase 4 status,
   [`RUNBOOK.md`](RUNBOOK.md) (first run and the Dayflow→owned conversion),
   CHANGELOG, [`ROADMAP.md`](ROADMAP.md) §1.0.x, and this file.
 
@@ -213,16 +292,28 @@ client's render a function of the payload.
 - [ ] An existing Dayflow profile (database present) changes **nothing** in
       payloads, source, or defaults, with capture off or on.
 - [ ] The capture-status route gains the three fields additively; the route
-      union stays **18** (9 `GET` + 9 `POST`), and a status read creates no
-      file.
+      union moves **18 → 19** (9 `GET` + 10 `POST`), and a status read creates
+      no file.
+- [ ] The enable route is the 19th route only: the injected `enableCapture`
+      writes `capture.enabled: true` through `configEditor` and answers
+      `{ enabled: true, restart: true }`; without the callback (or without an
+      editor/entry) it answers `{ error }` JSON with `500` and does not crash;
+      the panel route never reads or writes the profile file, and the enable
+      call creates no journal.
 - [ ] The first-run card renders only while `first_run`; both dictionaries carry
-      every key; no new button, view, route, or write.
+      every key; its **Start native capture** button is the only new control
+      (disabled while pending, success copy naming the restart and reload,
+      inline error on failure) and no new tab, header entry, view, or settings
+      page appears; the panel keeps its single entry point.
 - [ ] No schema change (**v10**), no command/tool/skill change (**5/23/8**), no
-      new dependency or host peer, and no change to the capture/analysis
-      defaults (`capture.enabled: false`, `analysis.consent: 'none'`); the patch
-      itself calls no model.
-- [x] Suite green (**595/595**, none reduced; the date-rot guard fixed),
-      `npm run typecheck`, `npm run build`, and `npm run check:package` green.
+      new dependency or host peer, no route beyond the one `POST` (**18 → 19**),
+      and no change to the capture/analysis defaults (`capture.enabled: false`,
+      `analysis.consent: 'none'`); the button sets only `capture.enabled`, and
+      the patch itself calls no model.
+- [x] Suite green (**595** at the mechanics commit, none reduced; the first-run
+      setup action adds its route and client cases on top, so **595+** — the
+      exact count is measured at the cut), `npm run typecheck`,
+      `npm run build`, and `npm run check:package` green.
 - [ ] `package.json` **0.11.0**, annotated tag `v0.11.0` and a GitHub Release
       from the CHANGELOG section, **after** 0.10.0 is tagged; no npm publish.
 
@@ -293,7 +384,8 @@ feature patch: the flip landed in 0.11.0 and was validated in 0.11.1.
 3. The release copy states the honest scope: **text-only** analysis (D11 open),
    capture **opt-in**, runs inside the DSH host, Dayflow optional and imported
    explicitly; no npm install instructions while the registry answers 404.
-4. All counts re-measured at the cut: tests, schema **v10**, routes **18**,
+4. All counts re-measured at the cut: tests, schema **v10**, routes **19**
+   (9 `GET` + 10 `POST`, the first-run setup action included),
    commands **5**, tools **23**, skills **8**, no new host peer; suite,
    typecheck, build, `check:package`, and CI green.
 
@@ -384,26 +476,36 @@ it stays a thin wrapper over `journal_import` and lands **before** the week
 starts (then the week validates the final tree); the cost is the sixth command,
 a command test, and the docs counts.
 
-**Q6 — does the panel get a new setup route (19 routes) or reuse the capture
-status (18)?** **Reuse — keep 18.** The three fields are additive on the
-existing `GET /api/dayflow/capture/status`, which the panel already polls; the
-first-run guide is display-only. A dedicated `GET /api/dayflow/setup/status`
-would duplicate that payload, widen the tested route union, and move every
-published count for no capability. A **write** route (POST profile config) is
-rejected harder: the panel has never written profile configuration, and a
-first-run flow that can enable screen recording or set a cloud consent from a
-webview is a permission-boundary change, not a cutover mechanic. If a later
-line adds a route, the exact-union test in `tests/panel.test.ts`, the docs
-counts, and the ROADMAP budget move together in that patch.
+**Q6 — the first-run surface: display-only (18 routes), or one setup route
+(19)?** **The status read stays reused; the guide's one action gets exactly one
+route, and the set becomes 19.** The planning round kept the surface
+display-only because the panel had never written profile configuration. The
+implementation round revisited that against the owner's goal: "installed" then
+still stopped one profile edit short of a working recorder, and the guide's
+first step sent a new user into a YAML patch. The decided limit is not "no
+write" but **one write, one field, through the host's own editor**:
+`POST /api/dayflow/capture/enable` sets `capture.enabled: true` and nothing
+else; the composition's injected `configEditor` performs the edit, so the route
+(and the panel) never touch the profile file; a profile that cannot save
+answers `bridge_error` JSON instead of a crash. Rejected harder still: a
+general settings route for `analysis.consent`, the provider/model pair,
+`capture.pauseApps`, or `databasePath` — each is a distinct privacy or routing
+decision, and an HTML webview is not where that record should be created; a
+`GET /api/dayflow/setup/status` that duplicates the capture payload for no
+capability; and a persisted first-run/dismissal route. The route budget moves
+with the capability, not silently: the exact-union test in
+`tests/panel.test.ts`, the docs counts, and the 18 → 19 budget change in this
+patch, and any later route must move them again in its own patch.
 
 **Q7 — is `first_run` persisted (a dismissal flag) or derived?** **Derived.**
 It is a pure function of three facts — capture off, no Dayflow database, no
 owned journal — so there is no onboarding table, no schema step, and no "mark as
-read" write. Once the owner sets `capture.enabled: true`, the card disappears by
-itself; if they turn capture off later, the journal exists, so it does not
-return. There is no dismissal flag, so the card stays until the profile is
-configured — acceptable, because it is the setup path and nothing else depends
-on it.
+read" write. The setup button makes the derivation do its job: once capture is
+enabled (by the button or by a profile edit) and the plugin restarts, the card
+disappears without anyone recording a dismissal; if the user turns capture off
+later, the journal exists, so it does not return. The button's own click is the
+only record the action leaves — `capture.enabled: true` in the profile patch —
+and there is no second state to keep in sync.
 
 ## 5. Risks and mitigations, ranked
 
@@ -418,39 +520,63 @@ on it.
    returns `dayflow` whenever the database exists; 0.11.0's tests assert
    payload equality for that profile; the release copy says migration is
    explicit.
-3. **The real week validates the wrong profile** (a fresh profile that still
+3. **The panel now writes profile configuration — a boundary it never crossed
+   before.** A first-run button that can edit the profile is one bad change
+   away from becoming a settings surface, and a webview is the wrong place to
+   record consent. Mitigation: exactly one field (`capture.enabled`), one route,
+   through the host's `configEditor`; the route never reads or writes the
+   profile file; consent, the provider/model pair, pause apps, and
+   `databasePath` stay profile edits; a profile that cannot save answers
+   `bridge_error` JSON; the route is exercised with a fake callback in
+   `tests/panel.test.ts`, and the exact-union test pins the one addition.
+4. **The enable click is misread as consent to analyse or as recording without
+   the permission.** Mitigation: the button sets `capture.enabled` only, so
+   `analysis.consent` stays `none` and jobs stay `skipped`; the copy says the
+   plugin restarts and the panel must be reloaded; the OS Screen Recording
+   prompt is still its own gate; the default profile still records nothing, and
+   the card only exists on a first run.
+5. **The real week validates the wrong profile** (a fresh profile that still
    sees the user-level database). Mitigation: Q4's setup is part of the record;
    the verdict is invalid without `dayflow_database_present: false` in the
    captured status.
-4. **A red or date-rotten suite hides a regression at the cut.** Mitigation:
+6. **A red or date-rotten suite hides a regression at the cut.** Mitigation:
    fix the `memory-lint-store` clock dependency before 0.11.0, gate every cut on
    suite/typecheck/build/`check:package`/CI, and record the exact count.
-5. **The line is blocked behind 0.10.0's tag gate**, which is unrelated to the
+7. **The line is blocked behind 0.10.0's tag gate**, which is unrelated to the
    cutover. Mitigation: plan and implement in parallel (this file), cut in tag
    order, and keep the documented fold fallback (§7) as a lead decision.
-6. **"Replaced" is overclaimed in the release copy** — text-only, host-process
+8. **"Replaced" is overclaimed in the release copy** — text-only, host-process
    bound (capture stops when the host stops), no menu-bar app, no auto-migration.
    Mitigation: §2's definition is the release copy's source, and 1.0.0's
    acceptance forbids the overclaim.
-7. **A week's fix reopens the validation window.** Mitigation: code freeze
+9. **A week's fix reopens the validation window.** Mitigation: code freeze
    through the week; fixes land before PASS; anything behavioural after PASS
    restarts the affected window or defers 1.0.0.
-8. **npm expectations.** D7 is answered but this machine is not logged in, so
-   1.0.0 ships as a tag and GitHub Release; the release copy says so.
-   Mitigation: publish stays a separate reviewed step (never a tag gate).
+10. **npm expectations.** D7 is answered but this machine is not logged in, so
+    1.0.0 ships as a tag and GitHub Release; the release copy says so.
+    Mitigation: publish stays a separate reviewed step (never a tag gate).
+11. **The route count drifts from the test.** The exact-union test makes 19 a
+    hard assertion, so a route added or removed without moving the test is red.
+    Mitigation: the count, the union test, [`PANEL.md`](PANEL.md)'s route list,
+    and the ROADMAP budget move together in this patch; the cut re-measures and
+    records the count.
 
 ## 6. Definition of Done, every patch
 
 - One theme; the declared file scope only; no unrelated refactor rides along.
-- Suite green at the measured baseline or above (0.11.0 starts from **583
-  cases**, none removed or weakened), `npm run typecheck`, `npm run build`, and
-  `npm run check:package` green; CI green on `main`.
+- Suite green at the measured baseline or above (0.11.0's mechanics measured
+  **595** at `d52c451`; its first-run setup action adds its route and client
+  cases on top — **595+** — and none is removed or weakened), `npm run
+  typecheck`, `npm run build`, and `npm run check:package` green; CI green on
+  `main`.
 - Budgets held unless the patch's own section says otherwise: schema **v10**,
-  routes **18**, commands **5**, tools **23**, skills **8**, no new dependency or
-  host peer, no secret in the tree or in docs.
+  routes **19** for 0.11.0 (18 at the baseline; its first-run setup action is
+  the one `POST` it adds), commands **5**, tools **23**, skills **8**, no new
+  dependency or host peer, no secret in the tree or in docs.
 - Privacy defaults unchanged: `capture.enabled: false`, `analysis.consent:
-  'none'`; no model call added by the cutover patches themselves.
-- Docs travel with the tag (README pair, CONFIGURATION, ARCHITECTURE,
+  'none'`; the setup action writes only `capture.enabled` when the user clicks
+  it, and no cutover patch calls a model itself.
+- Docs travel with the tag (README pair, CONFIGURATION, ARCHITECTURE, PANEL,
   NATIVE_PORT, RUNBOOK, CHANGELOG, ROADMAP §1.0.x, this file); the counts in
   them are re-measured, not copied.
 - An annotated tag and GitHub Release per patch; npm publish only as a separate
@@ -470,10 +596,14 @@ remains "wait for the 0.10.0 tag", not "let the versions drift".
 
 **Rollback.** Every step is configuration-first (R8) and no step migrates data:
 
-- **0.11.0** — a normal revert of the rule and the additive payload; the owned
-  journal is untouched, no schema moved, and an older build reads the same
-  journal. A user who wants the previous behaviour sets `source: dayflow` (with
-  a database present) or `capture.enabled: false`.
+- **0.11.0** — a normal revert of the rule, the additive payload, the one route,
+  and the first-run button; the owned journal is untouched, no schema moved, and
+  an older build reads the same journal. A user who wants the previous behaviour
+  sets `source: dayflow` (with a database present) or `capture.enabled: false`.
+  The setup action writes only `capture.enabled: true`, so a revert leaves every
+  profile and journal byte-identical; a user who enabled capture stops it with
+  `capture.enabled: false` (the profile edit still works without the panel), and
+  a profile edited only by the button has one key to remove.
 - **0.11.1** — the week is a record, not a migration; a failure stops 1.0.0,
   produces a fix patch, and re-validates. Deleting the throwaway profile (or
   naming it in the record) removes the test data; the daily profile is never
@@ -488,6 +618,11 @@ remains "wait for the 0.10.0 tag", not "let the versions drift".
 
 - **No image admission** (D11): no pixels, no attachment peer, no
   `includeImages`, no `privacy_apps` list, no vision pair. D11 stays open.
+- **No general settings write.** The panel's one write is the first-run capture
+  switch (`POST /api/dayflow/capture/enable`, `capture.enabled` only, through
+  the composition's `configEditor`); `analysis.consent`, the provider/model
+  pair, `capture.pauseApps`, and `databasePath` stay profile edits, and there is
+  no settings page, no `GET` setup route, and no persisted first-run state.
 - **No owned-journal write path**: the editing tools still go through the
   Dayflow app while the source is `dayflow`; the owned path's writability is a
   later product decision, not a cutover mechanic.
@@ -510,6 +645,9 @@ remains "wait for the 0.10.0 tag", not "let the versions drift".
   2026-11-30 goal, D11 open and off this line, D2 partial, D1/D7 answered.
 - [`NATIVE_PORT.md`](NATIVE_PORT.md) §8 Phase 4 — the acceptance this line is
   measured against.
+- [`PANEL.md`](PANEL.md) — the panel's route list (now nineteen, nine `GET` and
+  ten `POST`), the first-run setup section, and the setup button's copy and
+  failure behaviour.
 - [`CUTOVER_REHEARSAL.md`](CUTOVER_REHEARSAL.md) — the fixture chain (20/20) and
   the real-week row 0.11.1 fills.
 - [`PATCH_PLAN_0.8.md`](PATCH_PLAN_0.8.md) §0.8.3 — the deferred cutover slot's

@@ -12,9 +12,12 @@
 > remains in progress, still untagged**: the approved `analysis.models` shape
 > is implemented in the config/resolution helper, the additive optional `model`
 > status summary, the client analysis line, the provider page, and the docs; the
-> suite measures **595/595** green — 583 at the 0.10.0 head (581 on the
+> suite measured **601/601** on the current tree (595 at the 0.11.0 mechanics commit `d52c451`) — 583 at
+> the 0.10.0 head (581 on the
 > implementation head plus the two quality-pass pipeline cases) plus the 12
-> cases the 0.11.0 cutover mechanics added — and typecheck, build, and
+> cases the 0.11.0 cutover mechanics added — and the first-run setup action adds
+> its route and client cases on top, so the current tree measures **601** (the
+> exact count is recorded at the cut); typecheck, build, and
 > `check:package` are green. **Nothing is tagged and no npm publish
 > has run** — the tag waits on the plan's hard gate, one real-cloud smoke
 > recorded without a key ([`PATCH_PLAN_0.10.md`](PATCH_PLAN_0.10.md)
@@ -30,8 +33,9 @@
 > fill the plugin's own journal), and it opens the **1.0.x cutover line** planned
 > in [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md): **0.11.0 — cutover mechanics**
 > (`source: owned` auto-selected for a capture-enabled profile with no Dayflow
-> database, the panel naming the active source, a read-only first-run guide,
-> docs and tests), **0.11.1 — real-capture validation** (the owner's real week on
+> database, the panel naming the active source, a first-run guide and its one
+> setup action — the 19th host route — docs and tests), **0.11.1 — real-capture
+> validation** (the owner's real week on
 > the flipped default, the first-run walkthrough recorded), and **1.0.0 — the
 > replacement release**, cut only after that week passes without data loss.
 > **D10 is answered by this goal; D11 stays open and is deliberately off this
@@ -40,7 +44,15 @@
 > privacy defaults do not move:** `capture.enabled` is still `false` by default
 > and `analysis.consent` still defaults to `none`, so "installed" does not mean
 > "recording". The line is **planned, not landed**: no 0.11 tag exists, no
-> default is flipped in a tagged tree, and 1.0.0 is not cut. **0.10.0 is
+> default is flipped in a tagged tree, and 1.0.0 is not cut. **The 0.11.0
+> mechanics are implemented in the tree on `main`, untagged** — the source rule,
+> the additive capture-status fields, the source segment, the first-run guide,
+> and **the first-run setup action implemented on `main`**: the guide's **Start
+> native capture** button submits `POST /api/dayflow/capture/enable`, the
+> **19th** panel route (18 → 19; 9 `GET` + 10 `POST`), which writes
+> `capture.enabled: true` through the composition-injected `configEditor` and
+> answers `{ enabled: true, restart: true }` (a profile that cannot save answers
+> `{ error }` JSON with `500`, `bridge_error`). **0.10.0 is
 > untagged and runs in parallel** — its implementation is complete
 > (`0d8d3c8`) and its tag still waits on the real-cloud smoke PASS; the cutover
 > plan does not depend on that tag to be planned, but the tags are ordered, so
@@ -82,12 +94,15 @@
 > files: eleven reader cases in a new `tests/automation-read.test.ts`, one
 > `panel-insights` payload case, and one `client-format` copy case), schema
 > **v10**, **18** panel routes, **5** slash commands, 23 tools, 8 skills, no new
-> host peer. **The current tree is 595 test cases, against 557 at the `v0.9.2`
+> host peer. **The tree measured 595 test cases at the 0.11.0 mechanics commit
+> (`d52c451`), against 557 at the `v0.9.2`
 > tag**: 0.9.2 itself added no test, the post-tag engineering-only
 > package-metadata regression guard described in §0.9.x added one (558, no tag),
 > 0.10.0's implementation added 23, the quality pass added the last two
 > pipeline list-mode cases (581 → 583), and the 0.11.0 cutover mechanics added
-> 12 (583 → 595). **The wall-clock date-rot case measured at `a3d9ce0` is
+> 12 (583 → 595); the first-run setup action then adds its route and client
+> cases, so the current tree measures **601** — the exact count is recorded at
+> the cut. **The wall-clock date-rot case measured at `a3d9ce0` is
 > fixed** (the lint fixture pins its `now`), because a patch's
 > gate is a green suite — [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §1.
 > The 0.7
@@ -228,9 +243,10 @@
 > (`tests/compatibility.test.ts`) joined the suite after that tag too — no tag
 > and no new patch — taking the tree from 557 to **558**; 0.10.0's
 > implementation added 23 cases and the quality pass added two pipeline
-> list-mode cases, and the 0.11.0 cutover mechanics added 12, so the current
-> tree is **595** test cases (**595** pass / 0 fail; the `a3d9ce0` date-rot case
-> is fixed) against **557** at
+> list-mode cases, and the 0.11.0 cutover mechanics added 12, so the tree is
+> **601** test cases on the current tree (**601** pass / 0 fail; 595 at that mechanics commit; the
+> `a3d9ce0` date-rot case is fixed) and **601** once the first-run setup
+> action's route cases join it, against **557** at
 > `v0.9.2` (581 at the `0d8d3c8` implementation head; the exact count is
 > recorded at the cut).
 
@@ -766,8 +782,9 @@ the slot was **deferred to the next line** ([`PATCH_PLAN_0.8.md`](PATCH_PLAN_0.8
 *"装上即取代 Dayflow app"* answers **D10**, and **Phase 4's cutover is now
 owner-directed and planned, not landed** — **0.11.0** lands the mechanics
 (the `source: owned` auto-selection for a capture-enabled profile with no
-Dayflow database, the panel naming the active source, the read-only first-run
-guide, docs and tests), **0.11.1** records the owner's real captured week on the
+Dayflow database, the panel naming the active source, the first-run guide and
+its one setup action — the 19th panel route — docs and tests), **0.11.1**
+records the owner's real captured week on the
 flipped default (zero data loss, first-run walkthrough), and **1.0.0** is the
 replacement release after that week passes — [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md).
 No default is flipped in a tagged tree yet, and **D11 (image admission) stays
@@ -1323,9 +1340,12 @@ is in the tree at `main` `0d8d3c8` (feature commit `7de9aec`, docs commit
 resolved pair and `modelId`, the additive optional `model` status summary), the
 client display, the provider page, and the docs — while the plan maintains the
 measured gates, the file-level scope, and the post-tag publish preconditions in
-[`PATCH_PLAN_0.10.md`](PATCH_PLAN_0.10.md) §3.9. The suite measures **595/595**
-green — 583 at the 0.10.0 head plus the 12 cases the 0.11.0 cutover mechanics
-added (558 at the planning baseline, 557 at `v0.9.2`); `npm run
+[`PATCH_PLAN_0.10.md`](PATCH_PLAN_0.10.md) §3.9. The suite measured **595/595**
+green at the 0.11.0 mechanics commit — 583 at the 0.10.0 head plus the 12 cases
+the 0.11.0 cutover mechanics
+added (558 at the planning baseline, 557 at `v0.9.2`) — and the first-run setup
+action adds its route and client cases on top (**601**; the exact count is
+recorded at the cut); `npm run
 typecheck`, `npm run build`, and `npm run check:package` are green, and CI on
 `main` is green. **Nothing is tagged and no npm publish has run**, and **this
 roadmap is not written as landed until then**: the tag waits on the plan's hard
@@ -1391,7 +1411,7 @@ remaining 1.0.0 gates are the cutover line's: the 0.11.1 real week, with D11
 open but off the text-only line and D2's option A sufficient for the analysed
 week.
 
-## 1.0.x iterations — the cutover line (planned, 2026-11-30)
+## 1.0.x iterations — the cutover line (planned, 2026-11-30; 0.11.0 mechanics implemented untagged)
 
 **The line is open by the owner's goal and nothing on it is landed.** On
 2026-11-30 the owner set the goal **"装上即取代 Dayflow app"** — *installed, it
@@ -1410,12 +1430,28 @@ line:** the replacement is the journal, not pixels, so it ships **text-only**
 with no attachment peer, `includeImages` key, or `privacy_apps` list. **No
 privacy default moves:** capture stays opt-in (`capture.enabled: false` by
 default) and `analysis.consent` stays `none`, so "installed" does not mean
-"recording"; the first-run guide is read-only and names the profile edits
-instead of performing them.
+"recording"; **the first-run guide names the profile edits and performs exactly
+one of them — the capture switch.**
+
+**Implementation round (2026-11-30): the 0.11.0 mechanics are in the tree on
+`main`, untagged.** The config resolves `source: owned` for a capture-enabled
+profile with no Dayflow database (an explicit `source` still wins); the
+capture-status payload carries the three additive fields and the panel names
+the active source; the first-run guide lists the setup steps; and **the
+first-run setup action is implemented on `main` (untagged)**: the guide's
+**Start native capture** button calls `POST /api/dayflow/capture/enable` — the
+**19th** panel route, 18 → 19 (9 `GET` + 10 `POST`) — which sets
+`capture.enabled: true` through the composition-injected `configEditor` and
+answers `{ enabled: true, restart: true }`. The panel route never reads or
+writes the profile file; a profile that cannot save configuration answers
+`{ error }` JSON with `500` (`bridge_error`) instead of crashing. The mechanics
+commit measured **595/595** and the setup action adds its route and client
+cases on top (**595+**; the exact count is recorded at the cut). Nothing is
+tagged: 0.10.0 is still untagged and tags are ordered.
 
 | Patch | Theme | Roadmap item | Status |
 | --- | --- | --- | --- |
-| 0.11.0 | Cutover mechanics: `source: owned` auto-selected for a capture-enabled profile with no Dayflow database (an explicit `source` still wins, a present database keeps `dayflow`, a non-capturing profile is unchanged), the three additive capture-status fields (`source`, `dayflow_database_present`, `first_run`), the panel's source segment and read-only first-run guide, docs and tests; route set held at **18** (no setup route), schema **v10**, commands/tools/skills unchanged, capture/consent defaults unchanged | Native port Phase 4 mechanics | **planned** — depends on the 0.10.0 tag; not landed, no default flipped in a tagged tree |
+| 0.11.0 | Cutover mechanics: `source: owned` auto-selected for a capture-enabled profile with no Dayflow database (an explicit `source` still wins, a present database keeps `dayflow`, a non-capturing profile is unchanged), the three additive capture-status fields (`source`, `dayflow_database_present`, `first_run`), the panel's source segment, the first-run guide **and its one setup action** (`POST /api/dayflow/capture/enable`, the 19th route), docs and tests; schema **v10**, commands/tools/skills unchanged, capture/consent defaults unchanged, route set **18 → 19** (one `POST`) | Native port Phase 4 mechanics | **implemented in the tree, untagged** — depends on the 0.10.0 tag; not landed, no default flipped in a tagged tree |
 | 0.11.1 | Real-capture validation: the owner's real week on a throwaway profile with the Dayflow database absent (`databasePath` pointed at a nonexistent path, or the app's support directory moved aside with a backup — never deleted), zero data loss across restarts, the first-run walkthrough recorded, the `journal_import` migration path exercised, docs; code frozen through the week, blocking fixes before PASS | Native port Phase 4 acceptance / 1.0.0 prerequisite | **planned** — after 0.11.0 |
 | 1.0.0 | Replacement release: the first release whose fresh-install story is "the plugin owns the journal", with honest text-only / capture-opt-in / explicit-migration copy; a release commit only (no functional diff from 0.11.1), npm publication only as a separate owner-confirmed step | The owner's 2026-11-30 replacement goal | **planned** — after 0.11.1's week PASS; not cut |
 
