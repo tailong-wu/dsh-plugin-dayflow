@@ -6,10 +6,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-11-30
+
 ### Added
 
-- **0.10.0 (in progress — not tagged) — cloud analysis with a named model
-  list.** The analysis selection grows from one explicit
+- **Cloud analysis with a named model list.** (The 0.10.0 work, folded into this
+  release; no `v0.10.0` tag exists.) The analysis selection grows from one explicit
   `analysis.provider`/`analysis.model` pair to an optional named list,
   `analysis.models`: 1–8 entries `{id, provider, model, label?}` (id ≤ 64
   characters, label ≤ 80), each naming a **host-registered** provider route and
@@ -41,18 +43,34 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   in `analysis.models`, what a cloud call sends (text metadata only), and
   rotation. The plugin stores no credential, reads no key from the environment,
   and echoes none into status, errors, jobs, or logs.
+- **Install-and-replace cutover mechanics.** A profile with capture enabled and no
+  Dayflow database at `databasePath` now resolves `source: owned` (an explicit
+  `source`/`dayflow` still wins, and a present database keeps `dayflow`). The
+  capture-status payload gains three additive fields — `source`,
+  `dayflow_database_present`, and `first_run` — and the Journal insights view
+  names the active source and shows a read-only first-run guide.
+- **Two first-run setup actions.** `POST /api/dayflow/capture/enable` writes
+  `capture.enabled: true`; `POST /api/dayflow/analysis/setup` writes
+  `analysis.consent: cloud` with the host's current default provider/model (or a
+  pair supplied in the request) and clears the named list so the legacy pair is
+  active. Both go through the host's `configEditor`, return
+  `{enabled: true, restart: true}`, and report `bridge_error` JSON when this
+  profile cannot save configuration. The panel stays one tab, one header button,
+  and now **20** host Fetch routes (nine `GET`, eleven `POST`).
+- **Date-rot test fix.** The memory-lint fixture now pins its `now`, so the
+  2026-06-01 claim no longer crosses the 180-day horizon with wall-clock time.
 - The default profile stays inert: `analysis.consent: none`, `analysis.models:
   []`, and an empty pair, so it makes no model call and sends nothing. Cloud
   analysis still requires an explicit `analysis.consent: cloud` plus a complete
-  host-configured provider route. **Not in 0.10.0:** image admission (**D11**
+  host-configured provider route. **Not in 0.11.0:** image admission (**D11**
   open — every shipped call stays **text-only**, and no attachment peer, image
   block, or `includeImages` key was added), the Phase 4 `source: owned` cutover
   (**D10** open), option **B** (fallback) and option **C** (per-entry
   `baseURL`), both deferred until the owner picks D2's form, and the npm
   publish itself: **D7** authorises it, but the registry still answers **404**,
   this machine is not logged in, and the publish is a separate owner-confirmed
-  step after the tag. The repository version stays `0.9.2` until that release
-  commit; this entry cuts no tag.
+  step after the tag. The repository version is `0.11.0`; this release is the
+  23rd tag and GitHub Release.
 
 ## [0.9.2] - 2026-11-27
 
@@ -847,7 +865,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   panel payload and routes, panel formatting, and the built client bundle's
   registration contract (67 tests).
 
-[Unreleased]: https://github.com/tailong-wu/dsh-plugin-dayflow/compare/v0.9.2...HEAD
+[Unreleased]: https://github.com/tailong-wu/dsh-plugin-dayflow/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/tailong-wu/dsh-plugin-dayflow/compare/v0.9.2...v0.11.0
 [0.9.2]: https://github.com/tailong-wu/dsh-plugin-dayflow/compare/v0.9.1...v0.9.2
 [0.9.1]: https://github.com/tailong-wu/dsh-plugin-dayflow/compare/v0.9.0...v0.9.1
 [0.9.0]: https://github.com/tailong-wu/dsh-plugin-dayflow/compare/v0.8.4...v0.9.0

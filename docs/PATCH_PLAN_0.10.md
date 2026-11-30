@@ -1,92 +1,62 @@
 # Patch plan: the 0.10.x line
 
-> **Status: the 0.10.x line is open on the owner's 2026-11-27 answers, and this
-> file is the line's plan — 0.10.0 remains in progress: its implementation round
-> is complete (2026-11-27, still untagged; the tag waits on one recorded
-> real-cloud smoke), and nothing is released from it.** The owner answered
-> **D1 = `cloud`** (screen metadata may be analysed by a cloud provider),
-> **D7 = `yes`** (npm publication is authorised),
-> and **partially answered D2** (several custom models wanted, DeepSeek first;
-> the A/B/C form is still the owner's to choose). That is enough to open the
-> line, because the first patch needs no further decision:
-> **0.10.0 — cloud analysis + multi-model selection (option A baseline), with
-> the provider-setup documentation and first-npm-publish preparation that make
-> the answer operable.** The line is **not** image admission (**D11** open),
-> **not** the Phase 4 `source: owned` cutover (**D10** open), and **not** the
-> owned-journal write path; none of those enters this plan. D2's **A baseline**
-> is the only form this line commits: a named model list with exactly one active
-> model per call. **B** (fallback) and **C** (custom `baseURL`) are deferred
-> until the owner picks the form, and even C would keep credentials in the host
-> profile, never in the plugin.
+> Status: **folded into `v0.11.0` — 0.10.0 is not tagged separately and no
+> `v0.10.0` Release is cut.** In the 2026-11-30 release round the lead took the
+> fold decision ([`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §7): the 0.10.0 scope —
+> cloud analysis, the named `analysis.models` list (option A baseline), the
+> additive optional `model` status summary, the provider setup/rotation page,
+> and first-npm-publish preparation — **ships in `v0.11.0`** (the 23rd tag and
+> GitHub Release) together with the 0.11.0 cutover mechanics. The implementation
+> record below is kept as history; the line is **closed by the fold**, not
+> deferred and not renumbered into a tag of its own.
 >
-> **Baseline measured at `main` `844dd02` (post-`v0.9.2` docs tree, 2026-11-27);
-> the plan and the §0.10.x roadmap section landed on `e4b143a` (`docs: open the
-> 0.10 line for cloud analysis and model selection`), where the implementation
-> round started:**
-> **558** green tests (**557** at the `v0.9.2` tag, `ccac653`), schema **v10**,
-> **18** panel routes (9 `GET` + 9 `POST`), **5** slash commands, **23** tools,
-> **8** skills, **22 tags / 22 GitHub Releases**, **`v0.9.2` Latest**, and
-> **no npm publication** — the registry answers **404** for
-> `dsh-plugin-dayflow` and this machine is **not logged in** to npm
-> (`npm whoami` → `ENEEDAUTH`). The line's first tag would be `v0.10.0`, the
-> **23rd** tag and Release. D10 and D11 stay gated exactly as
-> [`OWNER_DECISIONS.md`](OWNER_DECISIONS.md) records them, and 1.0.0 still waits
-> on D10 and a real captured week.
+> **The hard smoke gate is met.** On 2026-11-30, from a clean checkout of `main`
+> `5e302b3` (`gitDirty: false`), one provider-level run of
+> [`scripts/cloud-smoke.mjs`](../scripts/cloud-smoke.mjs) against the owner's real
+> DeepSeek provider PASSed and wrote `/tmp/dayflow-cloud-smoke-2026-11-30.json`
+> (outside the repository; not committed, and not part of the release): provider
+> `deepseek`, endpoint host `api.deepseek.com`, model `deepseek-chat`, 1095 ms,
+> 1 attempt, 720 input / 94 output tokens, `valid: true`, a ≤500-character
+> answer preview, `gitHead: 5e302b3`, `gitDirty: false`. The record carries **no
+> key**, and its `pluginVersion: 0.9.2` is the pre-bump version — the release
+> commit bumps `package.json` to `0.11.0` and adds the tag. This PASS is the
+> provider-level evidence §3.7/§3.9 (C7) required, and it now satisfies the gate
+> for the release that carries this patch's code.
 >
-> **The implementation round completed on `main` `0d8d3c8`** (feature commit
-> `7de9aec`, docs commit `0d8d3c8`), and the tree measures **583/583** green
-> (558 planning baseline + 23 implementation cases + the 2 quality-pass pipeline
-> list-mode cases; 581 at the implementation head; the exact count at the cut),
-> **typecheck, build, and `check:package` green**, **CI on `main` green**,
-> package still
-> **`0.9.2`**, **no tag and no npm publish**. The release preparation is
-> [`PUBLISH_PLAN.md`](PUBLISH_PLAN.md).
+> **What this line was.** The owner answered **D1 = `cloud`**, **D7 = `yes`**,
+> and **partially D2** (several custom models, DeepSeek first; the A/B/C form
+> still open) on 2026-11-27, which opened the line. Its first and only patch was
+> **0.10.0 — cloud analysis + multi-model selection (option A baseline),
+> provider setup, and first-npm-publish preparation**. D2's **A baseline** is
+> the only form the line committed; **B** (fallback) and **C** (custom
+> `baseURL`) were deferred, **D11** stayed open, and **D10** was answered on
+> 2026-11-30 (the cutover line). **No npm publish was performed**: the registry
+> still answers **404**, this machine is not logged in (`npm whoami` →
+> `ENEEDAUTH`), and the publish remains a separate owner-confirmed step; with
+> the fold, the recommended first-publish version is now **`v0.11.0`** (§4 keeps
+> the former 0.10.0-first reasoning with the fold note).
 >
-> **What this line is, in one sentence:** turn the cloud analysis path the owner
-> just authorised into something a profile can actually configure — several
-> named host models with one active model per call, a documented
-> provider/credential setup that never stores a key in this repository, and one
-> recorded real-cloud run — and prepare, but do not perform, the first npm
-> publish. **Publishing is not part of the 0.10.0 patch:** it is a separate,
-> owner-confirmed step after the tag, with the npm login precondition this
-> machine does not yet meet.
+> **Baseline the plan was written against** (`main` `844dd02`, 2026-11-27, the
+> post-`v0.9.2` docs tree): **558** green tests, schema **v10**, **18** panel
+> routes (9 `GET` + 9 `POST`), **5** slash commands, **23** tools, **8** skills,
+> **22 tags / 22 GitHub Releases**, `v0.9.2` Latest, and no npm publication. The
+> implementation round completed on `main` `0d8d3c8` (feature `7de9aec`, docs
+> `0d8d3c8`) at **583/583** green with typecheck, build, `check:package`, and CI
+> green. **The tree that ships as `v0.11.0` measures 610/610 tests and 20 panel
+> routes** (9 `GET` + 11 `POST`, the two first-run setup actions included), with
+> schema v10, 5 commands, 23 tools, and 8 skills unchanged; the release trail
+> becomes **23 tags / 23 Release** (`v0.11.0` Latest; 22 before it).
 >
-> **Implementation round, 2026-11-27: complete — the patch remains in progress,
-> untagged and gated.** The approved A-baseline shape is in the tree at
-> `main` `0d8d3c8` (feature commit `7de9aec`, docs commit `0d8d3c8`) in three
-> disjoint-file lanes — **host** (`src/config.ts`, `src/analyse/models.ts`,
-> `src/analyse/status.ts`,
-> `src/panel-contract.ts`), **client** (`src/client/insights.tsx`, `locale.ts`,
-> `styles.ts`), and **docs** (`docs/CONFIGURATION.md`, `docs/PROVIDERS.md`,
-> README pair, CHANGELOG) — with this file and [`ROADMAP.md`](ROADMAP.md)
-> §0.10.x maintained in parallel. **Measured: 583/583 green tests** (558 planning
-> baseline + 23 implementation cases + the 2 quality-pass pipeline list-mode
-> cases; 581 at the `0d8d3c8` head; the cut records the exact count),
-> **typecheck, build, and `check:package` green, and CI on `main` green**.
-> **Not met: the real-cloud smoke's PASS record and the npm publish** — the
-> smoke is the tag's hard gate; its executable form
-> ([`scripts/cloud-smoke.mjs`](../scripts/cloud-smoke.mjs) with
-> [`docs/SMOKE.md`](SMOKE.md)) is in the tree, but **no PASS run has been
-> recorded**, so the gate is unmet. The publish is a separate post-tag step
-> this machine cannot log in to yet. The patch is **not landed**: nothing is
-> tagged, no npm publish has run, and the tag is the lead's decision only after
-> the §3.9 gate order — including one `cloud-smoke.mjs` PASS recorded without a
-> key (§3.7, C7) — is green. §3.9 now records the measured gates, keeps the tag
-> gate and the publish preconditions, and points at the release preparation
-> document [`PUBLISH_PLAN.md`](PUBLISH_PLAN.md).
->
-> **Last revised:** 2026-11-27, fourth revision: the implementation round is
-> complete and the smoke gate is now executable. The first revision wrote the
-> plan against `844dd02`; the second marked 0.10.0 **in progress** on `e4b143a`
-> and aligned §3.3/§3.4 with the approved shape; the third recorded the
-> implemented tree on `0d8d3c8`, the measured gates (583 tests, typecheck,
-> build, `check:package`, CI), the two unmet gates (real-cloud smoke, npm
-> publish), and the release preparation in [`PUBLISH_PLAN.md`](PUBLISH_PLAN.md);
-> this revision turns the smoke from a hand-written procedure into the
-> provider-level tool [`scripts/cloud-smoke.mjs`](../scripts/cloud-smoke.mjs)
-> with [`docs/SMOKE.md`](SMOKE.md). **Its tooling being ready is not the
-> gate:** no PASS record exists, so the tag still waits. No tag, no publish, no
-> landed record.
+> **Last revised:** 2026-11-27, fourth revision: the implementation round
+> completed and the smoke gate became executable. **Fifth revision, 2026-11-30,
+> release round:** the fold decision is recorded — 0.10.0 is **folded into
+> `v0.11.0`** and never tagged; the real-cloud smoke **PASS** is recorded
+> without a key and meets the §3.9 hard gate; the tree being cut measures
+> **610** tests / **20** routes; and this file is kept as the folded line's
+> history, with its status, gate table, and release wording updated to the fold.
+> **No tag, no publish, and no landed record under `0.10.0` itself** — its
+> capability landed inside `v0.11.0`.
+
 
 ## 1. Starting point, measured
 
@@ -97,17 +67,17 @@ table; the measurement is the basis the patch's acceptance assumes.
 | Fact | Value | Checked at |
 | --- | --- | --- |
 | Baseline | `main` at **`0d8d3c8`** (`docs: document analysis model selection for 0.10.0`, the implementation round's docs commit; feature commit `7de9aec`), on top of the planning commit **`e4b143a`** (`docs: open the 0.10 line for cloud analysis and model selection`), which wrote this file and the §0.10.x roadmap section. The baseline measurement below was taken one commit before the planning commit, on **`844dd02`** (`fix(compat): correct the peer-count message in the metadata guard`, the post-`v0.9.2` docs tree). `v0.9.2` is an annotated tag on `ccac653`; the 0.9.x functional line closed at `v0.9.1` (`ce0827e`) | `git log`, `git tag`, `git status` (**clean at this revision**, 2026-11-27) |
-| Round | **Implementation round, 2026-11-27: complete, untagged.** Three disjoint-file lanes completed on `main` `0d8d3c8` — host (`src/config.ts`, `src/analyse/models.ts`, `src/analyse/status.ts`, `src/panel-contract.ts`), client (`src/client/insights.tsx`, `locale.ts`, `styles.ts`; `data.ts` follows the type automatically), docs (`docs/CONFIGURATION.md`, `docs/PROVIDERS.md`, README pair, CHANGELOG) — with this plan and `docs/ROADMAP.md` §0.10.x maintained in parallel. The quality pass added two pipeline list-mode end-to-end cases in the working tree (suite at 583); the release preparation is [`PUBLISH_PLAN.md`](PUBLISH_PLAN.md). **No tag, no publish, no landed record**; §3.9 pins the measured gates and the remaining hard gate | task board; `npm test` / `typecheck` / `build` / `check:package` on the implementation tree; `git status` |
-| Release trail | **22 tags / 22 GitHub Releases**; **`v0.9.2` is Latest**; the 0.9 line's tags are exactly `v0.9.0` (`d0f9b5a`), `v0.9.1` (`ce0827e`), `v0.9.2` (`ccac653`), each with a Release. A `v0.10.0` cut would be the 23rd of each | `git tag`, `gh release list` |
-| Tests | **583/583** green on the current tree (**581** at the `0d8d3c8` implementation head, **558** at the planning baseline, **557** at the `v0.9.2` tag; 0.10.0 adds 23 cases: 22 host/status/consent/config + 1 client copy, and the quality pass adds 2 pipeline list-mode cases; the cut records the exact count). CI runs macOS 15 with Node 24 and Node 22 (`--experimental-sqlite`) | `npm test` on the current tree, `.github/workflows/ci.yml` |
+| Round | **Implementation round, 2026-11-27: complete; folded into `v0.11.0` on 2026-11-30.** Three disjoint-file lanes completed on `main` `0d8d3c8` — host (`src/config.ts`, `src/analyse/models.ts`, `src/analyse/status.ts`, `src/panel-contract.ts`), client (`src/client/insights.tsx`, `locale.ts`, `styles.ts`; `data.ts` follows the type automatically), docs (`docs/CONFIGURATION.md`, `docs/PROVIDERS.md`, README pair, CHANGELOG) — with this plan and `docs/ROADMAP.md` §0.10.x maintained in parallel. The quality pass added two pipeline list-mode end-to-end cases in the working tree (suite at 583); the release preparation is [`PUBLISH_PLAN.md`](PUBLISH_PLAN.md). **No `v0.10.0` tag and no publish; the capability landed in `v0.11.0`**; §3.9 keeps the measured gates and records the smoke PASS | task board; `npm test` / `typecheck` / `build` / `check:package` on the implementation tree; `git status` |
+| Release trail | **22 tags / 22 GitHub Releases** at the planning baseline; **`v0.9.2` was Latest**; the 0.9 line's tags are exactly `v0.9.0` (`d0f9b5a`), `v0.9.1` (`ce0827e`), `v0.9.2` (`ccac653`), each with a Release. **`v0.11.0` — which carries this scope — is the 23rd** tag and Release; there is no `v0.10.0` | `git tag`, `gh release list` |
+| Tests | **583/583** green on the current tree (**581** at the `0d8d3c8` implementation head, **558** at the planning baseline, **557** at the `v0.9.2` tag; 0.10.0 adds 23 cases: 22 host/status/consent/config + 1 client copy, and the quality pass adds 2 pipeline list-mode cases; the cut records the exact count). **The tree that ships as `v0.11.0` measures 610/610** (the folded scope plus the 0.11.0 cutover mechanics). CI runs macOS 15 with Node 24 and Node 22 (`--experimental-sqlite`) | `npm test` on the current tree, `.github/workflows/ci.yml` |
 | npm | `npm view dsh-plugin-dayflow version` → **404** (name unclaimed, never published); `npm whoami` → **`ENEEDAUTH` / need auth** on this machine. `npm pack --dry-run` at `0.9.2`: **146 files**, 2.64 MB packed / 4.09 MB unpacked. `npm run release` bumps, tests, commits, tags, pushes, and creates the GitHub Release — it does **not** publish. The implementation tree's tarball audit is recorded in [`PUBLISH_PLAN.md`](PUBLISH_PLAN.md) | `npm view`, `npm whoami`, `/tmp/dayflow-pack.json`, `scripts/release.mjs` |
 | Host | The installed DSH app is **`0.2.2-rc.5`** (`CFBundleShortVersionString`); the declared cohort was realigned at 0.9.2 and verified. The host's model providers and credentials are configured **in the host profile** (`~/.dsh/profiles/<profile>/cordis.patch.yml`, e.g. `llm-pi-ai.providers` with `apiKeyEnv`), and the host's model service is what the plugin calls through `ctx.llm.stream()`; the host also stores credentials records. **The plugin stores no key and reads no environment secret.** Provider ids are host-owned: on this machine the agent default model is `deepseek-official`/`deepseek-flash` (measured 2026-11-27) | the app bundle, `~/.dsh/profiles/desktop/cordis.patch.yml`, `src/analyse/host.ts` |
 | Analysis contract | **Text-only**: the analysis call sends the frontmost app, window title, and frame hash — **no pixels**; the scheduled closes send activity text only. `analysis.consent` ships **`none`**, and a `cloud`/`local` consent additionally needs an explicit provider **and** model: there is no implicit host default. Frame analysis uses `src/analyse/consent.ts`; the automation/briefs text path uses `src/automation/consent.ts`; both read the same resolved `analysis` block | `src/config.ts`, `src/analyse/consent.ts`, `src/automation/consent.ts`, `docs/CONFIGURATION.md` |
 | Analysis configuration at the baseline | **One explicit pair** only: `analysis.provider: string` and `analysis.model: string`, both defaulting to `''`; the resolved config carries the pair, the consent gate returns `{allowed, provider, model}`, the pipeline records `provider`/`model` on the job, and the status payload reports the switches, budgets, worker state, and blocked reason — **not** which model would be called | `src/config.ts` (`AnalysisSchema`, `resolveConfig`), `src/analyse/status.ts` |
 | What exists on the cloud path | The host adapter (`src/analyse/host.ts`), the pipeline and worker, the two consent gates, the job ledger with recorded model/token usage, the status route and panel analysis line, and the open/close/brief call sites. The path is exercisable today with a hand-written `consent: cloud` plus one provider/model pair | `src/analyse/**`, `src/automation/**`, `src/briefs/**`, `src/panel.ts` |
-| What was missing (the gap 0.10.0 closes — implemented in this round) | (1) **No way to name more than one model** — closed by the named `analysis.models` list (one active entry per call); (2) **the provider page was written but not in list shape** — closed by the provider-page update to the implemented list shape; (3) **no recorded real-cloud run** — **still open**, and it is the tag's hard gate; (4) **no status line naming the model** the next call would use — closed by the additive optional `model` summary | repository grep at `0d8d3c8`, `src/**`, `docs/**` |
-| Owner answers | **D1 = `cloud`** (answered 2026-11-27); **D2 = partially answered** — several custom models, DeepSeek first, **A/B/C form undecided** (A = named model list; A+B = list plus fallback; A+B+C = plus custom `baseURL`); **D7 = `yes`** — publish authorised, **not logged in, nothing published**; **D10/D11 = open** (explanations given; unanswered keeps the safe defaults) | [`OWNER_DECISIONS.md`](OWNER_DECISIONS.md), the owner's 2026-11-27 answers |
-| Not in this line | Image admission (D11: no attachment peer, no `includeImages`, no `privacy_apps`, text-only), the Phase 4 cutover default (D10), the owned-journal write path, the `dsh dayflow import` CLI, and D2's B/C forms | [`OWNER_DECISIONS.md`](OWNER_DECISIONS.md), [`ROADMAP.md`](ROADMAP.md) §0.10.x |
+| What was missing (the gap 0.10.0 closes — implemented in this round) | (1) **No way to name more than one model** — closed by the named `analysis.models` list (one active entry per call); (2) **the provider page was written but not in list shape** — closed by the provider-page update to the implemented list shape; (3) **no recorded real-cloud run** — **now met**: the 2026-11-30 provider-level smoke PASS (see the status block); (4) **no status line naming the model** the next call would use — closed by the additive optional `model` summary | repository grep at `0d8d3c8`, `src/**`, `docs/**` |
+| Owner answers | **D1 = `cloud`** (answered 2026-11-27); **D2 = partially answered** — several custom models, DeepSeek first, **A/B/C form undecided** (A = named model list; A+B = list plus fallback; A+B+C = plus custom `baseURL`); **D7 = `yes`** — publish authorised, **not logged in, nothing published**; **D10 = answered 2026-11-30** (the cutover line; not this patch), **D11 = open** (safe default: text-only) | [`OWNER_DECISIONS.md`](OWNER_DECISIONS.md), the owner's 2026-11-27 answers |
+| Not in this line | Image admission (D11: no attachment peer, no `includeImages`, no `privacy_apps`, text-only), the Phase 4 cutover default (D10 — answered 2026-11-30; it landed in `v0.11.0`, not this line), the owned-journal write path, the `dsh dayflow import` CLI, and D2's B/C forms | [`OWNER_DECISIONS.md`](OWNER_DECISIONS.md), [`ROADMAP.md`](ROADMAP.md) §0.10.x |
 
 **What the gap is, measured.** Today a profile can say "analyse with
 provider P and model M" once: `resolveConfig` trims the pair, both consent gates
@@ -128,8 +98,8 @@ field, and it changes what a profile can
 configure — a backwards-compatible addition under SemVer. A patch number would
 advertise a maintenance change while the line actually turns on the analysis
 path the owner authorised. `0.8.2` (image admission) and `0.8.3` (cutover) were
-never started and are **not renumbered** by this line; they stay deferred behind
-D11 and D10.
+never started and are **not renumbered** by this line; they stayed deferred
+behind D11 and (at planning time) D10.
 
 ## 2. Iteration rules
 
@@ -145,8 +115,8 @@ apply only where restated below. What is specific to the 0.10 line:
 
 **C1 — Answer-bounded only.** The line exists because D1 (`cloud`), D7 (`yes`),
 and D2's direction (multiple custom models, DeepSeek first) were answered. It
-implements the baseline that answers them and stops: **D10/D11 and D2's B/C
-forms are out of scope**, and no patch on this line may smuggle an image, a
+implements the baseline that answers them and stops: **D11, D2's B/C forms, and
+(at planning time) D10 are out of scope**, and no patch on this line may smuggle an image, a
 cutover default, a new write path, or a new entry point in alongside the theme.
 If 0.10.0 turns out to need one of those, it stops before implementation and the
 question returns to the owner.
@@ -229,7 +199,7 @@ implementation.
 
 | Patch | Theme | Roadmap item | Status |
 | --- | --- | --- | --- |
-| 0.10.0 | **Cloud analysis + multi-model selection (option A baseline), provider setup, and first-npm-publish preparation.** A named `analysis.models` list (`{id, provider, model, label?}`) with exactly one active entry per call (first entry by default, `analysis.model` selects an entry id); the legacy pair still works untouched when the list is empty; both the frame-analysis gate and the automation/briefs gate call the active pair; the analysis status line reports the active model through the additive optional `model` field on the analysis status payload (its label when present, otherwise `provider/model`; the entry `id` rides along in list mode); the provider page `docs/PROVIDERS.md` (written in the planning round) is updated for the named list, `apiKeyEnv`-or-credentials setup, rotation, and the text-only cloud disclosure; one recorded provider-level real-cloud smoke (§3.7) evidences the provider path. **No** schema, route, command, tool, skill, peer, runtime dependency, image, or cutover change; npm publish is prepared but not performed | Phase 3.6 (cloud analysis and its honest privacy copy) + Native port analysis line; owner answers **D1 = cloud**, **D2 partially answered (multi-model direction)**, **D7 = yes (publish authorised)** | **in progress — implementation complete, untagged (2026-11-27) on `main` `0d8d3c8`; 583 tests, typecheck/build/`check:package` green; no tag and no publish — the cut waits on §3.9's hard gate; the provider-level smoke tool is ready ([`scripts/cloud-smoke.mjs`](../scripts/cloud-smoke.mjs), [`docs/SMOKE.md`](SMOKE.md)) but no PASS record exists yet; release preparation in [`PUBLISH_PLAN.md`](PUBLISH_PLAN.md)** |
+| 0.10.0 | **Cloud analysis + multi-model selection (option A baseline), provider setup, and first-npm-publish preparation.** A named `analysis.models` list (`{id, provider, model, label?}`) with exactly one active entry per call (first entry by default, `analysis.model` selects an entry id); the legacy pair still works untouched when the list is empty; both the frame-analysis gate and the automation/briefs gate call the active pair; the analysis status line reports the active model through the additive optional `model` field on the analysis status payload (its label when present, otherwise `provider/model`; the entry `id` rides along in list mode); the provider page `docs/PROVIDERS.md` (written in the planning round) is updated for the named list, `apiKeyEnv`-or-credentials setup, rotation, and the text-only cloud disclosure; one recorded provider-level real-cloud smoke (§3.7) evidences the provider path. **No** schema, route, command, tool, skill, peer, runtime dependency, image, or cutover change; npm publish is prepared but not performed | Phase 3.6 (cloud analysis and its honest privacy copy) + Native port analysis line; owner answers **D1 = cloud**, **D2 partially answered (multi-model direction)**, **D7 = yes (publish authorised)** | **folded into `v0.11.0` — 0.10.0 is never tagged (2026-11-30 release round).** Implementation complete on `main` `0d8d3c8` (583 tests at that head; typecheck/build/`check:package` green), and §3.9's hard smoke gate is **met** by the 2026-11-30 provider-level PASS record (no key; external record). The capability ships in the **23rd** tag with the 0.11.0 cutover mechanics; the tree being cut measures **610** tests / **20** routes; no npm publish ([`PUBLISH_PLAN.md`](PUBLISH_PLAN.md)) |
 
 ### 3.2 0.10.0 — what it is and what it is not
 
@@ -381,11 +351,12 @@ named-list cases.
   the legacy shape.
 - **`README.md` / `README.zh.md`.** The status banner and the analysis section
   stop describing the five decisions as wholly unanswered: D1/D7 answered, D2
-  partial, 0.10.0 implemented but untagged; the config snippet points at
+  partial, and the 0.10.0 scope shipped in `v0.11.0`; the config snippet points at
   `docs/PROVIDERS.md`. The install section keeps "from a checkout" until a
   publish actually happens (see §4) and is updated by the post-publish docs
   commit, not silently in the tag.
-- **`CHANGELOG.md`.** `[Unreleased]` → `[0.10.0]` at the cut, honestly listing
+- **`CHANGELOG.md`.** `[Unreleased]` → the folded release section at the `v0.11.0`
+  cut (there is no `[0.10.0]` section), honestly listing
   the new config key, the additive `model` status field, the provider docs, the
   verification run, and that npm is still unpublished unless §4 has run.
 - **`docs/ROADMAP.md`** §0.10.x and this file's landed record are corrected in
@@ -466,21 +437,22 @@ item is dropped.
   (`gitDirty: false`, so the record's `gitHead` names that commit): the
   provider label and endpoint host, model, latency, input/output tokens,
   validity, a **≤500-character** answer preview, and `git` HEAD — **never the
-  key**, which the tool does not print. **If the run does not PASS, or no PASS record
-  exists, 0.10.0 is not tagged** — the code may be reviewed, but the tag waits,
-  because this verification is the point of the line; the tag is the lead's
-  decision after the PASS record, not before.
+  key**, which the tool does not print. **The run PASSed on 2026-11-30** (clean
+  `main` `5e302b3`; record `/tmp/dayflow-cloud-smoke-2026-11-30.json`, external,
+  not committed; no key), so the gate this bullet set is **met** — 0.10.0 itself
+  is never tagged; the release that carries its code is `v0.11.0`.
 - **Diff proof:** the diff adds only the `analysis.models` key, the selection
   helper, the additive `model` status field, its copy/rendering, tests, and docs;
   schema stays **v10**, routes **18**, commands **5**, tools **23**, skills
   **8**, peers and runtime dependencies unchanged, and no image/cutover/write
   surface appears.
-- **Release:** `v0.10.0` is tagged with one GitHub Release from the CHANGELOG
-  section (the 23rd of each) **only after the real-cloud smoke's PASS record
-  exists and the gates above are green**; npm publish is the separate,
-  owner-confirmed step in §4 and is **not** part of the tag. **The tag is not
-  pre-written:** this plan and §0.10.x say "implemented, untagged" until the
-  lead cuts it.
+- **Release:** the scope is **folded into `v0.11.0`** and there is no `v0.10.0`
+  tag or Release. `v0.11.0` (the **23rd** tag and Release, cut in the 2026-11-30
+  release round) carries this patch's code with the cutover mechanics, from the
+  CHANGELOG's folded section, after the smoke PASS above and the gates here
+  green; npm publish is the separate, owner-confirmed step in §4 and is **not**
+  part of the tag. **The fold is a recorded decision, not a renumber**
+  ([`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §7).
 
 ### 3.8 Deferred explicitly
 
@@ -489,43 +461,45 @@ item is dropped.
 | **B** — fallback to the next entry on a provider/call failure | It changes cost and privacy semantics (a second cloud call for the same window), and "fallback" needs a retry/abort/budget contract; the owner has not chosen the form | The owner answers D2's form (A only, A+B, or A+B+C) and the retry semantics are specified |
 | **C** — per-entry custom `baseURL` | A plugin-managed endpoint would also be a place to smuggle a credential; the safe shape is a **host-profile provider** with `apiKeyEnv`, referenced by the entry, not a plugin-stored URL+key | D2's form includes C; even then the host profile owns the endpoint and the key |
 | **D11 — image admission** | Owner decision open; a vision-capable entry is not the same as admitting pixels, and the attachment peer/`includeImages`/`privacy_apps` contract does not exist | An explicit D11 = yes with size/retention caps and `privacy_apps` |
-| **D10 — Phase 4 cutover** | Owner decision open; needs the real captured week | An explicit D10 = yes plus the real-week record |
+| **D10 — Phase 4 cutover** | It was open when this line was planned; answered **2026-11-30** by the replacement goal and moved to the 1.0.x cutover line, not this patch | The `v0.11.1` real-week record (a validation task, not a decision) |
 | The `dsh dayflow import` CLI | A new entry surface (5 → 6 commands) belonging beside the cutover's no-Dayflow runbook | The cutover line |
 | The owned-journal write path | A new write surface the roadmap deliberately leaves with Dayflow for now | A later line, with the owner |
 | The npm publish itself | D7 = yes authorises it; the machine is not logged in and the version needs the owner's explicit confirmation | §4's preconditions met |
 
-### 3.9 This round: in progress (implementation complete, untagged) — measured gates, release preparation, publish preconditions
+### 3.9 This round: folded into `v0.11.0` — measured gates, smoke PASS, release preparation, publish preconditions
 
-**Status.** 0.10.0 remains **in progress**: its implementation is **complete**
-on `main` `0d8d3c8` (implementation commit `7de9aec`, docs commit `0d8d3c8`),
-and the patch is **not landed and not tagged**. The approved A-baseline shape — the named
+**Status.** 0.10.0 is **folded into `v0.11.0`** and is **never tagged**: its
+implementation is **complete** on `main` `0d8d3c8` (implementation commit
+`7de9aec`, docs commit `0d8d3c8`), and the approved A-baseline shape — the named
 `analysis.models` list, the legacy pair frozen when the list is empty, the
 additive optional `model` status summary, the client line, the provider-page
-update, the tests, and the docs — is in the tree. The CHANGELOG entry stays
-`[Unreleased]`, [`ROADMAP.md`](ROADMAP.md) §0.10.x says
-implemented-but-untagged, and the tag is the lead's decision after the gate
-order below. **Two gates are still unmet:** the real-cloud smoke's PASS record
-(C7) — the gate's executable form,
-[`scripts/cloud-smoke.mjs`](../scripts/cloud-smoke.mjs) with
-[`docs/SMOKE.md`](SMOKE.md), is now in the tree, but **tooling ready is not the
-gate and no PASS has been recorded**, so the tag's hard gate stays unmet — and
-the npm publish, which is a separate post-tag step that additionally needs a
-login this machine does not have. The release
+update, the tests, and the docs — is in the tree and ships inside the **23rd**
+tag (`v0.11.0`, this release round) beside the 0.11.0 cutover mechanics. The
+CHANGELOG entry moves into the folded `v0.11.0` section (there is no `[0.10.0]`
+section), [`ROADMAP.md`](ROADMAP.md) §0.10.x records the fold, and the fold
+decision is [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §7. **The hard gate is
+met:** the real-cloud smoke PASS was recorded on 2026-11-30 from a clean
+`main` `5e302b3` (record `/tmp/dayflow-cloud-smoke-2026-11-30.json`, outside the
+repository, not committed; provider `deepseek`, host `api.deepseek.com`, model
+`deepseek-chat`, 1095 ms, 1 attempt, 720/94 tokens, `valid: true`; no key), so
+the gate order below is satisfied for the release that carries this code. **The
+npm publish is still unmet** — a separate post-tag step that needs a login this
+machine does not have and the owner's version confirmation; the release
 preparation — preconditions, steps, failure/repair rules, security notes, and
 the fill-in record — is written in [`PUBLISH_PLAN.md`](PUBLISH_PLAN.md).
 
-**Gates measured on the current tree (2026-11-27).**
+**Gates measured on the implementation tree (2026-11-27); the release tree (2026-11-30) adds the `v0.11.0` cases and the smoke PASS.**
 
 | # | Gate | Result |
 | --- | --- | --- |
-| 1 | `npm test` | **green — 583/583** (558 planning baseline + 23 implementation cases + the 2 quality-pass pipeline list-mode cases; 581 at the `0d8d3c8` head), and the cut records the exact count |
+| 1 | `npm test` | **green — 583/583** on the implementation tree (558 planning baseline + 23 implementation cases + the 2 quality-pass pipeline list-mode cases; 581 at the `0d8d3c8` head); **the release tree measures 610/610** (the 0.11.0 setup-action cases included), and the cut records the exact count |
 | 2 | `npm run typecheck` | **green** |
 | 3 | `npm run build` (host + client bundle) | **green** |
 | 4 | `npm run check:package` | **green**; the packaged tarball file-list audit is recorded in [`PUBLISH_PLAN.md`](PUBLISH_PLAN.md) |
 | 5 | CI on `main` (Node 24 + Node 22) | **green** |
 | 6 | Default inert (C4) | asserted by the suite (default `consent: none`, `models: []`, empty pair, no call, text-only unchanged); re-confirmed at the cut |
 | 7 | No secret (C3) / contract proof (C6) | the implementation diff is confined to the declared files below; the diff and packed-tarball secret scan are re-run at the cut |
-| 8 | Real-cloud smoke (C7) — **the tag gate** | **not met** — the executable provider-level smoke is in the tree ([`scripts/cloud-smoke.mjs`](../scripts/cloud-smoke.mjs), [`docs/SMOKE.md`](SMOKE.md)), but no PASS `--record` exists yet; tooling ready does not satisfy the gate, so 0.10.0 stays untagged |
+| 8 | Real-cloud smoke (C7) — **the tag gate** | **met** — the executable provider-level smoke ([`scripts/cloud-smoke.mjs`](../scripts/cloud-smoke.mjs), [`docs/SMOKE.md`](SMOKE.md)) PASSed on 2026-11-30 from clean `main` `5e302b3` and wrote the external `--record` (no key; summary above). 0.10.0 is still not tagged — its scope is folded into `v0.11.0` |
 | 9 | npm publish | **not met** — a separate post-tag step; `npm whoami` fails and the owner's version confirmation is outstanding ([`PUBLISH_PLAN.md`](PUBLISH_PLAN.md)) |
 
 **File-level scope (this round).**
@@ -536,7 +510,7 @@ the fill-in record — is written in [`PUBLISH_PLAN.md`](PUBLISH_PLAN.md).
 | Models helper | `src/analyse/models.ts` (new) | Pure `resolveAnalysisModels(...)`: normalize, bound, dedupe ids, select the active entry; returns the normalized list, the effective pair, and `modelId`; no I/O, no key field |
 | Status | `src/analyse/status.ts`, `src/panel-contract.ts` | Additive optional `model?: { id?, provider, model, label? }` summary, present only when a complete pair is configured; pure read unchanged; contract comment updated; no other payload change |
 | Client | `src/client/insights.tsx`, `src/client/locale.ts`, `src/client/styles.ts` (`src/client/data.ts` needs no edit: its `AnalysisStatusSummary` alias follows the contract type) | One read-only analysis line: the entry's label when present, otherwise `provider/model`, behind the consent destination word (`cloud · …` / `local · …`), and the existing needs-config copy when no pair is set; three EN+ZH copy keys with parity; no button, route, fetch, or second control surface |
-| Docs (travel with the tag) | `docs/CONFIGURATION.md`, `docs/PROVIDERS.md`, `README.md`, `README.zh.md`, `CHANGELOG.md`, `docs/ROADMAP.md`, this file | `models` row and two-entry example; the provider page updated from "planned" to the implemented list shape; README status/config snippet; `[Unreleased]` entry; the roadmap implemented-but-untagged mark; landed wording only after the tag |
+| Docs (travel with the tag) | `docs/CONFIGURATION.md`, `docs/PROVIDERS.md`, `README.md`, `README.zh.md`, `CHANGELOG.md`, `docs/ROADMAP.md`, this file | `models` row and two-entry example; the provider page updated from "planned" to the implemented list shape; README status/config snippet; `[Unreleased]` entry; the roadmap folded-into-`v0.11.0` mark; landed wording only at the tag |
 | Tests | `tests/config.test.ts` (new), `tests/analyse-consent.test.ts`, `tests/analyse-status.test.ts`, `tests/client-format.test.ts`, `tests/panel-insights.test.ts`, `tests/analyse-pipeline.test.ts` (list-mode end-to-end, quality pass) | Default/legacy/first-entry/id-selection/error/status/copy cases on the fake seams, plus the list-mode pipeline cases; **no case removed or weakened**; 583 measured (558 planning floor) |
 | Release preparation (new, outside the tag) | `docs/PUBLISH_PLAN.md` (new) | npm preconditions, the step sequence, failure/repair rules, rollback, security, tarball/secret checks, and a fill-in record; docs only — no code, no publish, no tag |
 | Untouched (C6) | `src/analyse/pipeline.ts`, `src/analyse/consent.ts`, `src/automation/consent.ts`, the route table, the journal schema, `package.json` (version only at the cut) | No logic change; both gates keep consuming the resolved pair; schema **v10**, routes **18**, commands **5**, tools **23**, skills **8**, peers and runtime dependencies unchanged; no image, cutover, write path, or npm publish |
@@ -564,93 +538,106 @@ the fill-in record — is written in [`PUBLISH_PLAN.md`](PUBLISH_PLAN.md).
    v10, 18 routes, 5 commands, 23 tools, 8 skills, peers and runtime
    dependencies unchanged; no image, cutover, or write surface appears —
    re-checked at the cut.
-8. **Real-cloud smoke (C7) — the tag gate: not met.** The executable
-   provider-level smoke is ready
+8. **Real-cloud smoke (C7) — the tag gate: met.** The executable
+   provider-level smoke
    ([`scripts/cloud-smoke.mjs`](../scripts/cloud-smoke.mjs),
-   [`docs/SMOKE.md`](SMOKE.md)): after `npm run build`, from a **clean**
-   checkout of the commit to be tagged (`gitDirty: false`), run
-   `node scripts/cloud-smoke.mjs --record /tmp/dayflow-cloud-smoke-<date>.json`
-   against the owner's real provider and require **exit 0 / PASS** plus the
-   record — the provider label and endpoint host, model, latency, token counts,
-   validity, and a **≤500-character** answer preview, never the key. **0.10.0 is
-   not tagged until that PASS record exists**; the boundary is provider-level
-   (no capture chain, no job/activity row claim), and the implementation being
-   green on the fake seam is not a substitute.
-9. **Tag:** only then `v0.10.0` with one GitHub Release from the CHANGELOG
-   section (the 23rd of each); landing wording is written afterwards, never
-   before.
+   [`docs/SMOKE.md`](SMOKE.md)) was run on 2026-11-30 from a **clean** checkout
+   of `main` `5e302b3` (`gitDirty: false`) after `npm run build`:
+   `node scripts/cloud-smoke.mjs --record /tmp/dayflow-cloud-smoke-2026-11-30.json`
+   against the owner's real provider exited 0 / PASS and wrote the record —
+   provider label and endpoint host, model, latency, token counts, validity, and
+   a **≤500-character** answer preview, never the key (summary in the status
+   block). The boundary is provider-level (no capture chain, no job/activity row
+   claim), and that is exactly what the gate required.
+9. **Tag:** there is no `v0.10.0` tag. The code ships in **`v0.11.0`** — the
+   **23rd** tag and Release, cut in this release round with the folded 0.10.0
+   scope and the 0.11.0 cutover mechanics; the folded release's landing wording
+   is written afterwards, never before.
 
 **npm publish preconditions (after the tag; a separate step, §4).** D7 is
 answered `yes`, but the act is not part of the patch and every precondition must
-hold: the owner confirms the exact version (`0.10.0`) and public name in
-writing; `npm whoami` succeeds (`npm login` with 2FA, or a granular token
-outside the repository) — **currently unmet**; the name is still unclaimed;
-the tagged commit re-runs the gates and `npm publish --dry-run` is reviewed;
-then the public `npm publish`, verification of the registry and dist-tags, and
-the recorded integrity/file count in a docs commit (no new tag). If any
-precondition is unmet, the GitHub tag/Release stands and the version stays
-unpublished — recorded honestly. The full sequence, the failure/repair rules,
-and the fill-in record are collected in [`PUBLISH_PLAN.md`](PUBLISH_PLAN.md);
-the recommended first-publish version remains **0.10.0**, and the `0.9.2`-first
-alternative and its cost are in §4.
+hold: the owner confirms the exact version and public name in writing — with
+the fold, the natural first-publish version is **`0.11.0`**, the release that
+carries this scope; `npm whoami` succeeds (`npm login` with 2FA, or a granular
+token outside the repository) — **currently unmet**; the name is still
+unclaimed; the tagged commit re-runs the gates and `npm publish --dry-run` is
+reviewed; then the public `npm publish`, verification of the registry and
+dist-tags, and the recorded integrity/file count in a docs commit (no new tag).
+If any precondition is unmet, the GitHub tag/Release stands and the version
+stays unpublished — recorded honestly. The full sequence, the failure/repair
+rules, and the fill-in record are collected in
+[`PUBLISH_PLAN.md`](PUBLISH_PLAN.md); the `0.9.2`-first alternative and its cost
+are in §4.
 
-**What is deliberately not written here:** no landed record, no tag, no
-publish, and no "cloud verified" claim until the smoke succeeds; D2's B/C
-forms, D10, and D11 stay deferred exactly as §3.8 and
-[`OWNER_DECISIONS.md`](OWNER_DECISIONS.md) record them.
+**What is deliberately not written here:** no `v0.10.0` tag and no landed
+record under 0.10.0 — its scope landed inside `v0.11.0`; no publish (the smoke
+PASS is recorded, so the "cloud verified" claim is limited to the provider-level
+evidence); D2's B/C forms and D11 stay deferred exactly as §3.8 and
+[`OWNER_DECISIONS.md`](OWNER_DECISIONS.md) record them, while D10 was answered
+on 2026-11-30 and belongs to the cutover line.
 
-## 4. Release strategy: 0.9.2 first, or 0.10.0 first?
+## 4. Release strategy: 0.9.2 first, or the folded `0.11.0` first?
+
+**Fold note (2026-11-30):** this section was written when 0.10.0 was expected to
+be its own tag. The lead then folded 0.10.0 into `v0.11.0`
+([`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §7), so **0.10.0 is never published as
+a version of its own and the first-publish candidate is `0.11.0`** — the release
+that carries this scope plus the cutover mechanics. The reasoning below applies
+unchanged with `0.10.0` read as "the folded release (`0.11.0`)"; it is kept as
+the plan's history.
 
 D7 is answered **yes**, so publication is authorised. It is **not done**: the
 registry answers 404, `npm whoami` needs auth, and the release script does not
 publish. This section recommends the order; the actual `npm publish` needs the
 owner to confirm the exact version (C8) and must not be automated into the tag.
-The 2026-11-27 implementation round changes none of this: **0.10.0's
-implementation is complete and neither publish precondition is met yet** (no
-npm login, no owner version confirmation). The tag gate and the post-tag publish
+The 2026-11-27 implementation round changed none of this: the folded scope's
+implementation is complete and **neither publish precondition is met** (no npm
+login, no owner version confirmation). The tag gate and the post-tag publish
 preconditions are recorded in §3.9, and the release preparation document
 [`PUBLISH_PLAN.md`](PUBLISH_PLAN.md) carries the step-by-step form; nothing in
 this section is performed by the patch.
 
-**Recommendation: publish `0.10.0` first, as the package's first npm release.**
+**Recommendation: publish `0.11.0` first, as the package's first npm release.**
 
-- **The first npm version should be the one the answers were about.** `0.10.0`
+- **The first npm version should be the one the answers were about.** `0.11.0`
   is the first release that carries cloud analysis with the multi-model
   configuration D1/D2 authorised, and it ships the provider setup/rotation
-  documentation. `0.9.2` is a maintenance tag whose tarball is functionally
-  almost `0.9.1` (the compatibility declaration and dev toolchain only), so
-  publishing it first would make npm's debut a version that cannot do the thing
-  the owner just decided to allow — and it would not prove the cloud path either.
+  documentation together with the cutover mechanics. `0.9.2` is a maintenance
+  tag whose tarball is functionally almost `0.9.1` (the compatibility
+  declaration and dev toolchain only), so publishing it first would make npm's
+  debut a version that cannot do the thing the owner just decided to allow — and
+  it would not prove the cloud path either.
 - **Fewer irreversible publish operations.** An npm version is effectively
   permanent (unpublish is restricted; the safe repair is `npm deprecate` plus a
   forward patch). One reviewed publish of the line's real release is better than
   a maintenance dry run followed by the real one.
 - **One release story.** The tag, the GitHub Release, the CHANGELOG section, and
-  the npm version would all name `0.10.0`; there is no second version with its
+  the npm version would all name `0.11.0`; there is no second version with its
   own story to maintain.
-- **No ordering trap.** If `0.9.2` were published first and `0.10.0` later, the
+- **No ordering trap.** If `0.9.2` were published first and `0.11.0` later, the
   two publishes must happen in that order (`npm publish` moves the `latest`
-  dist-tag forward by default; publishing an older version after `0.10.0` would
-  move `latest` backwards and needs `--tag` surgery). Publishing only `0.10.0`
+  dist-tag forward by default; publishing an older version after `0.11.0` would
+  move `latest` backwards and needs `--tag` surgery). Publishing only `0.11.0`
   avoids that entirely.
 
 **When `0.9.2` first would be the better choice (and how to do it).** If
-`0.10.0` is more than a few days away and the owner wants the `dsh-plugin-dayflow`
-name claimed on npm sooner (it is unclaimed today, and names can be taken), or
-wants a real end-to-end rehearsal of the registry step before the functional
-release, then publish `0.9.2` first — **from the existing `v0.9.2` tag**, with no
-new tag, no version bump, and no code change: `git checkout v0.9.2`, clean
-install, re-run the gates, publish that tarball (it is the same 146-file package
-shape recorded at `/tmp/dayflow-pack.json` today), verify `0.9.2` on the
-registry, and only then publish `0.10.0` when it is tagged. The cost is one
-extra permanent version whose only role is name-claiming and registry rehearsal;
-the benefit is that the name is secured now. This plan still recommends
-`0.10.0`-first unless the owner wants the name claimed immediately.
+`0.11.0` is more than a few days away and the owner wants the
+`dsh-plugin-dayflow` name claimed on npm sooner (it is unclaimed today, and
+names can be taken), or wants a real end-to-end rehearsal of the registry step
+before the functional release, then publish `0.9.2` first — **from the existing
+`v0.9.2` tag**, with no new tag, no version bump, and no code change:
+`git checkout v0.9.2`, clean install, re-run the gates, publish that tarball (it
+is the same 146-file package shape recorded at `/tmp/dayflow-pack.json` today),
+verify `0.9.2` on the registry, and only then publish `0.11.0` when it is
+tagged. The cost is one extra permanent version whose only role is
+name-claiming and registry rehearsal; the benefit is that the name is secured
+now. This plan still recommends `0.11.0`-first unless the owner wants the name
+claimed immediately.
 
 **Blocking preconditions for either order (all must be true):**
 
 1. **Owner confirmation of the version and the public name** — a one-line
-   "publish 0.10.0" is enough; D7's yes is authorisation, not the per-release
+   "publish 0.11.0" is enough; D7's yes is authorisation, not the per-release
    confirmation, and `npm publish` cannot be undone cleanly.
 2. **`npm whoami` succeeds** — met with `npm login` (interactive, 2FA prompt) or
    a granular npm token supplied through the environment (e.g. `NODE_AUTH_TOKEN`)
@@ -663,13 +650,13 @@ the benefit is that the name is secured now. This plan still recommends
 4. **The tarball is reviewed and gated** — `npm run build` (prepack),
    `npm pack --dry-run` contents reviewed (no `src/`, `tests/`, `.test-build/`,
    `scripts/`, `node_modules/`, `.map`, `.tgz`, or secret material;
-   `npm run check:package`), at 0.9.2: 146 files / 2.64 MB packed. The 0.10.0
+   `npm run check:package`), at 0.9.2: 146 files / 2.64 MB packed. The `0.11.0`
    count is recorded at its cut (the docs additions add a few files because
    `docs/` ships); the implementation tree's audit is recorded in
    [`PUBLISH_PLAN.md`](PUBLISH_PLAN.md).
-5. **The release commit/tag is final** — for `0.10.0`-first, the tag is already
-   cut from the green tree; publishing happens from the tagged commit, not from
-   a dirty tree, so the registry artifact matches the GitHub Release.
+5. **The release commit/tag is final** — the `v0.11.0` tag is cut from the green
+   tree; publishing happens from the tagged commit, not from a dirty tree, so
+   the registry artifact matches the GitHub Release.
 
 **Publish sequence (after the above):** from the tagged commit on a clean tree —
 `npm ci`, `npm test`, `npm run typecheck`, `npm run build`,
@@ -701,9 +688,10 @@ unpublished.
 
 **Not on 0.10.x:** image admission (D1/D2/D11 — still no attachment peer, no
 `includeImages`, no `privacy_apps`, text-only), the Phase 4 `source: owned`
-cutover (D10 plus a real captured week; the former 0.8.3 scope), the
-`dsh dayflow import` CLI, the owned-journal write path, D2's B/C forms, and the
-actual npm publish (a separate reviewed step, see §4). The owner-gated 0.8.2 and
+cutover (D10 was answered 2026-11-30; the flip landed in `v0.11.0` and the real
+week is 0.11.1 — not this patch), the `dsh dayflow import` CLI, the
+owned-journal write path, D2's B/C forms, and the actual npm publish (a separate
+reviewed step, see §4). The owner-gated 0.8.2 and
 0.8.3 slots were never started and are **not renumbered** into 0.10.
 
 **The 1.0.0 prerequisites, updated for the answers — the open items are still
@@ -712,7 +700,9 @@ unmet:**
 1. A **real captured week** on the owned default (capture on, `source: owned`,
    Dayflow closed, zero data loss across restarts, recorded in
    [`CUTOVER_REHEARSAL.md`](CUTOVER_REHEARSAL.md)).
-2. **D10** — explicit authorisation to flip the default. **Still open.**
+2. **D10** — answered 2026-11-30 (the replacement goal); the flip landed in
+   `v0.11.0`, and 0.11.1's real week is the remaining validation, not a
+   decision.
 3. **D1/D2** — D1 is now answered (`cloud`), and option A makes a named pair
    configurable, so the "can an analysed week be recorded" half is actionable;
    **D2 is only partially answered**, so its "decided" box stays open until the
@@ -724,7 +714,8 @@ unmet:**
    changes no tag. 1.0.0 can ship as a GitHub Release even if the publish is still
    pending.
 6. The first-run/rollback runbook **exercised** ([`RUNBOOK.md`](RUNBOOK.md) is
-   written; the walkthrough against a real cutover still needs D10 and the week).
+   written; the walkthrough against a real cutover still needs the real week —
+D10 is answered and its flip is in `v0.11.0`).
 
 ## 6. Risks and Definition of Done
 
@@ -776,15 +767,17 @@ additions).** Boxes stay unchecked until the cut.
       docs — with no D10/D11/B/C surface.
 - [ ] **Contract frozen except the two declared changes (C2/C5/C6):** the new
       `analysis.models` key and the additive optional `model` status field,
-      nothing else; schema v10, 18 routes, 5 commands,
+      nothing else; schema v10, 18 routes in this patch's own diff (20 on the
+      tree after the 0.11.0 cutover mechanics), 5 commands,
       23 tools, 8 skills, peers and runtime dependencies unchanged; legacy
       behaviour pinned identical.
 - [ ] **Default-safe (C4):** a default profile makes no call and sends nothing;
       cloud only after an explicit consent plus a complete entry; text-only while
       D11 is open.
-- [ ] **Tests and gates:** suite ≥ 583 (measured; count recorded, no case
-      removed or weakened), typecheck, build (host + client), `check:package`,
-      both CI legs.
+- [ ] **Tests and gates:** suite ≥ 583 on the implementation tree and **610/610**
+      on the tree that ships as `v0.11.0` (count recorded, no case removed or
+      weakened), typecheck, build (host + client), `check:package`, both CI
+      legs.
 - [ ] **Real-cloud smoke recorded (C7):** one `scripts/cloud-smoke.mjs` run
       exits 0 / PASS against the owner's real provider and writes the `--record`
       evidence — provider label and endpoint host, model, latency, token counts,
@@ -793,17 +786,20 @@ additions).** Boxes stay unchecked until the cut.
       capture-chain/job/activity-row claim is made.
 - [ ] **Docs with the tag (R6):** `docs/PROVIDERS.md` (written in the planning
       round; updated here), `docs/CONFIGURATION.md`,
-      README/README.zh, `CHANGELOG.md` `[0.10.0]`, `docs/ROADMAP.md` §0.10.x, and
-      this file's landed record; `docs/OWNER_DECISIONS.md` already records the
-      answers and does not need re-answering.
+      README/README.zh, `CHANGELOG.md`'s folded `v0.11.0` section (there is no
+      `[0.10.0]`), `docs/ROADMAP.md` §0.10.x, and this file's folded record;
+      `docs/OWNER_DECISIONS.md` already records the answers and does not need
+      re-answering.
 - [ ] **No secret (C3):** no real key anywhere; rotation note present; only the
       fake fixture remains.
-- [ ] **Release:** `v0.10.0` tagged with one GitHub Release (23rd of each) from the
-      CHANGELOG section; npm publication is the separate owner-confirmed step in
-      §4, whose outcome (published or still pending) is recorded honestly.
-- [ ] **Line scope holds:** D10/D11 still open, the analysis contract still
-      text-only unless D11 is answered, no cutover default flipped, no owned-journal
-      write path, no CLI import.
+- [ ] **Release:** the scope is **folded into `v0.11.0`** (23rd tag and Release,
+      this release round) — there is no `v0.10.0` tag; npm publication is the
+      separate owner-confirmed step in §4, whose outcome (published or still
+      pending) is recorded honestly.
+- [ ] **Line scope holds:** D11 still open, the analysis contract still text-only
+      unless D11 is answered; D10 is answered (2026-11-30) and its cutover
+      mechanics ship beside this scope in `v0.11.0`; no owned-journal write
+      path, no CLI import.
 
 ## 7. Sequencing rationale and line exit criteria
 
@@ -827,28 +823,30 @@ additions).** Boxes stay unchecked until the cut.
    D2's form and make the second decision harder, not easier. C in particular
    must never become a plugin-owned credential store; if chosen, the host profile
    keeps the endpoint and the key.
-5. **Images and cutover stay gated.** D11/D10 are still open, and 0.10.0 does not
-   touch the analysis contract's text-only nature or any default backend. The
-   former 0.8.2/0.8.3 slots remain deferred and unrenumbered.
+5. **Images and cutover stay gated.** D11 is still open (D10 was answered on
+   2026-11-30, and its flip lands in the same `v0.11.0` release as this scope,
+   not in this patch), and 0.10.0 does not touch the analysis contract's
+   text-only nature or any default backend. The former 0.8.2/0.8.3 slots remain
+   deferred and unrenumbered.
 6. **Publishing is deliberately outside the patch.** The tag and Release are
    engineering's normal release record; npm publication is distribution with an
    irreversible step and an unmet credential precondition, so it stays a
-   separate, owner-confirmed act (§4). 0.10.0 is the recommended first publish
-   candidate, not an automatic one.
-7. **The line stops after 0.10.0 unless the owner unlocks more.** If the owner
-   picks D2's B/C form, that is the next patch's theme; if D10/D11 are answered,
-   those are their own patches; a second 0.10.x patch that merely polishes this
-   one would be release noise (R1/R5).
+   separate, owner-confirmed act (§4). With the fold, `0.11.0` is the
+   recommended first publish candidate, not an automatic one.
+7. **The line stops after 0.10.0 unless the owner unlocks more.** It was closed
+   by the fold instead: 0.10.0 ships inside `v0.11.0`. If the owner picks D2's
+   B/C form, that is a later patch's theme; D11 (and D2's remaining form) are
+   their own decisions; a second 0.10.x patch that merely polishes this one
+   would be release noise (R1/R5).
 
-**Line exit criteria.** The 0.10.x line's first patch is done when `v0.10.0` is
-tagged with a GitHub Release, its §3.7 acceptance is green (including the
-recorded real-cloud run), the docs and this plan agree on the landed shape, the
-default profile is still inert, no D10/D11/B/C work shipped, and the npm outcome
-(published `0.10.0`, or still unpublished with §4's preconditions named) is
-recorded honestly. The repository trail then has **23 tags / 23 Releases**; the
-package becomes published only when the separate §4 step runs, and that step
-changes no tag. If the owner has not chosen D2's remaining form or answered
-D10/D11 by then, the line holds at 0.10.0 and does not invent a second theme.
+**Line exit criteria.** The 0.10.x line is **closed by the fold**, not by a tag
+of its own: its scope ships in `v0.11.0` (the 23rd tag and Release, cut in this
+release round), its §3.7 acceptance is green (including the recorded
+provider-level real-cloud smoke PASS), the docs and this plan agree on the
+folded shape, the default profile is still inert, no D11/B/C work shipped, and
+the npm outcome (still unpublished with §4's preconditions named) is recorded
+honestly. The repository trail is **23 tags / 23 Releases**; the package becomes
+published only when the separate §4 step runs, and that step changes no tag.
 
 ## 8. How the patch would run
 
@@ -893,11 +891,12 @@ D10/D11 by then, the line holds at 0.10.0 and does not invent a second theme.
    **provider-level only** — no capture chain, no job row, no activity row — and
    that boundary is stated in `docs/SMOKE.md`. No PASS record, no tag
    (§3.7/§3.9).
-7. **Tag:** from the green tree and only after the smoke PASS record, the lead runs
-   `npm run release -- minor` (or the explicit `0.10.0`), which bumps, tests,
-   commits, tags, pushes, and creates the GitHub Release from the CHANGELOG
-   section — the **23rd** tag/Release. The release script still does **not**
-   publish, and this plan is not updated to "landed" before the tag exists.
+7. **Tag:** the release that carries this scope is **`v0.11.0`** — the lead's
+   fold decision means there is no `v0.10.0` tag. From the green tree and after
+   the smoke PASS record, `npm run release` bumps `package.json` to `0.11.0`,
+   then tests, commits, tags, pushes, and creates the GitHub Release from the
+   folded CHANGELOG section — the **23rd** tag/Release. The release script still
+   does **not** publish.
 8. **Publish, separately:** the lead runs the §4 sequence (collected in
    [`PUBLISH_PLAN.md`](PUBLISH_PLAN.md)) after the owner's
    one-line version confirmation and a successful `npm whoami`; verifies the
@@ -905,5 +904,6 @@ D10/D11 by then, the line holds at 0.10.0 and does not invent a second theme.
    in a docs commit (no new tag). If the login is still unmet, the version stays
    unpublished and that is recorded honestly.
 9. **Reconcile:** correct this file and `docs/ROADMAP.md` in place where reality
-   diverged from the plan (as the 0.9 patches did), and leave D10/D11 exactly as
-   [`OWNER_DECISIONS.md`](OWNER_DECISIONS.md) records them.
+   diverged from the plan (as the 0.9 patches did), and keep the owner-answer
+   record consistent with [`OWNER_DECISIONS.md`](OWNER_DECISIONS.md): D11 stays
+   open, and D10 is answered with its flip shipped in `v0.11.0`.

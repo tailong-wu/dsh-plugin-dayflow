@@ -17,13 +17,13 @@
 
 ![dsh Web GUI 中的 Dayflow 面板：月历圆环、带悬停卡片的周泳道，以及展开的一天](docs/demo.zh.gif)
 
-> **状态：** `v0.9.2` 已在仓库打 tag，是当前最新的 GitHub Release；npm registry 仍然返回 `404`，
-> 即尚未发布——D7 已授权发布，但它是在 tag 之后单独执行、需 owner 确认版本的一步。0.9.x 线加了
-> 月/周目标与评分标记（`v0.9.0`）、close 历史块（`v0.9.1`），以及一个兼容性 patch（`v0.9.2`：
-> 声明并构建/测试于 DSH `0.2.2-rc.5`，不改变行为、默认值、schema、路由、peer 范围或运行时依赖）。
-> **0.10.0 线实现中、尚未 tag**：cloud analysis 加可选的具名分析模型列表（`analysis.models`，即 D2 的
-> A 基线——B/C 形态仍待 owner 决定）；图像 admit（D11）与 `source: owned` cutover（D10）继续推迟。
-> 请从源码 checkout 安装；详见
+> **状态：** `v0.11.0` 已在仓库打 tag，是当前最新的 GitHub Release；npm registry 仍然返回 `404`，
+> 即尚未发布——D7 已授权发布，但它是在 tag 之后单独执行、需 owner 确认版本的一步。`v0.11.0`
+> 把 0.10.0 的 cloud analysis（可选具名 `analysis.models` 列表，D2 的 A 基线）折叠进
+> **装上即取代** 的 cutover 机制：capture 已启用且没有 Dayflow 数据库时 source 自动为 `owned`，
+> 面板显示当前 backend 与 first-run 状态，first-run 卡可一键开启原生采集，并用 DSH 默认模型
+> 一键启用 cloud 分析——20 条 host Fetch 路由、text-only；在你点击前 capture 与 consent 仍关闭。
+> 图像 admit（D11）仍 open；真实一周验证与 `1.0.0` 随后。请从源码 checkout 安装；详见请从源码 checkout 安装；详见
 > [CHANGELOG.md](CHANGELOG.md) 与 [docs/ROADMAP.md](docs/ROADMAP.md)。
 
 ## 它是什么

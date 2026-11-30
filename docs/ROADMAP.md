@@ -1,266 +1,110 @@
 # Roadmap: from a Dayflow reader to a personal agent memory
 
-> Status: **`v0.9.2` is the latest tag and GitHub Release and the 0.9.x line's
-> record is closed; the maintenance pause is over, and the 0.10.x line is open.**
-> On 2026-11-27 the owner answered **D1 = `cloud`** (screen metadata may be
-> analysed by a cloud provider) and **D7 = `yes`** (npm publication is
-> authorised), and partially answered **D2** (several custom models wanted,
-> DeepSeek first; the A/B/C form is still to be chosen), so the line that was
-> waiting on those answers starts at **0.10.0 — cloud analysis + multi-model
-> selection (option A baseline) + first-npm-publish preparation**. **0.10.0's
-> implementation round is complete (2026-11-27, `main` `0d8d3c8`) and the patch
-> remains in progress, still untagged**: the approved `analysis.models` shape
-> is implemented in the config/resolution helper, the additive optional `model`
-> status summary, the client analysis line, the provider page, and the docs; the
-> suite measured **610/610** on the current tree (595 at the 0.11.0 mechanics commit `d52c451`) — 583 at
-> the 0.10.0 head (581 on the
-> implementation head plus the two quality-pass pipeline cases) plus the 12
-> cases the 0.11.0 cutover mechanics added; the capture setup action's route and
-> client cases took it to 601, and the first-run **analysis setup** action's
-> route, composition, and client cases took it to **610** (the exact count is
-> recorded at the cut); typecheck, build, and
-> `check:package` are green. **Nothing is tagged and no npm publish
-> has run** — the tag waits on the plan's hard gate, one real-cloud smoke
-> recorded without a key ([`PATCH_PLAN_0.10.md`](PATCH_PLAN_0.10.md)
-> §3.7/§3.9); its tool is now in the tree
-> ([`scripts/cloud-smoke.mjs`](../scripts/cloud-smoke.mjs) with
-> [`docs/SMOKE.md`](SMOKE.md)), but **no PASS record exists, so the tag stays
-> pending** — and the publish waits on an npm login this machine has not made;
-> the release preparation is written in [`PUBLISH_PLAN.md`](PUBLISH_PLAN.md).
+> Status: **`v0.11.0` — cut in this release round, the 23rd tag and GitHub
+> Release.** It is the cutover line's first tag, and it **folds the 0.10.0 scope
+> into 0.11.0**: 0.10.0 was never tagged separately, so its cloud analysis +
+> multi-model selection (option A baseline) + provider setup ships together with
+> the cutover mechanics in this one tag. The fold is a recorded lead decision
+> ([`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §7), not a quiet renumber; the tag
+> order that follows is **`v0.11.0` (23rd), `v0.11.1` (24th), `v1.0.0` (25th)** —
+> there is no `v0.10.0`. The release commit and annotated tag are produced by the
+> lead's cut in this round from `main` `5e302b3` (the inspected head); this
+> revision records the decision, the gate evidence, and the counts, and the cut's
+> exact commit hash is filled in when the tag exists.
 >
-> **On 2026-11-30 the owner set the goal that supersedes the gated plan:
-> "装上即取代 Dayflow app" — *installed, it replaces the Dayflow app*.** That
-> goal is the **D10 authorisation** (the owner wants a fresh install to read and
-> fill the plugin's own journal), and it opens the **1.0.x cutover line** planned
-> in [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md): **0.11.0 — cutover mechanics**
-> (`source: owned` auto-selected for a capture-enabled profile with no Dayflow
-> database, the panel naming the active source, a first-run guide and its two
-> setup actions — the 19th and 20th host routes — docs and tests),
-> **0.11.1 — real-capture
-> validation** (the owner's real week on
-> the flipped default, the first-run walkthrough recorded), and **1.0.0 — the
-> replacement release**, cut only after that week passes without data loss.
-> **D10 is answered by this goal; D11 stays open and is deliberately off this
-> line** — the replacement is the journal, not pixels, so it ships **text-only**
-> with no attachment peer, `includeImages` key, or `privacy_apps` list. **The
-> privacy defaults do not move:** `capture.enabled` is still `false` by default
-> and `analysis.consent` still defaults to `none`, so "installed" does not mean
-> "recording". The line is **planned, not landed**: no 0.11 tag exists, no
-> default is flipped in a tagged tree, and 1.0.0 is not cut. **The 0.11.0
-> mechanics are implemented in the tree on `main`, untagged** — the source rule,
-> the additive capture-status fields, the source segment, the first-run guide,
-> and **both first-run setup actions implemented on `main`**: the guide's
-> **Start native capture** button submits `POST /api/dayflow/capture/enable`,
-> the **19th** panel route (18 → 19), which writes `capture.enabled: true`
-> through the composition-injected `configEditor`; the guide's **Enable cloud
-> analysis** button submits `POST /api/dayflow/analysis/setup`, the **20th**
-> panel route (19 → 20; the set is now 9 `GET` + 11 `POST`), whose body carries
-> the `analysis.consent`, whose omitted provider/model pair (or its missing
-> half) falls back to the host's own current default model selection
-> (`agentDefaultModel`), and which
-> writes `consent` + `provider`/`model` + `models: []` (every other analysis key
-> preserved) through the same `configEditor`. Both routes answer
-> `{ enabled: true, restart: true }`; a malformed analysis body answers
-> `{ error }` JSON with `400`, and a profile that cannot save configuration (or
-> a host with no default model selection) answers `{ error }` JSON with `500`
-> (`bridge_error`); neither route opens the journal or calls a model. **0.10.0 is
-> untagged and runs in parallel** — its implementation is complete
-> (`0d8d3c8`) and its tag still waits on the real-cloud smoke PASS; the cutover
-> plan does not depend on that tag to be planned, but the tags are ordered, so
-> 0.11.0 is cut only after 0.10.0 (or after the lead records the fold decision
-> [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §7 names).
+> **0.11.0's hard gate is met — a real-cloud smoke PASS is recorded.** On
+> 2026-11-30, from a clean checkout of `main` `5e302b3` (`gitDirty: false`), one
+> run of [`scripts/cloud-smoke.mjs`](../scripts/cloud-smoke.mjs) against the
+> owner's real DeepSeek provider PASSed and wrote
+> `/tmp/dayflow-cloud-smoke-2026-11-30.json` (outside the repository; not
+> committed): `result: PASS`, provider `deepseek`, endpoint host
+> `api.deepseek.com`, model `deepseek-chat`, 1095 ms, 1 attempt, 720 input / 94
+> output tokens, `valid: true`, and a ≤500-character answer preview. The record
+> carries **no key** and no prompt body, and its `pluginVersion` is the pre-bump
+> `0.9.2` because the version bump belongs to the release commit. It is a
+> **provider-level** smoke: it proves the real prompt/analyser/retry/usage path
+> and a validated answer JSON, not the DSH capture chain — the boundary
+> [`docs/SMOKE.md`](SMOKE.md) states.
 >
-> After the `v0.9.2` tag an engineering-only package-metadata regression guard
-> joined the tree (no tag, no new patch) for 558 tests, and 0.10.0's
-> implementation plus the quality pass added the other 25. **D10 is now answered
-> and D11 is still open but does not block the text-only cutover**, `1.0.0` is
-> planned as the cutover line's release after a real captured week, and **no npm
-> publish has happened**: the registry still answers **404** and this machine is
-> not logged in to npm.
-> `v0.9.1` is an annotated tag whose tree is **557** green tests, schema **v10**, **18** panel
-> routes (9 `GET` + 9 `POST`), **5** slash commands, 23 tools, 8 skills, and no new
-> host peer; the previous line closed at `v0.8.4` (537 tests) and its two
-> owner-gated slots stay deferred. The 0.8 line's tags
-> are exactly **`v0.8.0` (`f4191b9`), `v0.8.1` (`af002c3`), `v0.8.4`** and each
-> has a GitHub Release; the owner-gated **0.8.2 (image admission)** and **0.8.3
-> (Phase 4 cutover)** are **deferred to the next line**, were never started, and
-> are not renumbered. The 0.7.x line is closed too: its last tag is `v0.7.6`
-> (commit `007c287`) and all seven tags `v0.7.0`–`v0.7.6` have GitHub Releases;
-> 0.7.0 (`v0.7.0`, `45a7e42`) remains the **phase baseline**. Across the whole
-> repository the trail is now **22 tags / 22 GitHub Releases** and `v0.9.2` is
-> **Latest**: the `v0.6.0` gap the 0.8.4 docs record as history was backfilled as
-> a release-only operation after that close, so no tag lacks a Release. Phase 4
-> is still **rehearsed
-> only** — `docs/CUTOVER_REHEARSAL.md` and `npm run rehearsal` walk the fixture
-> chain (20/20 checks at `v0.7.6`, re-run green on the `v0.8.1` tree) and no
-> `source: owned` default has been flipped. The package is still **not on the
-> npm registry** — D7 is now answered `yes`, but no publish has run and this
-> machine is not logged in — so every release here is still a tag and a GitHub
-> Release only.
+> **Measured on the tree being cut (`main` `5e302b3`):** **610/610** tests green
+> (583 at the 0.10.0 implementation head; 595 at the 0.11.0 mechanics commit
+> `d52c451`; the capture setup action's route and client cases took it to 601 and
+> the analysis setup action's route, composition, and client cases to 610), **20**
+> panel routes (9 `GET` + 11 `POST`; the two first-run setup actions are the 19th
+> and 20th), schema **v10**, **5** slash commands, **23** tools, **8** skills,
+> DSH `0.2.2-rc.5` declared and pinned, and `npm run typecheck`, `npm run build`,
+> and `npm run check:package` green. **Across the repository the trail is 23 tags
+> / 23 GitHub Releases after the cut** (22 before it: `v0.9.2` was Latest and
+> stays the previous tag; `v0.11.0` is Latest from the cut).
 >
-> **Measured on the `v0.9.1` tree:** **557** tests green (544 on `v0.9.0`, 537 on
-> `v0.8.4`, 521 on `v0.8.0`, 494 on the closed `v0.7.6` tree — 0.8.1 added 16 in
-> 3 files, 0.8.4 added none because it changed no code, 0.9.0 added 7 in 2 files:
-> two panel route tests and five `client-format` cases, and 0.9.1 added 13 in 3
-> files: eleven reader cases in a new `tests/automation-read.test.ts`, one
-> `panel-insights` payload case, and one `client-format` copy case), schema
-> **v10**, **18** panel routes, **5** slash commands, 23 tools, 8 skills, no new
-> host peer. **The tree measured 595 test cases at the 0.11.0 mechanics commit
-> (`d52c451`), against 557 at the `v0.9.2`
-> tag**: 0.9.2 itself added no test, the post-tag engineering-only
-> package-metadata regression guard described in §0.9.x added one (558, no tag),
-> 0.10.0's implementation added 23, the quality pass added the last two
-> pipeline list-mode cases (581 → 583), and the 0.11.0 cutover mechanics added
-> 12 (583 → 595); the capture setup action then added its route and client cases
-> (601), and the analysis setup action added its route, composition, and client
-> cases, so the current tree measures **610** — the exact count is
-> recorded at the cut. **The wall-clock date-rot case measured at `a3d9ce0` is
-> fixed** (the lint fixture pins its `now`), because a patch's
-> gate is a green suite — [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §1.
-> The 0.7
-> line's own record is [`PATCH_PLAN.md`](PATCH_PLAN.md) (frozen history), the 0.8
-> line's is [`PATCH_PLAN_0.8.md`](PATCH_PLAN_0.8.md) (frozen history too, now
-> that the line is closed), and the 0.9 line's is
-> [`PATCH_PLAN_0.9.md`](PATCH_PLAN_0.9.md).
+> **What the tagged tree ships.** The **folded 0.10.0 scope** — cloud analysis
+> behind an explicit `analysis.consent: cloud`, the named `analysis.models` list
+> (option A: one active entry per call, the legacy pair untouched when the list is
+> empty), the additive optional `model` status summary and its client line, and
+> the provider setup/rotation page — **plus the 0.11.0 cutover mechanics**:
+> `source: owned` auto-selected for a capture-enabled profile with no Dayflow
+> database (an explicit selector still wins; a present database keeps `dayflow`),
+> the three additive capture-status fields (`source`,
+> `dayflow_database_present`, `first_run`), the panel's source segment, the
+> first-run guide, and its two setup actions — `POST /api/dayflow/capture/enable`
+> (the 19th route) and `POST /api/dayflow/analysis/setup` (the 20th; body
+> `analysis.consent` plus an optional provider/model pair, falling back to the
+> host's own default selection) — recorded in
+> [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §3. **No privacy default moves:**
+> `capture.enabled` is still `false` and `analysis.consent` still `none` by
+> default, and analysis stays **text-only** while D11 is open.
 >
-> **0.9.x is closed at `v0.9.1` for function, and it was decision-free only.**
-> It shipped two functional patches and reopens once, for the 0.9.2 maintenance
-> fix below. **0.9.0 — month/week goal and rating surfaces**, **landed** (`v0.9.0`
-> on `d0f9b5a`, GitHub Release Latest at the time, 544 tests): the stored goal
-> and the user's own review marks, which the day view already rendered, are
-> visible in the month cells and the week columns, read-only, with no schema,
-> configuration key, route, command, tool, skill, default, host peer, or model
-> call — the line stays at 18 routes, 5 commands, and schema v10. **0.9.1 — the
-> close-history surface — has landed** (`v0.9.1` on `ce0827e`, GitHub Release
-> **Latest until 0.9.2**, 557 tests): the automation ledger's recorded day, week,
-> and lint closes become one additive `closes` list on the insights payload and one
-> read-only **Close history** block in the existing Journal insights view — the
-> last stored history the native port recorded as missing — with no new route,
-> schema, config key, command, or model call. The earlier docs-parity 0.9.1
-> candidate was withdrawn because the 0.9.0 docs pass left no drift. The `dsh
-> dayflow import` CLI is **not on 0.9**; it is recommended for the cutover line,
-> beside the no-Dayflow runbook. **Owner-gated work does not enter 0.9:** image
-> admission (D1/D2/D11), the cutover (D10 plus a real week), any npm publish
-> (D7), and the owned-journal write path stay deferred — the owner has since
-> answered D1 and D7 and partially D2, which shapes the 0.10.x line below, not
-> this closed one.
+> **What is next, in order.** **0.11.1 — real-capture validation**: the owner's
+> real week on a throwaway profile with the Dayflow database absent from that
+> profile's view, the first-run walkthrough recorded, and zero data loss across
+> restarts — the owner's act, per
+> [`OWNER_DECISIONS.md`](OWNER_DECISIONS.md), and the only gate before release.
+> **1.0.0 — the replacement release**, cut only after that week's PASS with no
+> blocking finding; its gate set is unchanged (text-only, capture opt-in, runs
+> inside the DSH host, Dayflow optional and imported explicitly). **D7 is
+> answered `yes` but nothing is published**: the registry still answers **404**
+> for `dsh-plugin-dayflow` and this machine is not logged in (no `npm whoami`),
+> so 0.11.0 ships as an annotated tag and GitHub Release only, and a publish is a
+> separate owner-confirmed step ([`PUBLISH_PLAN.md`](PUBLISH_PLAN.md)). **D1 is
+> answered (`cloud`), D2 is partially answered** (multi-model direction, option A
+> implemented and sufficient for the validation week; the B/C form is still
+> open), **D10 is answered** by the owner's 2026-11-30 goal *"装上即取代 Dayflow
+> app"*, and **D11 is open** but deliberately off this text-only line.
 >
-> **After 0.9.1 the host moved, and that opens exactly one more patch: 0.9.2 —
-> DSH `0.2.2-rc.5` compatibility (landed).** The DSH app installed on this
-> machine is **`0.2.2-rc.5`** (`CFBundleShortVersionString`), while this tree
-> still lists only `0.2.0-rc.2` and `0.2.1-rc.2` in
-> `dsh.compatibility.dshReleases` and pins its seven DSH development
-> dependencies at `0.2.1-rc.2`, so the plugin has never been built or tested
-> against the harness it actually runs on. 0.9.2 is a **decision-free,
-> patch-level maintenance fix, not a product feature**: it adds `0.2.2-rc.5` to
-> the declared compatibility map, moves those seven dev dependencies and the
-> lock to `0.2.2-rc.5`, applies a minimal source/typing adaptation only if the
-> new cohort requires one, and re-runs the suite, typecheck, build, and package
-> gates. It changes **no behaviour, default, schema, route, command, tool,
-> skill, configuration key, runtime dependency, or host peer**. The host's own
-> admission check is peer-range based and the existing `^0.2.0-rc.2` peers
-> already admit `0.2.2-rc.5`, so no installed user is blocked — what is stale is
-> the declaration and the verification, which is exactly why this is
-> maintenance and not an emergency. 0.9.2 got its own tag and GitHub Release,
-> and the line returned to maintenance. **That pause ended on 2026-11-27:** the
-> owner answered D1 (`cloud`) and D7 (`yes`) and partially D2 (several custom
-> models, DeepSeek first; form open), which opens the **0.10.x** line in
-> §0.10.x below. The five-question page now records three statuses rather than
-> five open questions ([`OWNER_DECISIONS.md`](OWNER_DECISIONS.md)).
->
-> **After 0.9.1 the project went into maintenance — paused pending owner
-> decisions, not abandoned; that pause ended on 2026-11-27.** No further
-> decision-free *feature* patch was worth a tag at
-> this revision (the compatibility fix above is maintenance, not a theme): the
-> six remaining candidates (the `dsh dayflow import` CLI,
-> month/week query batching, a11y/i18n/UX, docs/README parity, test dedup, and
-> release tooling) were each evaluated against a user-visible change, a real
-> risk, and a tag, and none clears all three — the CLI is a new entry surface
-> deliberately saved for the cutover line, and the rest are refactors, cosmetic,
-> already green, or already shipped. The next action is the owner's, not
-> engineering's: **the five-question list in
-> [`OWNER_DECISIONS.md`](OWNER_DECISIONS.md)** (D1, D2, D7, D10, D11). No new
-> feature patch opens and no 1.0.0 is planned without those answers; maintenance
-> means verification and necessary fixes only — which is precisely the class the
-> 0.9.2 host-compatibility fix belongs to — and the evaluation is recorded below
-> in §0.9.x *After 0.9.1 — maintenance, paused pending owner decisions*. One
-> piece of 1.0.0 engineering prep needs no answer and was completed this round:
-> [`RUNBOOK.md`](RUNBOOK.md), the single-file operator manual (first run, safe
-> switches, data and backup, upgrade, rollback, maintenance checks,
-> troubleshooting). It is docs only — it opens no route, command, tool, skill,
-> schema step, or default, and cuts no tag — so it did not change that pause.
-> The pause ended on 2026-11-27: the owner answered D1 (`cloud`) and D7 (`yes`)
-> and partially D2, and the 0.10.x line opens below.
+> **History this status inherits.** The 0.10.x line is **closed by the fold**:
+> its implementation round (2026-11-27, `main` `0d8d3c8`, feature `7de9aec`) is
+> kept as the record in [`PATCH_PLAN_0.10.md`](PATCH_PLAN_0.10.md) and its hard
+> gate is satisfied by the smoke record above — 0.10.0 has no tag and no
+> Release of its own. The 0.9.x line is closed: functional scope at `v0.9.1`
+> (`ce0827e`, 557 tests) plus the 0.9.2 maintenance tag (`ccac653`, DSH
+> `0.2.2-rc.5` compatibility), and nothing in it is re-described. The 0.8 line's
+> tags are exactly `v0.8.0` (`f4191b9`), `v0.8.1` (`af002c3`), `v0.8.4`, each
+> with a Release; the owner-gated 0.8.2 (image admission) and 0.8.3 (Phase 4
+> cutover) were never started and are not renumbered — the cutover was replanned
+> on this line, not re-slotted. The 0.7.x line is closed at `v0.7.6` (`007c287`)
+> with all seven tags released, and 0.7.0 (`v0.7.0`, `45a7e42`) remains the phase
+> baseline. Phase 4 was **rehearsed only** before this line — the fixture chain
+> is **20/20** in [`CUTOVER_REHEARSAL.md`](CUTOVER_REHEARSAL.md) and
+> `npm run rehearsal`; the **real** week is 0.11.1, and no `source: owned`
+> default was flipped in a tagged tree before `v0.11.0`.
 >
 > **What remains after this line:** the owned-journal write path (the editing
 > tools still go through Dayflow), the `dsh dayflow import` CLI (queued after
-> 1.0.0 in [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §4.Q5), the `review.cards`
+> 1.0.0, [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §4.Q5), the `review.cards`
 > switch (the plugin never had a card stack, so the switch has no surface), task
 > tagging from the summarization prompt, automatic activity attribution, goal
 > analytics beyond stored-data rendering, embeddings, and Phase 5. The native
-> port's stored-data read gaps are all closed now: its last *Missing* read, the
-> close history, landed in 0.9.1. **The cutover (D10) is no longer gated: the
-> owner's 2026-11-30 replacement goal answered it and opened the 1.0.x line
-> below**, while image admission (D11) stays open and off that line (the
-> replacement is text-only). **D1 is answered (`cloud`), D7 (`yes`), and D2 is
-> partially answered (option A implemented and sufficient for the validation
-> week; B/C still the owner's choice); 1.0.0 follows the real captured week
-> 0.11.1 records, not a further decision.** The owner decisions it needs are in
-> [`PATCH_PLAN_0.8.md`](PATCH_PLAN_0.8.md) §0.8.4 G, unchanged by 0.9, and
-> consolidated — with the new answers — in
-> [`OWNER_DECISIONS.md`](OWNER_DECISIONS.md).
+> port's stored-data read gaps are all closed (the last *Missing* read, the close
+> history, landed in 0.9.1), and image admission (D11) is the one product
+> decision still open, off the replacement line.
 >
-> Last revised: 2026-11-30, after the owner's replacement goal on top of the
-> `v0.9.2` tag (`ccac653`), the answers that opened 0.10.x, and the 0.10.0
-> implementation round (`0d8d3c8`; implemented, untagged): **22 tags and 22
-> GitHub Releases** (`v0.9.2` **Latest**; the `v0.6.0` gap backfilled after the
-> 0.8.4 close); 0.8.0's three
-> ledger follow-ups, 0.8.1's briefs reading view, and 0.8.4's release close
-> landed; 0.8.2 image admission and 0.8.3 cutover are deferred to the next line;
-> 0.9.0 (month/week goal and rating surfaces) and 0.9.1 (close-history surface)
-> landed with GitHub Releases, closing the 0.9.x line's functional scope at
-> `v0.9.1`; 0.9.2 (DSH `0.2.2-rc.5` compatibility) landed too as the line's one
-> maintenance tag, and the line returned to maintenance. The six remaining
-> decision-free candidates evaluated after that close still are not worth a tag.
-> The one decision-free fix found after that evaluation was the **DSH
-> `0.2.2-rc.5` compatibility gap** — the running host is newer than the declared
-> cohort and the pinned dev toolchain — which opened the maintenance patch
-> **0.9.2 (landed; `v0.9.2`, the 22nd tag and Release)** and changed none of the
-> decisions. **The pause that followed ended on 2026-11-27:** the owner answered
-> **D1 = `cloud`** and **D7 = `yes`** and partially answered **D2** (several
-> custom models, DeepSeek first; the A/B/C form is open), so the **0.10.x line
-> is open** — 0.10.0 cloud analysis + multi-model selection (option A baseline)
-> + first-npm-publish preparation, planned in
-> [`PATCH_PLAN_0.10.md`](PATCH_PLAN_0.10.md) and summarised in §0.10.x below.
-> **0.10.0's implementation round is complete** (2026-11-27, `main` `0d8d3c8`),
-> and the patch is still **untagged**: the approved `analysis.models` shape is
-> implemented in the config/resolution helper, the additive optional `model`
-> status summary, the client line, and the docs; **nothing is tagged and no
-> publish has run** — the tag waits on the plan's hard gate, a real-cloud smoke
-> recorded without a key (its provider-level tool is ready:
-> [`scripts/cloud-smoke.mjs`](../scripts/cloud-smoke.mjs) /
-> [`docs/SMOKE.md`](SMOKE.md), no PASS record yet, so the tag stays pending),
-> while the publish waits separately on an npm login this machine has not made
-> (release preparation: [`PUBLISH_PLAN.md`](PUBLISH_PLAN.md)).
-> **On 2026-11-30 the owner set the replacement goal "装上即取代 Dayflow app",
-> which answers D10 and opens the planned 1.0.x cutover line** (0.11.0 mechanics,
-> 0.11.1 real week, 1.0.0 release — §1.0.x below and
-> [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md)); **D11 stays open and is off that
-> line**, so the analysis contract stays **text-only** and 1.0.0 can ship
-> text-only, and no npm publish has run
-> (the registry still answers **404** and this machine is not logged in). After
-> the `v0.9.2` tag the decision-free operator runbook
-> ([`RUNBOOK.md`](RUNBOOK.md)) was written as the first 1.0.0 engineering prep —
-> docs only, no tag. An engineering-only package-metadata regression guard
-> (`tests/compatibility.test.ts`) joined the suite after that tag too — no tag
-> and no new patch — taking the tree from 557 to **558**; 0.10.0's
-> implementation added 23 cases and the quality pass added two pipeline
-> list-mode cases, and the 0.11.0 cutover mechanics added 12; the capture setup
-> action's route cases then took the tree to **601** (**601** pass / 0 fail; 595
-> at that mechanics commit; the `a3d9ce0` date-rot case is fixed), and the
-> first-run **analysis setup** action's route, composition, and client cases to
-> **610**, against **557** at `v0.9.2` (581 at the `0d8d3c8` implementation
-> head; the exact count is recorded at the cut).
+> Last revised: 2026-11-30, the release round — 0.10.0 folded into 0.11.0 and
+> the fold recorded; the real-cloud smoke PASS recorded without a key;
+> `v0.11.0` cut as the **23rd** tag carrying both scopes; the counts re-measured
+> (**610** tests, **20** routes, schema v10); and the next steps (0.11.1's real
+> week, then 1.0.0's unchanged gate) written into §1.0.x and
+> [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md). The 0.10.0 record stays frozen in
+> [`PATCH_PLAN_0.10.md`](PATCH_PLAN_0.10.md) and §0.10.x below.
 
 ## Where this starts
 
@@ -792,10 +636,12 @@ with no data loss; the owner did not answer D1/D2/D10 before the 0.8.x close, so
 the slot was **deferred to the next line** ([`PATCH_PLAN_0.8.md`](PATCH_PLAN_0.8.md)
 §0.8.3 and §0.8.4 G). **That deferral ends on 2026-11-30:** the owner's goal
 *"装上即取代 Dayflow app"* answers **D10**, and **Phase 4's cutover is now
-owner-directed and planned, not landed** — **0.11.0** lands the mechanics
+owner-directed and cut** — **0.11.0 landed at `v0.11.0` in this release round**
+with the mechanics
 (the `source: owned` auto-selection for a capture-enabled profile with no
 Dayflow database, the panel naming the active source, the first-run guide and
-its two setup actions — the 19th and 20th panel routes — docs and tests), **0.11.1**
+its two setup actions — the 19th and 20th panel routes — docs and tests, plus the
+folded 0.10.0 cloud/multi-model scope), **0.11.1**
 records the owner's real captured week on the
 flipped default (zero data loss, first-run walkthrough), and **1.0.0** is the
 replacement release after that week passes — [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md).
@@ -1062,8 +908,9 @@ configure, or decide.
 `d0f9b5a`), **`v0.9.1`** (2026-11-27, annotated tag on commit `ce0827e`, the
 functional close; GitHub Release Latest until 0.9.2), and **`v0.9.2`**
 (2026-11-27, annotated tag on commit `ccac653`, the maintenance fix; GitHub
-Release **Latest**). Each has a GitHub Release, so the repository trail is
-**22 tags / 22 Releases** and the line returned to maintenance after the
+Release **Latest**). Each has a GitHub Release, so the repository trail was
+**22 tags / 22 Releases** at the 0.9.2 close (23 after the `v0.11.0` cut) and
+the line returned to maintenance after the
 `v0.9.2` cut. The functional line stays closed at `v0.9.1`.
 
 **The 0.9.0 record (kept as landed history).** Tag `v0.9.0` on `d0f9b5a`, GitHub
@@ -1175,10 +1022,11 @@ since answered:** D1 (`cloud`) and D7 (`yes`) are answered and D2 is partially
 answered, which opened the 0.10.x line; **D10 was answered on 2026-11-30 by the
 owner's replacement goal**, which opened the planned 1.0.x cutover line above
 (with the `dsh dayflow import` CLI queued after 1.0.0), while D11 and D2's
-remaining form shape the later lines. At this revision the project holds at
-0.10.x — 0.10.0's implementation is complete (2026-11-27; untagged, waiting on
-the real-cloud smoke and the publish preconditions) — and the cutover line is
-planned beside it, not released; the decisions and their current status are on
+remaining form shape the later lines. In the 2026-11-30 release round the
+project ships **`v0.11.0`** — 0.10.0 is **folded into it and never tagged**, the
+smoke PASS is recorded, and the cutover mechanics ship beside the analysis work —
+while **0.11.1's real week** and **1.0.0** are planned after it, not released;
+the decisions and their current status are on
 [`OWNER_DECISIONS.md`](OWNER_DECISIONS.md).
 
 **Engineering-only guard added after the `v0.9.2` tag — no tag, no new patch,
@@ -1202,7 +1050,8 @@ first case the tree gained after the tag (557 → **558**); that count was a
 maintenance measurement, not a patch. 0.10.0's implementation has since added
 23 cases and the quality pass two more, putting the current tree at **583**
 against **557** at `v0.9.2` (581 at the `0d8d3c8` implementation head; the
-exact count is recorded at the cut).
+tree cut as `v0.11.0` measures **610** — §0.10.x/§1.0.x record the exact
+count and the smoke PASS).
 
 ### 0.9.2 — DSH 0.2.2-rc.5 compatibility (landed)
 
@@ -1312,10 +1161,10 @@ open. What changes is narrow and deliberate:
   the registry still answers **404** and this machine is not logged in. The
   publish is a separate reviewed step that needs an npm login/token, 2FA, and the
   owner's explicit version confirmation; it creates no tag and moves no Release.
-- **D2's partial answer** is the direction, not the form: 0.10.0 implements
-  option **A** (a named model list with one active entry per call; implemented,
-  untagged), and **B** (fallback)/**C** (custom `baseURL`) wait for the owner's form
-  choice.
+- **D2's partial answer** is the direction, not the form: 0.10.0 implemented
+  option **A** (a named model list with one active entry per call; folded into
+  `v0.11.0` and never tagged), and **B** (fallback)/**C** (custom `baseURL`)
+  wait for the owner's form choice.
 
 What did not change when the line opened: the 0.9.x record above (closed at
 `v0.9.1` for function plus the 0.9.2 maintenance tag), **D11's safe default**,
@@ -1325,12 +1174,11 @@ answered D10 (2026-11-30) with the replacement goal and opened the planned 1.0.x
 cutover line above** — 0.11.0 carries the flip, and the real captured week is
 still what gates 1.0.0. The line's plan is
 [`PATCH_PLAN_0.10.md`](PATCH_PLAN_0.10.md); **its 0.10.0 implementation is
-complete as of 2026-11-27** (`main` `0d8d3c8`), it is not tagged, and the tag
-waits on the plan's §3.7/§3.9 hard gate — the recorded real-cloud smoke, whose
-provider-level tool is now ready
-([`scripts/cloud-smoke.mjs`](../scripts/cloud-smoke.mjs) with
-[`docs/SMOKE.md`](SMOKE.md)) but has produced no PASS record yet; the
-separate npm publish waits on an npm login and the owner's version
+complete as of 2026-11-27** (`main` `0d8d3c8`), and in the 2026-11-30 release
+round it is **folded into `v0.11.0` and never tagged**: the plan's §3.7/§3.9 hard
+gate — the recorded provider-level real-cloud smoke — **is met** (PASS,
+2026-11-30, no key; summary in the status header and §0.10.x), and the separate
+npm publish still waits on an npm login and the owner's version
 confirmation (§4 and [`PUBLISH_PLAN.md`](PUBLISH_PLAN.md)).
 
 ## 0.10.x iterations
@@ -1343,43 +1191,45 @@ and it prepares, without performing, the first npm publish. Its execution plan i
 [`PATCH_PLAN_0.10.md`](PATCH_PLAN_0.10.md): the configuration shape and
 validation, the file-level deliverables, the acceptance at the assertion level,
 the deferred forms, the release/publish strategy, and the real-cloud
-verification that CI cannot provide.
+verification that CI cannot provide. The line is **closed by the fold**
+(2026-11-30): 0.10.0 was never tagged, and its cloud/multi-model scope ships in
+**`v0.11.0`**, this release round's cut.
 
-**Round status (2026-11-27): 0.10.0 remains in progress — its implementation is
-complete, and the patch is untagged and gated.** The approved A-baseline shape
-is in the tree at `main` `0d8d3c8` (feature commit `7de9aec`, docs commit
-`0d8d3c8`) in parallel lanes — host configuration (`analysis.models`, the
-resolved pair and `modelId`, the additive optional `model` status summary), the
-client display, the provider page, and the docs — while the plan maintains the
-measured gates, the file-level scope, and the post-tag publish preconditions in
-[`PATCH_PLAN_0.10.md`](PATCH_PLAN_0.10.md) §3.9. The suite measured **595/595**
-green at the 0.11.0 mechanics commit — 583 at the 0.10.0 head plus the 12 cases
-the 0.11.0 cutover mechanics
-added (558 at the planning baseline, 557 at `v0.9.2`) — and the first-run setup
-actions added their routes and client cases on top (**601** after the capture
-action; **610** after the analysis action; the exact count is
-recorded at the cut); `npm run
-typecheck`, `npm run build`, and `npm run check:package` are green, and CI on
-`main` is green. **Nothing is tagged and no npm publish has run**, and **this
-roadmap is not written as landed until then**: the tag waits on the plan's hard
-gate — one real-cloud smoke recorded without a key — and the publish on
-[`PUBLISH_PLAN.md`](PUBLISH_PLAN.md)'s preconditions (npm login/2FA, the owner's
-version confirmation, plan §4). **The smoke gate is now executable rather than
-hand-made:** [`scripts/cloud-smoke.mjs`](../scripts/cloud-smoke.mjs) with
-[`docs/SMOKE.md`](SMOKE.md) runs one **provider-level** real-cloud smoke — the
-real prompt/analyser/retry/usage path against an OpenAI-compatible provider, a
-validated answer JSON, and a `--record` file carrying the provider label and
-endpoint host, the model, latency, token counts, a **≤500-character** preview,
-and `git` HEAD, never the key — and it states that it does not run the DSH
-capture chain. **Tooling ready is not the gate:** no PASS record exists yet, so
-0.10.0 stays untagged — as of this revision. D2's
-**B**/**C** forms and **D11** are still open and deferred; **D10 was answered on
-2026-11-30** and the planned cutover line is §1.0.x above (not a renumbering of
-this line).
+**Round status (2026-11-30, release round): 0.10.0 is folded into `v0.11.0` and
+was never tagged.** Its implementation round is complete and kept as the record
+(`main` `0d8d3c8`, feature commit `7de9aec`, docs commit `0d8d3c8`) in parallel
+lanes — host configuration (`analysis.models`, the resolved pair and `modelId`,
+the additive optional `model` status summary), the client display, the provider
+page, and the docs — while its execution plan keeps the measured gates, the
+file-level scope, and the publish preconditions in
+[`PATCH_PLAN_0.10.md`](PATCH_PLAN_0.10.md) §3.9 as history. **The plan's hard
+gate is met:** the 2026-11-30 provider-level run of
+[`scripts/cloud-smoke.mjs`](../scripts/cloud-smoke.mjs) (procedure:
+[`docs/SMOKE.md`](SMOKE.md)) against the owner's real DeepSeek provider PASSed
+from a clean checkout of `main` `5e302b3` — provider `deepseek`, endpoint host
+`api.deepseek.com`, model `deepseek-chat`, 1095 ms, 1 attempt, 720 input / 94
+output tokens, `valid: true` — and the record
+`/tmp/dayflow-cloud-smoke-2026-11-30.json` lives outside the repository (not
+committed) and carries **no key**. The suite on the tree being cut measures
+**610/610** (583 at the 0.10.0 head; 595 at the 0.11.0 mechanics commit
+`d52c451`; 601 after the capture setup action; 610 after the analysis setup
+action), with `npm run typecheck`, `npm run build`, and `npm run check:package`
+green and CI on `main` green. **No `v0.10.0` tag and no 0.10.x GitHub Release
+exist and none will:** the capability ships in `v0.11.0` — cut in this release
+round as the **23rd** tag and Release — together with the cutover mechanics, and
+the fold is the recorded lead decision of
+[`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §7. **No npm publish has run** (D7 is
+answered `yes`, the registry answers **404**, this machine is not logged in);
+the publish stays a separate owner-confirmed step, and with the fold the
+recommended first-publish version is **0.11.0** ([`PUBLISH_PLAN.md`](PUBLISH_PLAN.md);
+the former 0.10.0-first reasoning is kept with its fold note in
+[`PATCH_PLAN_0.10.md`](PATCH_PLAN_0.10.md) §4). D2's **B**/**C** forms and
+**D11** are still open and deferred; **D10 was answered on 2026-11-30** and the
+cutover line is §1.0.x below (not a renumbering of this line).
 
 | Patch | Theme | Roadmap item | Status |
 | --- | --- | --- | --- |
-| 0.10.0 | Cloud analysis + multi-model selection (option A baseline), provider setup, first-npm-publish preparation: a named `analysis.models` list (`{id, provider, model, label?}`) with exactly one active entry per call (first entry by default, `analysis.model` selects an entry id), the legacy `analysis.provider`/`analysis.model` pair unchanged when the list is empty, both consent gates and the scheduled closes/briefs using the active pair, and the analysis status line naming the active model through the additive optional `model` field on the analysis status payload (its label when present, otherwise `provider`/`model`); the provider page [`docs/PROVIDERS.md`](PROVIDERS.md) (written in the planning round) updated for the named list, host-provider/`apiKeyEnv`-or-credentials setup, rotation, and the text-only cloud disclosure; one recorded real-cloud smoke. No schema, route, command, tool, skill, host peer, runtime dependency, image, cutover, or write-path change; the npm publish itself is a separate owner-confirmed step, not part of this patch | Phase 3.6 (cloud analysis and its honest privacy copy) and the Native port analysis line; owner answers **D1 = `cloud`**, **D2 partially answered (multi-model direction, option A)**, **D7 = `yes` (publication authorised, not executed)** | **in progress — implementation complete, untagged (2026-11-27) on `main` `0d8d3c8`; 583 tests, typecheck/build/`check:package` green; not tagged and no publish — the tag waits on [`PATCH_PLAN_0.10.md`](PATCH_PLAN_0.10.md) §3.7/§3.9's hard gate; the smoke tool is ready ([`scripts/cloud-smoke.mjs`](../scripts/cloud-smoke.mjs), [`docs/SMOKE.md`](SMOKE.md)) but no PASS record exists yet; release preparation in [`PUBLISH_PLAN.md`](PUBLISH_PLAN.md)** |
+| 0.10.0 | Cloud analysis + multi-model selection (option A baseline), provider setup, first-npm-publish preparation: a named `analysis.models` list (`{id, provider, model, label?}`) with exactly one active entry per call (first entry by default, `analysis.model` selects an entry id), the legacy `analysis.provider`/`analysis.model` pair unchanged when the list is empty, both consent gates and the scheduled closes/briefs using the active pair, and the analysis status line naming the active model through the additive optional `model` field on the analysis status payload (its label when present, otherwise `provider`/`model`); the provider page [`docs/PROVIDERS.md`](PROVIDERS.md) (written in the planning round) updated for the named list, host-provider/`apiKeyEnv`-or-credentials setup, rotation, and the text-only cloud disclosure; one recorded real-cloud smoke. No schema, route, command, tool, skill, host peer, runtime dependency, image, cutover, or write-path change; the npm publish itself is a separate owner-confirmed step, not part of this patch | Phase 3.6 (cloud analysis and its honest privacy copy) and the Native port analysis line; owner answers **D1 = `cloud`**, **D2 partially answered (multi-model direction, option A)**, **D7 = `yes` (publication authorised, not executed)** | **folded into `v0.11.0` — 0.10.0 was never tagged (2026-11-30 release round).** Its implementation is complete on `main` `0d8d3c8` (583 tests at that head) and its hard gate is met by the recorded provider-level real-cloud smoke PASS (2026-11-30, no key, record outside the repository); the capability ships with the 0.11.0 cutover mechanics in the **23rd** tag (this release round), where the tree measures **610** tests with typecheck/build/`check:package` green; no npm publish — [`PUBLISH_PLAN.md`](PUBLISH_PLAN.md) is the separate owner-confirmed step and its recommended first-publish version is now `0.11.0` |
 
 Order rationale: 0.10.0 goes first because it is the only patch the two full
 answers point at — D1 makes a real analysed day/week possible, D2's direction
@@ -1396,22 +1246,20 @@ D10 (and still waits for the real captured week), and the `dsh dayflow import`
 CLI and the owned-journal write path stay off this line. The npm publish is
 authorised by D7 but is **not** part of the patch: it is a separate reviewed step
 after the tag, with an npm-login/token precondition this machine does not yet
-meet and the owner's explicit version confirmation; the recommended first-publish
-version is 0.10.0, with the 0.9.2-first alternative and its cost in
-[`PATCH_PLAN_0.10.md`](PATCH_PLAN_0.10.md) §4.
+meet and the owner's explicit version confirmation; with 0.10.0 folded, the
+recommended first-publish version is **`v0.11.0`**, and the 0.9.2-first
+alternative and its cost stay in
+[`PATCH_PLAN_0.10.md`](PATCH_PLAN_0.10.md) §4 (with the fold note).
 
-**The line's tags at this revision: none yet; 0.10.0 is implemented and
-untagged.** `v0.9.2` (`ccac653`) remains the repository's latest tag and GitHub
-Release, the trail is **22 tags / 22 Releases**, and npm still answers **404**
-(D7 answered, publish not executed). The implementation is complete (583 tests;
-typecheck/build/`check:package`/CI green) and the smoke's tooling is in the tree
-([`scripts/cloud-smoke.mjs`](../scripts/cloud-smoke.mjs) with
-[`docs/SMOKE.md`](SMOKE.md)), so the only remaining gate before the tag is the
-recorded real-cloud smoke **PASS** — tooling ready is not the gate. A `v0.10.0`
-cut would be the **23rd** tag
-and Release; it is not cut until the plan's gates — including one
-`cloud-smoke.mjs` PASS record and no committed secret — are green, and **the cut
-is the lead's decision after that PASS record, not a pre-written status**.
+**The line's tags at this revision: none — 0.10.0 was never tagged.** The line
+is folded into **`v0.11.0`**, this release round's cut and the repository's
+**23rd** tag and Release (22 before it; `v0.9.2`, `ccac653`, was Latest and
+remains the previous tag; `v0.11.0` is Latest from the cut). The smoke's PASS
+record now exists (summary above), so the hard gate that kept 0.10.0 untagged is
+satisfied by the release that carries its code, and the tree being cut measures
+**610/610** with typecheck/build/`check:package` green. npm still answers **404**
+(D7 answered, publish not executed). **No `v0.10.0` tag or Release will be
+created** — the fold is the recorded decision, not a deferred cut.
 
 **Not on 0.10.x (deferred, gated, or a separate act):** image admission (D1
 answered, but **D2 vision-capable entries and D11** are not), the Phase 4
@@ -1424,36 +1272,37 @@ remaining 1.0.0 gates are the cutover line's: the 0.11.1 real week, with D11
 open but off the text-only line and D2's option A sufficient for the analysed
 week.
 
-## 1.0.x iterations — the cutover line (planned, 2026-11-30; 0.11.0 mechanics and both setup actions implemented untagged)
+## 1.0.x iterations — the cutover line (0.11.0 cut at `v0.11.0` in this release round; 0.11.1 and 1.0.0 planned)
 
-**The line is open by the owner's goal and nothing on it is landed.** On
-2026-11-30 the owner set the goal **"装上即取代 Dayflow app"** — *installed, it
-replaces the Dayflow app* — and that goal is the **D10 authorisation**. It opens
-the cutover line the roadmap has carried as the 1.0.0 prerequisite since the
-0.8.3 deferral: **0.11.0 cutover mechanics**, **0.11.1 real-capture
-validation**, and **1.0.0 replacement release**. The plan — decisions,
-file-level deliverables, acceptance at the assertion level, the route/schema
-budget, the risks, the rollback ladder and the tag order — is
-[`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md). **0.10.0 remains untagged and runs in
-parallel:** its implementation is complete and its tag waits on the real-cloud
-smoke PASS, so the cutover line is planned in parallel but tagged **after** it
-(0.10.0 23rd, 0.11.0 24th, 0.11.1 25th, 1.0.0 26th — or the recorded fold
-decision the plan §7 names). **D11 stays open and is deliberately off this
-line:** the replacement is the journal, not pixels, so it ships **text-only**
-with no attachment peer, `includeImages` key, or `privacy_apps` list. **No
-privacy default moves:** capture stays opt-in (`capture.enabled: false` by
-default) and `analysis.consent` stays `none`, so "installed" does not mean
-"recording"; **the first-run guide names the profile edits and performs two of
-them — the capture switch, and the analysis consent with the host's own default
-model pair — while the Screen Recording permission stays the user's own act.**
+**The line is open by the owner's goal; `v0.11.0` is landed, and 0.11.1 and
+1.0.0 are still planned.** On 2026-11-30 the owner set the goal **"装上即取代
+Dayflow app"** — *installed, it replaces the Dayflow app* — and that goal is the
+**D10 authorisation**. It opens the cutover line the roadmap has carried as the
+1.0.0 prerequisite since the 0.8.3 deferral: **0.11.0 cutover mechanics**,
+**0.11.1 real-capture validation**, and **1.0.0 replacement release**. The plan —
+decisions, file-level deliverables, acceptance at the assertion level, the
+route/schema budget, the risks, the rollback ladder and the tag order — is
+[`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md). **0.11.0 is cut in this release
+round as the 23rd tag, and it carries the folded 0.10.0 scope:** 0.10.0 was
+never tagged, so cloud analysis + multi-model selection (option A) + provider
+setup ship with the cutover mechanics in `v0.11.0` (the fold is the recorded
+lead decision of [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §7; the tag order is
+`v0.11.0` 23rd → `v0.11.1` 24th → `v1.0.0` 25th, with no `v0.10.0`). **D11 stays
+open and is deliberately off this line:** the replacement is the journal, not
+pixels, so it ships **text-only** with no attachment peer, `includeImages` key,
+or `privacy_apps` list. **No privacy default moves:** capture stays opt-in
+(`capture.enabled: false` by default) and `analysis.consent` stays `none`, so
+"installed" does not mean "recording"; **the first-run guide names the profile
+edits and performs two of them — the capture switch, and the analysis consent
+with the host's own default model pair — while the Screen Recording permission
+stays the user's own act.**
 
 **Implementation round (2026-11-30): the 0.11.0 mechanics are in the tree on
-`main`, untagged.** The config resolves `source: owned` for a capture-enabled
-profile with no Dayflow database (an explicit `source` still wins); the
-capture-status payload carries the three additive fields and the panel names
-the active source; the first-run guide lists the setup steps; and **both
-first-run setup actions are implemented on `main` (untagged)**, one per setup
-act:
+`main` and now in the `v0.11.0` release.** The config resolves `source: owned`
+for a capture-enabled profile with no Dayflow database (an explicit `source`
+still wins); the capture-status payload carries the three additive fields and the
+panel names the active source; the first-run guide lists the setup steps; and
+**both first-run setup actions are implemented**, one per setup act:
 
 - the guide's **Start native capture** button calls
   `POST /api/dayflow/capture/enable` — the **19th** panel route, 18 → 19 — which
@@ -1476,13 +1325,17 @@ calls a model; a profile that cannot save configuration (or a host with no
 default model selection) answers `{ error }` JSON with `500` (`bridge_error`)
 instead of crashing. The mechanics commit measured **595/595**; the capture
 setup action's route and client cases took the tree to **601**, and the analysis
-setup action's route, composition, and client cases took it to **610** (the
-exact count is recorded at the cut). Nothing is tagged: 0.10.0 is still untagged
-and tags are ordered.
+setup action's route, composition, and client cases took it to **610** on the
+tree being cut (`main` `5e302b3`; the release commit and annotated tag are the
+lead's cut in this round). **The tag carries both scopes:** the folded 0.10.0
+work (cloud analysis, the `analysis.models` list, the additive `model` status
+summary, the provider page) and these cutover mechanics — the hard gate for both
+is the recorded real-cloud smoke PASS (see the status header and §0.10.x), and
+the cut's exact counts/hashes are filled in when the tag exists.
 
 | Patch | Theme | Roadmap item | Status |
 | --- | --- | --- | --- |
-| 0.11.0 | Cutover mechanics: `source: owned` auto-selected for a capture-enabled profile with no Dayflow database (an explicit `source` still wins, a present database keeps `dayflow`, a non-capturing profile is unchanged), the three additive capture-status fields (`source`, `dayflow_database_present`, `first_run`), the panel's source segment, the first-run guide **and its two setup actions** (`POST /api/dayflow/capture/enable`, the 19th route, and `POST /api/dayflow/analysis/setup`, the 20th), docs and tests; schema **v10**, commands/tools/skills unchanged, capture/consent defaults unchanged, route set **18 → 20** (two `POST`s) | Native port Phase 4 mechanics | **implemented in the tree, untagged** — depends on the 0.10.0 tag; not landed, no default flipped in a tagged tree |
+| 0.11.0 | Cutover mechanics: `source: owned` auto-selected for a capture-enabled profile with no Dayflow database (an explicit `source` still wins, a present database keeps `dayflow`, a non-capturing profile is unchanged), the three additive capture-status fields (`source`, `dayflow_database_present`, `first_run`), the panel's source segment, the first-run guide **and its two setup actions** (`POST /api/dayflow/capture/enable`, the 19th route, and `POST /api/dayflow/analysis/setup`, the 20th), docs and tests; schema **v10**, commands/tools/skills unchanged, capture/consent defaults unchanged, route set **18 → 20** (two `POST`s) | Native port Phase 4 mechanics | **landed — cut at `v0.11.0` in this release round (the 23rd tag and Release).** It includes the folded 0.10.0 scope (cloud analysis + multi-model selection, option A, provider setup) as well as the cutover mechanics; the tree measures **610** tests / **20** routes / schema v10, and the recorded provider-level real-cloud smoke PASS meets the release gate; no npm publish (separate owner-confirmed step) |
 | 0.11.1 | Real-capture validation: the owner's real week on a throwaway profile with the Dayflow database absent (`databasePath` pointed at a nonexistent path, or the app's support directory moved aside with a backup — never deleted), zero data loss across restarts, the first-run walkthrough recorded, the `journal_import` migration path exercised, docs; code frozen through the week, blocking fixes before PASS | Native port Phase 4 acceptance / 1.0.0 prerequisite | **planned** — after 0.11.0 |
 | 1.0.0 | Replacement release: the first release whose fresh-install story is "the plugin owns the journal", with honest text-only / capture-opt-in / explicit-migration copy; a release commit only (no functional diff from 0.11.1), npm publication only as a separate owner-confirmed step | The owner's 2026-11-30 replacement goal | **planned** — after 0.11.1's week PASS; not cut |
 
@@ -1492,15 +1345,16 @@ state) and **reversible** (config-first, no schema) before anything records on
 it; 0.11.1 comes second because a default flip is only a claim until a real week
 on the flipped default proves it records without loss — the fixture rehearsal
 (20/20) is not that evidence; 1.0.0 is last because "installed, it replaces the
-app" is a release claim after validation, not a patch. The 0.10.0 tag is ordered
-before 0.11.0; the cutover plan is deliberately independent of that tag for
-planning, and folding 0.10.0 into 0.11.0 is a recorded lead decision, never a
-quiet renumber.
+app" is a release claim after validation, not a patch. **The fold is the
+recorded decision, not the fallback any more:** 0.10.0 is never tagged, and
+`v0.11.0` carries both scopes (its hard gate is met by the smoke record), so the
+tags are `v0.11.0` (23rd), `v0.11.1` (24th), and `v1.0.0` (25th).
 
-**The line's tags at this revision: none.** `v0.9.2` remains the latest tag and
-Release (**22 / 22**) and npm still answers **404**; the 0.10.0 tag would be the
-23rd, the cutover tags the 24th and 25th, and 1.0.0 the 26th, if the order above
-holds.
+**The line's tags at this revision: `v0.11.0` — cut in this release round (the
+23rd tag and Release).** Before it the trail was **22 tags / 22 Releases** with
+`v0.9.2` Latest; after the cut it is **23 tags / 23 GitHub Releases** with
+`v0.11.0` Latest. `v0.11.1` would be the 24th and `v1.0.0` the 25th; npm still
+answers **404** (D7 answered, publish not executed).
 
 **What 1.0.0 can and cannot claim** — the release copy's source: it can claim a
 fresh capture-enabled profile records, analyses (text-only), and reads the
@@ -1519,16 +1373,17 @@ patches (0.11.0 mechanics, 0.11.1 real week, 1.0.0 release) are its plan
 ([`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md)). This section keeps the cross-line
 checklist and the engineering-prep record, updated to that goal — the 0.9.x
 line's two functional patches landed without a functional default change, its
-one maintenance patch 0.9.2 changed none of these prerequisites, and the 0.10.x
-line carries the analysis work D1 and D2's direction authorised (option A
-implemented; untagged, waiting on the real-cloud smoke) while still changing no
-capture, import, or cutover default:
+one maintenance patch 0.9.2 changed none of these prerequisites, and the folded
+0.10.0 scope ships in `v0.11.0` with the analysis work D1 and D2's direction
+authorised (option A implemented; its real-cloud smoke PASS is recorded) while
+still changing no capture, import, or cutover default:
 
-1. **1.0.0 prerequisites (all required):** `v0.11.0` and `v0.11.1` tagged; a
+1. **1.0.0 prerequisites (all required):** `v0.11.0` (tagged in this release
+   round) and `v0.11.1` tagged; a
    **real captured week** on the flipped default (capture on, `source: owned`
    auto-selected, Dayflow database absent for that profile, zero data loss
    across restarts, recorded in `docs/CUTOVER_REHEARSAL.md`); **D10 answered**
-   (2026-11-30 — the flip lands in 0.11.0, not in 1.0.0); **D2's option A
+   (2026-11-30 — the flip landed in `v0.11.0`, not in 1.0.0); **D2's option A
    sufficient** for the analysed week (the B/C form stays open and is not a
    gate; **D1 = `cloud`** is answered, and the owner's DeepSeek-first direction
    names the first entry); **D11 open is not a blocker** — 1.0.0 ships text-only
@@ -1539,22 +1394,24 @@ capture, import, or cutover default:
 2. **Not without the owner:** image admission (D11, with vision-capable D2
    entries), the publish execution itself (D7's reviewed step), and the
    owned-journal write path. **The default flip is no longer on this list** —
-   D10 is answered and the flip is planned in 0.11.0.
-3. **The next action:** engineering runs the cutover line; the owner's remaining
+   D10 is answered and the flip landed in `v0.11.0`.
+3. **The next action:** engineering runs the remaining cutover steps (0.11.1's
+   real week, then 1.0.0); the owner's remaining
    decisions are D11 (only if the image path is wanted) and D2's A/B/C form
    (only if B/C is wanted). The consolidated list, with each question's options,
    safe default, unlocked patch, and the cost of not answering, is
    [`OWNER_DECISIONS.md`](OWNER_DECISIONS.md).
-4. **No 1.0.0 without the week.** 0.11.0 may ship the flip as a pre-1.0 minor
-   behind config, but 1.0.0 — the claim that a fresh install replaces the app —
-   is cut only after 0.11.1 records a PASS week with zero data loss. A failing
+4. **No 1.0.0 without the week.** `v0.11.0` ships the flip as a pre-1.0 minor
+   behind config (cut in this release round), but 1.0.0 — the claim that a fresh
+   install replaces the app — is cut only after 0.11.1 records a PASS week with
+   zero data loss. A failing
    week is a fix patch and another window, never a release.
 
 **Engineering prep and its standing.** The three items on or beside the 1.0.0
 checklist are now scheduled rather than waiting on an answer:
 
 - **The operator runbook** ([`RUNBOOK.md`](RUNBOOK.md)) is written for the
-  machine as it is today; 0.11.0 extends it with the first-run setup and the
+  machine as it is today; 0.11.0 extended it with the first-run setup and the
   Dayflow→owned conversion, and 0.11.1 records the walkthrough against a real
   cutover (the prerequisite that still needs the week).
 - **The rehearsal** ([`CUTOVER_REHEARSAL.md`](CUTOVER_REHEARSAL.md),
@@ -1585,8 +1442,9 @@ release by itself; the cutover line's plan owns what each of them becomes.
   import or by the agent writing what it did. The native port's analysis phase
   (0.7.1–0.8.0, text-only through the line so far) is the deliberate exception,
   and it goes through `ctx.llm.stream()` with one strict JSON contract, not a
-  rebuilt provider zoo. 0.10.x turns on **cloud analysis** behind the explicit
-  consent the owner authorised and adds a named model list, but the contract
+  rebuilt provider zoo. `v0.11.0` carries the **cloud analysis** the folded
+  0.10.0 scope built, behind the explicit
+  consent the owner authorised, and adds a named model list, but the contract
   stays **text-only**; pixels would arrive only after **D11** (the deferred 0.8.2
   scope, owner-gated and not on this line), so no attachment peer exists.
 - **No card-stack review as the centre.** It stays available and defaults to off
@@ -1641,9 +1499,10 @@ release by itself; the cutover line's plan owns what each of them becomes.
 0.6.0 and 3.5 in 0.7.0, the 0.8 line closed at 0.8.4, and the 0.9 line closed at
 `v0.9.1` for function (0.9.0's month/week goal and rating surfaces and 0.9.1's
 close-history surface, plus the post-close 0.9.2 compatibility maintenance
-patch), so the current order of work is the 0.10.x line, then the 1.0.x cutover
-line the owner's replacement goal opened (0.11.0 mechanics, 0.11.1 real week,
-1.0.0 release — §1.0.x), with D11 and D2's B/C form as post-1.0 topics rather
+patch), so the current order of work is the 1.0.x cutover
+line the owner's replacement goal opened — `v0.11.0` cut in the 2026-11-30
+release round with the folded 0.10.0 scope, then 0.11.1's real week and 1.0.0
+(§1.0.x) — with D11 and D2's B/C form as post-1.0 topics rather
 than gates for the text-only replacement — not this list; it stays because the
 reasoning still explains why the early work was sequenced that way.*
 
@@ -1699,9 +1558,10 @@ a later theme). **D1
 is answered `cloud`**, **D7 is answered `yes`** (publication authorised, not
 executed), and **D2 is partially answered** (multi-model direction; A/B/C form
 open, with option A implemented and sufficient for the validation week). Those
-answers opened the 0.10.x line and, with D10, the planned 1.0.x cutover line
-above; D11 is the only decision still gating a product surface, and it gates the
-image line, not the replacement. The
+answers opened the 0.10.x line — closed by the fold into `v0.11.0` — and, with
+D10, the 1.0.x cutover line above (`v0.11.0` cut in this release round; 0.11.1's
+real week next); D11 is the only decision still gating a product surface, and it
+gates the image line, not the replacement. The
 five release-gating decisions are consolidated, with options, safe defaults, and
 what each unlocks, in
 [`OWNER_DECISIONS.md`](OWNER_DECISIONS.md); the questions above are product-shape
