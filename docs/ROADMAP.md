@@ -1,17 +1,26 @@
 # Roadmap: from a Dayflow reader to a personal agent memory
 
-> Status: **`v0.11.0` — cut in this release round, the 23rd tag and GitHub
-> Release.** It is the cutover line's first tag, and it **folds the 0.10.0 scope
-> into 0.11.0**: 0.10.0 was never tagged separately, so its cloud analysis +
-> multi-model selection (option A baseline) + provider setup ships together with
-> the cutover mechanics in this one tag. The fold is a recorded lead decision
-> ([`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §7), not a quiet renumber; the tag
-> order that follows is **`v0.11.0` (23rd), `v0.11.1` (24th), `v1.0.0` (25th)** —
-> there is no `v0.10.0`. **The cut has happened:** release commit
-> **`8a45ffa`** (`chore(release): 0.11.0`), annotated tag **`v0.11.0`** (tag
-> object `a0b44fb`), GitHub Release **Latest**, package version **0.11.0** — cut
-> on 2026-11-30 from `main` `5e302b3` (the inspected head); this revision records
-> the decision, the gate evidence, and the counts.
+> Status: **`v0.11.1` — cut in this release round, the 24th tag and GitHub
+> Release, and Latest from the cut.** It is the **install-and-replace,
+> install-ready cutover release**: it carries the previous tag's scope (the
+> folded 0.10.0 cloud/multi-model work and the 0.11.0 cutover mechanics) **plus
+> the two post-tag first-run fixes and the existing-Dayflow migration
+> onboarding** — the first-run card keeps both of its steps and is on screen
+> when the panel opens, and an existing Dayflow user can import their history
+> and switch to the owned journal from that card in one click. The tag order is
+> **`v0.11.0` (23rd), `v0.11.1` (24th), `v1.0.0` (25th)** — there is no
+> `v0.10.0`. **The `v0.11.1` cut belongs to this round:** the release commit sets
+> package version **0.11.1**, `v0.11.0` is the previous tag, and `v0.11.1` is
+> Latest from the cut; the tag object and GitHub Release record are the cut's to
+> create — this revision records the decision, the gate evidence, and the counts,
+> not a hash it has not seen. **The `v0.11.0` cut is the previous tag (23rd):**
+> release commit **`8a45ffa`** (`chore(release): 0.11.0`), annotated tag
+> **`v0.11.0`** (tag object `a0b44fb`), package version **0.11.0** — cut on
+> 2026-11-30 from `main` `5e302b3` (the inspected head), and it **folds the
+> 0.10.0 scope into 0.11.0**: 0.10.0 was never tagged separately, so its cloud
+> analysis + multi-model selection (option A baseline) + provider setup ships
+> together with the cutover mechanics in that tag (the fold is a recorded lead
+> decision, [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §7, not a quiet renumber).
 >
 > **0.11.0's hard gate is met — a real-cloud smoke PASS is recorded.** On
 > 2026-11-30, from a clean checkout of `main` `5e302b3` (`gitDirty: false`), one
@@ -27,18 +36,19 @@
 > and a validated answer JSON, not the DSH capture chain — the boundary
 > [`docs/SMOKE.md`](SMOKE.md) states.
 >
-> **Measured on the tree being cut (`main` `5e302b3`):** **610/610** tests green
-> (583 at the 0.10.0 implementation head; 595 at the 0.11.0 mechanics commit
-> `d52c451`; the capture setup action's route and client cases took it to 601 and
-> the analysis setup action's route, composition, and client cases to 610), **20**
-> panel routes (9 `GET` + 11 `POST`; the two first-run setup actions are the 19th
-> and 20th), schema **v10**, **5** slash commands, **23** tools, **8** skills,
-> DSH `0.2.2-rc.5` declared and pinned, and `npm run typecheck`, `npm run build`,
-> and `npm run check:package` green. **Across the repository the trail is 23 tags
-> / 23 GitHub Releases after the cut** (22 before it: `v0.9.2` was Latest and
-> stays the previous tag; `v0.11.0` is Latest from the cut).
+> **Measured on the tree being cut (`v0.11.1`, 2026-11-30):** **631/631** tests
+> green, **21** panel routes (9 `GET` + 12 `POST`; the 19th and 20th are the
+> first-run setup actions and the 21st is the migration `POST`), schema **v10**,
+> **5** slash commands, **23** tools, **8** skills, DSH `0.2.2-rc.5` declared and
+> pinned, and `npm run typecheck`, `npm run build`, and `npm run check:package`
+> green. **Across the repository the trail is 24 tags / 24 GitHub Releases after
+> the `v0.11.1` cut** (23 after `v0.11.0`; 22 before that, when `v0.9.2` was
+> Latest). **The `v0.11.0` cut measured 610/610 tests and 20 routes** (583 at the
+> 0.10.0 implementation head; 595 at the 0.11.0 mechanics commit `d52c451`; the
+> capture setup action's route and client cases took it to 601 and the analysis
+> setup action's route, composition, and client cases to 610).
 >
-> **What the tagged tree ships.** The **folded 0.10.0 scope** — cloud analysis
+> **What the `v0.11.0` tag ships.** The **folded 0.10.0 scope** — cloud analysis
 > behind an explicit `analysis.consent: cloud`, the named `analysis.models` list
 > (option A: one active entry per call, the legacy pair untouched when the list is
 > empty), the additive optional `model` status summary and its client line, and
@@ -55,8 +65,26 @@
 > `capture.enabled` is still `false` and `analysis.consent` still `none` by
 > default, and analysis stays **text-only** while D11 is open.
 >
-> **Two post-tag bugfixes sit on `main`, untagged, and they are not part of the
-> tagged tree.** The first is the first-run card's **visibility.** The card
+> **What the `v0.11.1` cut adds on top (this round's 24th tag).** The two
+> client-only first-run fixes and the existing-Dayflow migration onboarding
+> recorded below — the **21st** route `POST /api/dayflow/setup/migrate` (the set
+> moves **20 → 21**, 9 `GET` + 12 `POST`), the three additive capture-status
+> fields (`owned_journal_present`, `owned_activity_count`,
+> `migration_needed`), the setup card's migration state
+> (**Replace the Dayflow app** / **Import Dayflow history and switch**), and the
+> mount-time opening rule extended to `first_run || migration_needed`. **No
+> schema, command, tool, skill, entry point, or privacy default moves**, and
+> nothing is persisted: `capture.enabled` stays `false` and
+> `analysis.consent` stays `none` by default, and analysis stays **text-only**
+> while D11 is open. The tag is the **install-and-replace installable version**:
+> it is the first tag whose install carries the fixed first-run walkthrough and
+> the one-click move off the Dayflow app, which is what the owner's real week
+> runs on.
+>
+> **The two post-tag bugfixes were cut into `v0.11.1`; the `v0.11.0` tree never
+> carried them.** They landed on `main`, untagged, after the `v0.11.0` tag, and
+> this round's `v0.11.1` cut is what makes them installable. The first is the
+> first-run card's **visibility.** The card
 > rendered only while `first_run` was true, so its own **Start native capture**
 > action — which writes `capture.enabled: true` and clears `first_run` on the
 > next start — took the card away with **Enable cloud analysis** still
@@ -76,15 +104,17 @@
 > no schema or default change, no new entry point, and no new copy (fix 2 adds
 > one extra read of the existing capture-status route at mount). The two-fix
 > tree measures **618/618** with typecheck, build, and `check:package` green.
-> **They are bugfix commits after `v0.11.0`, on `main`, untagged:** `v0.11.0`
-> stays the Latest tag and GitHub Release and the package stays **0.11.0**.
-> Whether the fixes get a tag of their own is the lead's call; the
-> recommendation is **no separate tag** — land them before 0.11.1's real week
-> and fold them into 0.11.1 — recorded in
-> [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §0.11.0 post-tag fixes 1–2.
+> **They are folded into the `v0.11.1` cut (the 24th tag, this round):** they
+> were bugfix commits after `v0.11.0`, on `main`, untagged, and the lead's
+> release-round decision is the install-ready `v0.11.1` tag that carries them —
+> not a separate hotfix on the 0.11.0 line — so the owner's real week runs on a
+> tagged, installable tree. Recorded in
+> [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §0.11.0 post-tag fixes 1–2 and §3's
+> 0.11.1 section.
 >
-> **A post-tag feature also sits on `main`, untagged, and it is not in the tagged
-> tree either.** The **existing-Dayflow migration onboarding** (feature 3) gives
+> **A post-tag feature is also in `v0.11.1`, and the `v0.11.0` tree does not
+> carry it.** It sat on `main`, untagged, after `v0.11.0`. The
+> **existing-Dayflow migration onboarding** (feature 3) gives
 > the user who already runs the Dayflow app the first-run card's missing third
 > start. This Mac is that user: its real Dayflow database is **190.4 MB** while
 > the owned journal holds no activity, and 0.11.0's rule correctly keeps that
@@ -104,24 +134,28 @@
 > because the migration writes no analysis key; the panel also opens on the
 > card's view for a pending migration, the same mount-time redirect fix 2 added
 > for a first run. No new entry, view, schema, default, command, tool, or skill
-> moves; the feature tree measures **631/631** (the two-fix 618 plus 13) with
-> typecheck, build, and `check:package` green. **It is untagged like the two
-> fixes:** package **0.11.0**, `v0.11.0` stays Latest, the tagged tree keeps its
-> 20 routes and no migration card, and the recommendation is the same — **no
-> separate tag**, fold fixes 1–2 **and feature 3** into 0.11.1
-> ([`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §0.11.0 post-tag feature 3).
+> moves; the cut tree measures **631/631** (the two-fix 618 plus 13) with
+> typecheck, build, and `check:package` green. **It is in the `v0.11.1` cut with
+> the two fixes:** the tagged `v0.11.0` tree keeps its 20 routes and no
+> migration card, while `v0.11.1` is the 24th tag and carries 21 routes, the
+> migration card, and the **631/631** suite; recorded in
+> [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §0.11.0 post-tag feature 3 and §3's
+> 0.11.1 section.
 >
-> **What is next, in order.** **0.11.1 — real-capture validation**: the owner's
-> real week on a throwaway profile with the Dayflow database absent from that
-> profile's view, the first-run walkthrough recorded, and zero data loss across
-> restarts — the owner's act, per
+> **What is next, in order.** **The owner's real week on the tagged `v0.11.1`
+> install-ready tree** — a throwaway profile with the Dayflow database absent
+> from that profile's view, the first-run walkthrough recorded, and zero data
+> loss across restarts — the owner's act, per
 > [`OWNER_DECISIONS.md`](OWNER_DECISIONS.md), and the only gate before release.
+> It is the real-capture validation the plan used to call 0.11.1, now an
+> activity on the tag rather than another patch: a blocking finding during the
+> week would produce **0.11.2** and re-validation, shifting 1.0.0 one tag.
 > **1.0.0 — the replacement release**, cut only after that week's PASS with no
 > blocking finding; its gate set is unchanged (text-only, capture opt-in, runs
 > inside the DSH host, Dayflow optional and imported explicitly). **D7 is
 > answered `yes` but nothing is published**: the registry still answers **404**
 > for `dsh-plugin-dayflow` and this machine is not logged in (no `npm whoami`),
-> so 0.11.0 ships as an annotated tag and GitHub Release only, and a publish is a
+> so `v0.11.1` ships as an annotated tag and GitHub Release only, and a publish is a
 > separate owner-confirmed step ([`PUBLISH_PLAN.md`](PUBLISH_PLAN.md)). **D1 is
 > answered (`cloud`), D2 is partially answered** (multi-model direction, option A
 > implemented and sufficient for the validation week; the B/C form is still
@@ -142,7 +176,8 @@
 > with all seven tags released, and 0.7.0 (`v0.7.0`, `45a7e42`) remains the phase
 > baseline. Phase 4 was **rehearsed only** before this line — the fixture chain
 > is **20/20** in [`CUTOVER_REHEARSAL.md`](CUTOVER_REHEARSAL.md) and
-> `npm run rehearsal`; the **real** week is 0.11.1, and no `source: owned`
+> `npm run rehearsal`; the **real** week now runs on the install-ready
+> `v0.11.1` tag, and no `source: owned`
 > default was flipped in a tagged tree before `v0.11.0`.
 >
 > **What remains after this line:** the owned-journal write path (the editing
@@ -157,26 +192,28 @@
 >
 > Last revised: 2026-11-30, the release round — 0.10.0 folded into 0.11.0 and
 > the fold recorded; the real-cloud smoke PASS recorded without a key;
-> `v0.11.0` cut as the **23rd** tag carrying both scopes; the counts re-measured
-> (**610** tests, **20** routes, schema v10); and the next steps (0.11.1's real
-> week, then 1.0.0's unchanged gate) written into §1.0.x and
-> [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md). The 0.10.0 record stays frozen in
-> [`PATCH_PLAN_0.10.md`](PATCH_PLAN_0.10.md) and §0.10.x below. **Two post-tag
-> first-run bugfixes are also recorded** — both client-only, no
-> route/schema/default change, **untagged**: the **visibility** fix keeps the card
-> after its own capture action (**616/616** on its own fixed tree), and the
+> `v0.11.0` cut as the **23rd** tag carrying both scopes; **then the
+> install-ready `v0.11.1` cut as the 24th tag**, carrying the two post-tag
+> first-run fixes and the existing-Dayflow migration onboarding, with the counts
+> re-measured on that tree (**631** tests, **21** routes, schema v10) and the
+> next step restated as the owner's real week **on `v0.11.1`**, then 1.0.0.
+> The 0.10.0 record stays frozen in
+> [`PATCH_PLAN_0.10.md`](PATCH_PLAN_0.10.md) and §0.10.x below. **The two
+> post-tag first-run bugfixes are recorded with their own trees** — both
+> client-only, no route/schema/default change: the **visibility** fix keeps the
+> card after its own capture action (**616/616** on its own fixed tree), and the
 > **reachability** fix opens the panel on **insights** instead of **month** from
 > a mount-time capture-status read reporting `first_run`, so a fresh profile sees
 > the card without guessing the view; the two-fix tree measures **618/618**.
-> `v0.11.0` stays Latest and the package stays 0.11.0; the lead decides whether
-> they get a tag, with the recommendation to fold both into 0.11.1 (§1.0.x,
-> [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §0.11.0 post-tag fixes 1–2). The
-> **post-tag migration onboarding (feature 3)** is recorded after them — the
+> The **post-tag migration onboarding (feature 3)** is recorded after them — the
 > existing-Dayflow one-click import onto the owned journal, the **21st** route
 > `POST /api/dayflow/setup/migrate`, the three additive capture-status fields,
-> the card's migration state, the **631/631** feature tree, and the same
-> untagged-on-`main` / fold-into-0.11.1 disposition (§1.0.x,
-> [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §0.11.0 post-tag feature 3).
+> the card's migration state, and the **631/631** feature tree. All three are
+> **cut into `v0.11.1`** (the 24th tag): the tagged `v0.11.0` tree keeps the two
+> first-run bugs and its 20 routes, while the `v0.11.1` install carries the fixed
+> walkthrough, the migration card, and 21 routes (§1.0.x,
+> [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §0.11.0 post-tag fixes 1–2 and §3's
+> 0.11.1 section).
 
 ## Where this starts
 
@@ -713,9 +750,12 @@ with the mechanics
 (the `source: owned` auto-selection for a capture-enabled profile with no
 Dayflow database, the panel naming the active source, the first-run guide and
 its two setup actions — the 19th and 20th panel routes — docs and tests, plus the
-folded 0.10.0 cloud/multi-model scope), **0.11.1**
-records the owner's real captured week on the
-flipped default (zero data loss, first-run walkthrough), and **1.0.0** is the
+folded 0.10.0 cloud/multi-model scope), **the install-ready `v0.11.1`**
+(cut in this release round as the 24th tag) carries the two post-tag first-run
+fixes and the existing-Dayflow migration onboarding on top of those mechanics —
+so an install can move the app's history and switch to the owned journal from
+the panel — **the owner's real captured week then runs on `v0.11.1`** (zero data
+loss, first-run walkthrough), and **1.0.0** is the
 replacement release after that week passes — [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md).
 No default is flipped in a tagged tree yet, and **D11 (image admission) stays
 open and off this line**, so the replacement ships text-only. A capture-only
@@ -785,8 +825,9 @@ line; the **0.9.x line's functional scope is closed at `v0.9.1`** (0.9.0's
 month/week goal and rating surfaces, and 0.9.1's close-history surface — the last
 item this section's *Missing* list recorded as a stored-data read gap; see
 *0.9.x iterations*, where the post-close 0.9.2 host-compatibility maintenance
-patch is recorded), and **1.0.0 follows the real captured week 0.11.1 records**
-on the planned cutover line ([`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md)), which
+patch is recorded), and **1.0.0 follows the real captured week on the
+install-ready `v0.11.1` tag** on the cutover
+line ([`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md)), which
 the owner's 2026-11-30 replacement goal opened by answering D10.
 The phasing above (Phase 5 and later) is untouched by these lines until the
 native path lands.
@@ -981,7 +1022,8 @@ configure, or decide.
 functional close; GitHub Release Latest until 0.9.2), and **`v0.9.2`**
 (2026-11-27, annotated tag on commit `ccac653`, the maintenance fix; GitHub
 Release **Latest**). Each has a GitHub Release, so the repository trail was
-**22 tags / 22 Releases** at the 0.9.2 close (23 after the `v0.11.0` cut) and
+**22 tags / 22 Releases** at the 0.9.2 close (23 after the `v0.11.0` cut, 24
+after the `v0.11.1` cut) and
 the line returned to maintenance after the
 `v0.9.2` cut. The functional line stays closed at `v0.9.1`.
 
@@ -1095,9 +1137,11 @@ answered, which opened the 0.10.x line; **D10 was answered on 2026-11-30 by the
 owner's replacement goal**, which opened the planned 1.0.x cutover line above
 (with the `dsh dayflow import` CLI queued after 1.0.0), while D11 and D2's
 remaining form shape the later lines. In the 2026-11-30 release round the
-project ships **`v0.11.0`** — 0.10.0 is **folded into it and never tagged**, the
-smoke PASS is recorded, and the cutover mechanics ship beside the analysis work —
-while **0.11.1's real week** and **1.0.0** are planned after it, not released;
+project ships **`v0.11.0`** (23rd; 0.10.0 is **folded into it and never
+tagged**, the smoke PASS is recorded, and the cutover mechanics ship beside the
+analysis work) and the **install-ready `v0.11.1`** (24th; the two post-tag
+first-run fixes and the existing-Dayflow migration onboarding) — the owner's
+real week on `v0.11.1` and **1.0.0** remain after it, not released;
 the decisions and their current status are on
 [`OWNER_DECISIONS.md`](OWNER_DECISIONS.md).
 
@@ -1340,18 +1384,22 @@ that work is the planned 1.0.x cutover line, not this one), D2's **B**
 (fallback) and **C** (custom `baseURL`) forms, the `dsh dayflow import` CLI
 (queued after 1.0.0), the owned-journal write path, and the **npm publish
 execution** itself (a separate owner-confirmed step, see the plan §4). The
-remaining 1.0.0 gates are the cutover line's: the 0.11.1 real week, with D11
+remaining 1.0.0 gates are the cutover line's: the real week on `v0.11.1`, with D11
 open but off the text-only line and D2's option A sufficient for the analysed
 week.
 
-## 1.0.x iterations — the cutover line (0.11.0 cut at `v0.11.0` in this release round; 0.11.1 and 1.0.0 planned)
+## 1.0.x iterations — the cutover line (`v0.11.0` 23rd and the install-ready `v0.11.1` 24th cut in this release round; the real week on `v0.11.1`, then 1.0.0 planned)
 
-**The line is open by the owner's goal; `v0.11.0` is landed, and 0.11.1 and
-1.0.0 are still planned.** On 2026-11-30 the owner set the goal **"装上即取代
+**The line is open by the owner's goal; `v0.11.0` (23rd) and the install-ready
+`v0.11.1` (24th) are cut in this release round, and 1.0.0 is still planned.** On
+2026-11-30 the owner set the goal **"装上即取代
 Dayflow app"** — *installed, it replaces the Dayflow app* — and that goal is the
 **D10 authorisation**. It opens the cutover line the roadmap has carried as the
 1.0.0 prerequisite since the 0.8.3 deferral: **0.11.0 cutover mechanics**,
-**0.11.1 real-capture validation**, and **1.0.0 replacement release**. The plan —
+**the install-ready 0.11.1** (the two post-tag first-run fixes and the
+existing-Dayflow migration onboarding, cut as the 24th tag in this round), **the
+owner's real week on `v0.11.1`** (the real-capture validation), and **1.0.0
+replacement release**. The plan —
 decisions, file-level deliverables, acceptance at the assertion level, the
 route/schema budget, the risks, the rollback ladder and the tag order — is
 [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md). **0.11.0 is cut in this release
@@ -1359,7 +1407,12 @@ round as the 23rd tag, and it carries the folded 0.10.0 scope:** 0.10.0 was
 never tagged, so cloud analysis + multi-model selection (option A) + provider
 setup ship with the cutover mechanics in `v0.11.0` (the fold is the recorded
 lead decision of [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §7; the tag order is
-`v0.11.0` 23rd → `v0.11.1` 24th → `v1.0.0` 25th, with no `v0.10.0`). **D11 stays
+`v0.11.0` 23rd → `v0.11.1` 24th → `v1.0.0` 25th, with no `v0.10.0`).
+**`v0.11.1` is cut in the same round as the 24th tag — the install-ready tag**
+that puts the two first-run fixes and the existing-Dayflow migration onboarding
+into a tagged tree (below), because the owner's real week has to run on an
+installable release: **the week is an activity on `v0.11.1`, not a patch of its
+own**, and only a blocking finding during it would add `v0.11.2`. **D11 stays
 open and is deliberately off this line:** the replacement is the journal, not
 pixels, so it ships **text-only** with no attachment peer, `includeImages` key,
 or `privacy_apps` list. **No privacy default moves:** capture stays opt-in
@@ -1405,8 +1458,31 @@ provider page) and these cutover mechanics — the hard gate for both is the
 recorded real-cloud smoke PASS (see the status header and §0.10.x). The cut
 re-measured the suite at **610** and the route set at **20**.
 
+**Release-round decision: `v0.11.1` is the install-ready tag (the 24th), not a
+validation patch.** The two post-tag first-run fixes and the migration
+onboarding (§ below) were untagged on `main` after `v0.11.0`; landing them one by
+one and then cutting a validation-only tag would leave the owner's real week —
+whose whole point is to prove the *installed* experience — without an installable
+tree carrying them. The lead therefore folds all three into **one** release:
+**`v0.11.1` is cut in this release round as the 24th tag and GitHub Release**,
+it is the first tag whose install carries the fixed two-step first-run
+walkthrough **and** the one-click move off the Dayflow app, and it is the
+**install-and-replace installable version** the owner installs for the validation
+week. The release round's gates are the folded tree's own: **631/631** tests,
+**21** routes (9 `GET` + 12 `POST`), schema **v10**, commands/tools/skills
+**5/23/8** unchanged, `npm run typecheck`, `npm run build`, and
+`npm run check:package` green; the folded 0.10.0 scope's provider-level
+real-cloud smoke PASS (the 2026-11-30 record from the `v0.11.0` round, no key)
+stands as the release gate and may be re-run on the release commit. **No npm
+publish** — the registry still answers 404 and this machine is not logged in, so
+this is an annotated tag and GitHub Release only. The tag order stands
+`v0.11.0` (23rd) → `v0.11.1` (24th) → `v1.0.0` (25th), unless the real week on
+`v0.11.1` finds a blocking defect, in which case `v0.11.2` becomes the 25th and
+`v1.0.0` the 26th.
+
 **A post-tag bugfix on `main` (fix 1) restores the first-run card's second step —
-it is untagged.** In the tagged tree the card rendered on `first_run` alone, so
+it is cut in `v0.11.1`.** In the tagged `v0.11.0` tree the card rendered on
+`first_run` alone, so
 **Start native capture** — the action that writes `capture.enabled: true` and
 clears `first_run` on the next start — made the card disappear before **Enable
 cloud analysis** could be pressed: the fresh profile the card exists for could not
@@ -1421,19 +1497,18 @@ switches its title/body to the analysis-only copy (**Finish enabling analysis** 
 **完成分析启用**) when capture is already on. It adds **no route (still 20)**, no
 capture-status field (the contract is untouched), no schema change (**v10**), and
 no default change; the fixed tree measures **616/616** (610 + 6 new client cases),
-with typecheck, build, and `check:package` green. **No tag is cut for it**:
-`v0.11.0` stays the Latest tag and GitHub Release, the package stays **0.11.0**,
-and **the tagged tree keeps the bug**. The lead decides whether a hotfix tag is
-cut; the recommendation is **no separate tag** — land the fix before 0.11.1's real
-week and fold it into 0.11.1 (a hotfix on the 0.11.0 line would become the 24th
-tag and shift `v0.11.1`/`v1.0.0` in §7). One known edge is recorded rather than
+with typecheck, build, and `check:package` green. **It is in the `v0.11.1` cut**:
+it landed on `main` untagged after `v0.11.0`, and the release-round decision cuts
+it with fix 2 and feature 3 into the **24th** tag — the install-ready tree the
+owner's real week runs on — instead of a separate hotfix on the 0.11.0 line; the
+tagged `v0.11.0` tree keeps the bug. One known edge is recorded rather than
 hidden: a failed analysis-status read falls back to the unconfigured shape, so the
 second-state card can appear as a prompt even when analysis is actually
 configured; the action stays harmless and a success flag is a possible later
 guard. Recorded in [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §0.11.0 post-tag fix 1.
 
 **A second post-tag bugfix on `main` (fix 2) makes that card reachable when the
-panel opens — it is untagged too.** The panel opens on the **month** calendar,
+panel opens — it is cut in `v0.11.1` too.** The panel opens on the **month** calendar,
 and the first-run card lives only in **Journal insights**, so a fresh profile saw
 an empty month with no setup guidance and no hint that the card was one view
 away. The panel body now reads the existing capture status once at mount —
@@ -1451,16 +1526,14 @@ new entry point, view, or copy; the one added request is a mount-time read of
 the existing capture-status route. The two fixes compose: fix 2 brings the
 reader to the card's view, fix 1 keeps the card reachable there until the setup
 finishes; the fix-1 tree's **616/616** gains fix 2's two client cases, so the current tree
-measures **618/618**, with typecheck, build, and `check:package` green. **No tag
-is cut for it either:** `v0.11.0` stays the Latest tag and GitHub Release, the
-package stays **0.11.0**, and **the tagged tree keeps both bugs**. The
-recommendation is **no separate tag** — land both fix commits before 0.11.1's
-real week and fold them into 0.11.1 (a hotfix on the 0.11.0 line would still
-become the 24th tag and shift `v0.11.1`/`v1.0.0` in §7). Recorded in
+measures **618/618**, with typecheck, build, and `check:package` green. **It is
+in the same `v0.11.1` cut** as fix 1: the two fixes compose on the tag, the
+tagged `v0.11.0` tree keeps both bugs, and the **24th** tag is the fixed tree
+the owner's real week runs on — no separate hotfix on the 0.11.0 line. Recorded in
 [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §0.11.0 post-tag fix 2.
 
 **A third post-tag change, a feature (feature 3), adds the existing-Dayflow
-start — it is untagged too.** 0.11.0's rule keeps a profile on `source: dayflow`
+start — it is cut in `v0.11.1` too.** 0.11.0's rule keeps a profile on `source: dayflow`
 while the app's database exists (correct: no silent conversion), which also
 meant the setup card never appeared for the one user with history to move — on
 this Mac the app's database is **190.4 MB** while the owned journal holds no
@@ -1482,64 +1555,76 @@ keys; the panel's mount-time opening rule is extended to
 `first_run || migration_needed`, so an existing-Dayflow profile is taken to the
 card's view as well (only the opening view — the reader's own switch wins, no
 persistence). It is **client + one route**, with no schema, default, command,
-tool, skill, or entry point moved; the feature tree measures **631/631** (the
-two-fix 618 plus 13) with typecheck, build, and `check:package` green. **No tag
-is cut for it either:** it lands with fixes 1–2 and folds into 0.11.1 (a tag on
-the 0.11.0 line would become the 24th and shift `v0.11.1`/`v1.0.0`); recorded in
-[`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §0.11.0 post-tag feature 3.
+tool, skill, or entry point moved; the cut tree measures **631/631** (the
+two-fix 618 plus 13) with typecheck, build, and `check:package` green. **It is in
+the `v0.11.1` cut with fixes 1–2:** the tagged `v0.11.0` tree keeps 20 routes and
+no migration card, and `v0.11.1` (the 24th tag) is the install-ready tree with
+21 routes, the migration card, and the **631/631** suite; recorded in
+[`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §0.11.0 post-tag feature 3 and §3's
+0.11.1 section.
 
 | Patch | Theme | Roadmap item | Status |
 | --- | --- | --- | --- |
-| 0.11.0 | Cutover mechanics: `source: owned` auto-selected for a capture-enabled profile with no Dayflow database (an explicit `source` still wins, a present database keeps `dayflow`, a non-capturing profile is unchanged), the three additive capture-status fields (`source`, `dayflow_database_present`, `first_run`), the panel's source segment, the first-run guide **and its two setup actions** (`POST /api/dayflow/capture/enable`, the 19th route, and `POST /api/dayflow/analysis/setup`, the 20th), docs and tests; schema **v10**, commands/tools/skills unchanged, capture/consent defaults unchanged, route set **18 → 20** (two `POST`s) | Native port Phase 4 mechanics | **landed — cut at `v0.11.0` in this release round (the 23rd tag and Release).** It includes the folded 0.10.0 scope (cloud analysis + multi-model selection, option A, provider setup) as well as the cutover mechanics; the tree measures **610** tests / **20** routes / schema v10, and the recorded provider-level real-cloud smoke PASS meets the release gate; no npm publish (separate owner-confirmed step). **Two post-tag client-only first-run fixes now sit on `main`, untagged** (no route/schema/default change; the tagged tree keeps both bugs — see [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §0.11.0 post-tag fixes 1–2): fix 1 keeps the card after its own capture action, and fix 2 opens the panel on **insights** on a first run so the card is on screen. **A post-tag feature (feature 3) also sits on `main`, untagged:** existing-Dayflow migration onboarding, the **21st** route `POST /api/dayflow/setup/migrate` (9 `GET` + 12 `POST`; tagged tree still 20), the three additive capture-status fields, the migration card and the **631/631** feature tree, recommended to fold with the two fixes into 0.11.1 — see [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §0.11.0 post-tag feature 3 |
-| 0.11.1 | Real-capture validation: the owner's real week on a throwaway profile with the Dayflow database absent (`databasePath` pointed at a nonexistent path, or the app's support directory moved aside with a backup — never deleted), zero data loss across restarts, the first-run walkthrough recorded, the `journal_import` migration path exercised, docs; code frozen through the week, blocking fixes before PASS | Native port Phase 4 acceptance / 1.0.0 prerequisite | **planned** — after 0.11.0 |
-| 1.0.0 | Replacement release: the first release whose fresh-install story is "the plugin owns the journal", with honest text-only / capture-opt-in / explicit-migration copy; a release commit only (no functional diff from 0.11.1), npm publication only as a separate owner-confirmed step | The owner's 2026-11-30 replacement goal | **planned** — after 0.11.1's week PASS; not cut |
+| 0.11.0 | Cutover mechanics: `source: owned` auto-selected for a capture-enabled profile with no Dayflow database (an explicit `source` still wins, a present database keeps `dayflow`, a non-capturing profile is unchanged), the three additive capture-status fields (`source`, `dayflow_database_present`, `first_run`), the panel's source segment, the first-run guide **and its two setup actions** (`POST /api/dayflow/capture/enable`, the 19th route, and `POST /api/dayflow/analysis/setup`, the 20th), docs and tests; schema **v10**, commands/tools/skills unchanged, capture/consent defaults unchanged, route set **18 → 20** (two `POST`s) | Native port Phase 4 mechanics | **landed — cut at `v0.11.0` in this release round (the 23rd tag and Release).** It includes the folded 0.10.0 scope (cloud analysis + multi-model selection, option A, provider setup) as well as the cutover mechanics; the tree measures **610** tests / **20** routes / schema v10, and the recorded provider-level real-cloud smoke PASS meets the release gate; no npm publish (separate owner-confirmed step). **The two post-tag client-only first-run fixes and the post-tag feature (feature 3) are not in this tag** (no route/schema/default change; the tagged `v0.11.0` tree keeps both bugs and its 20 routes — [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §0.11.0 post-tag fixes 1–2 and post-tag feature 3): fix 1 keeps the card after its own capture action, fix 2 opens the panel on **insights** on a first run so the card is on screen, and feature 3 is the existing-Dayflow migration onboarding (the **21st** route `POST /api/dayflow/setup/migrate`, 9 `GET` + 12 `POST`, the three additive capture-status fields, and the migration card). All three are **cut in the `v0.11.1` row below** |
+| 0.11.1 | **Install-ready hotfix**: the two post-tag first-run fixes (card visibility after its own action; insights auto-open on a first run) and the existing-Dayflow migration onboarding (the **21st** route `POST /api/dayflow/setup/migrate`, 20 → 21, 9 `GET` + 12 `POST`; the three additive capture-status fields `owned_journal_present` / `owned_activity_count` / `migration_needed`; the **Replace the Dayflow app** card that imports read-only and idempotently and writes `source: owned` + `capture.enabled: true` in one edit); no schema, command, tool, skill, entry point, privacy default, or persisted-state change; **631/631** tests, typecheck/build/`check:package` green | Native port Phase 4 (install-ready cut) | **cut in this release round — the 24th tag and GitHub Release, Latest from the cut.** It is the **install-and-replace installable version**: the first tag whose install carries the fixed two-step first-run walkthrough and the one-click move off the Dayflow app, and the tree the owner's real week validates. The release gate is the folded 0.10.0 scope's recorded provider-level real-cloud smoke PASS (no key; the record may be re-run on the release commit); no npm publish (registry 404, no login — separate owner-confirmed step) |
+| (real week on `v0.11.1`) | **Real-capture validation** (the former 0.11.1 patch, now an activity on the tag): the owner's real week on the tagged `v0.11.1` install-ready tree — a throwaway profile with the Dayflow database absent (`databasePath` pointed at a nonexistent path, or the app's support directory moved aside with a backup — never deleted), zero data loss across restarts, the first-run walkthrough recorded, the `journal_import` migration path exercised, docs; code frozen at the tag, blocking fixes before PASS | Native port Phase 4 acceptance / 1.0.0 prerequisite | **not a tag of its own** — the week runs on `v0.11.1`; a blocking finding during it produces **`v0.11.2`** (the 25th tag) and a re-validated window, shifting `v1.0.0` to the 26th |
+| 1.0.0 | Replacement release: the first release whose fresh-install story is "the plugin owns the journal", with honest text-only / capture-opt-in / explicit one-click-migration copy; a release commit only (no functional diff from `v0.11.1`), npm publication only as a separate owner-confirmed step | The owner's 2026-11-30 replacement goal | **planned** — cut only after the real week on `v0.11.1` PASSes; the 25th tag (the 26th if a blocking fix needed `v0.11.2`); not cut |
 
 Order rationale: 0.11.0 goes first because the flip is small and config-only,
 but it must be **visible** (the panel names the active source and the first-run
 state) and **reversible** (config-first, no schema) before anything records on
-it; 0.11.1 comes second because a default flip is only a claim until a real week
-on the flipped default proves it records without loss — the fixture rehearsal
+it; **0.11.1 comes second as the install-ready tag** — the two first-run fixes
+and the migration onboarding cannot stay untagged while the installed experience
+is what gets validated, so they are cut into the 24th tag first; **the real week
+then runs on `v0.11.1`** because a default flip is only a claim until a week on
+the flipped default proves it records without loss — the fixture rehearsal
 (20/20) is not that evidence; 1.0.0 is last because "installed, it replaces the
 app" is a release claim after validation, not a patch. **The fold is the
 recorded decision, not the fallback any more:** 0.10.0 is never tagged, and
 `v0.11.0` carries both scopes (its hard gate is met by the smoke record), so the
 tags are `v0.11.0` (23rd), `v0.11.1` (24th), and `v1.0.0` (25th).
 
-**The line's tags at this revision: `v0.11.0` — cut in this release round (the
-23rd tag and Release).** Before it the trail was **22 tags / 22 Releases** with
-`v0.9.2` Latest; after the cut it is **23 tags / 23 GitHub Releases** with
-`v0.11.0` Latest. `v0.11.1` would be the 24th and `v1.0.0` the 25th; npm still
-answers **404** (D7 answered, publish not executed). **The post-tag first-run
-fixes and the migration feature add no tag**, so the trail stays **23 tags / 23
-Releases** and `v0.11.0` remains Latest unless the lead decides on a
-hotfix/feature tag (§ above); both fixes and feature 3 are recommended to fold
-into `v0.11.1`.
+**The line's tags at this revision: `v0.11.0` (23rd) and `v0.11.1` (24th) —
+both cut in this release round.** Before the round the trail was **22 tags / 22
+Releases** with `v0.9.2` Latest; after `v0.11.0` it was 23/23; after the
+`v0.11.1` cut it is **24 tags / 24 GitHub Releases** with **`v0.11.1` Latest**
+(`v0.11.0` is the previous tag). `v1.0.0` would be the 25th (the 26th if the
+real week forces `v0.11.2`); npm still answers **404** (D7 answered, publish not
+executed). **The post-tag first-run fixes and the migration feature are cut in
+`v0.11.1`, not separately** — that was the release-round decision (§ above) —
+so the installable tree is the one the owner's real week validates.
 
 **What 1.0.0 can and cannot claim** — the release copy's source: it can claim a
 fresh capture-enabled profile records, analyses (text-only), and reads the
 plugin's own journal with no Dayflow app — from the first-run guide through the
-next morning's standup, reflection, and review queue; it cannot claim pixels, a
-resident menu-bar app, automatic conversion of an existing Dayflow profile, or
-npm availability while the registry answers 404. The replacement runs inside the
+next morning's standup, reflection, and review queue — and that an
+existing-Dayflow user can import their history and switch to the owned journal
+from the panel card in one explicit click (cut in `v0.11.1`); it cannot claim
+pixels, a resident menu-bar app, automatic (un-clicked) conversion of an
+existing Dayflow profile, or npm availability while the registry answers 404.
+The replacement runs inside the
 DSH host, so capture stops when the host stops; that limitation is stated, not
 hidden.
 
 ## Next line (1.0.0)
 
-The 1.0.0 line now **exists as the planned cutover line above (§1.0.x)**: the
-owner's 2026-11-30 replacement goal answered **D10**, and that line's three
-patches (0.11.0 mechanics, 0.11.1 real week, 1.0.0 release) are its plan
+The 1.0.0 line now **exists as the cutover line above (§1.0.x)**: the
+owner's 2026-11-30 replacement goal answered **D10**, and that line's cuts
+(0.11.0 mechanics, the install-ready 0.11.1, the real week on `v0.11.1`, the
+1.0.0 release) are its plan
 ([`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md)). This section keeps the cross-line
 checklist and the engineering-prep record, updated to that goal — the 0.9.x
 line's two functional patches landed without a functional default change, its
-one maintenance patch 0.9.2 changed none of these prerequisites, and the folded
+one maintenance patch 0.9.2 changed none of these prerequisites, the folded
 0.10.0 scope ships in `v0.11.0` with the analysis work D1 and D2's direction
-authorised (option A implemented; its real-cloud smoke PASS is recorded) while
-still changing no capture, import, or cutover default:
+authorised (option A implemented; its real-cloud smoke PASS is recorded), and
+the **install-ready `v0.11.1`** carries the two first-run fixes and the
+migration onboarding while still changing no capture, import, or cutover
+default:
 
-1. **1.0.0 prerequisites (all required):** `v0.11.0` (tagged in this release
-   round) and `v0.11.1` tagged; a
-   **real captured week** on the flipped default (capture on, `source: owned`
+1. **1.0.0 prerequisites (all required):** `v0.11.0` (23rd) and the
+   install-ready `v0.11.1` (24th) tagged in this release round; the
+   **real captured week on `v0.11.1`** (capture on, `source: owned`
    auto-selected, Dayflow database absent for that profile, zero data loss
    across restarts, recorded in `docs/CUTOVER_REHEARSAL.md`); **D10 answered**
    (2026-11-30 — the flip landed in `v0.11.0`, not in 1.0.0); **D2's option A
@@ -1554,15 +1639,16 @@ still changing no capture, import, or cutover default:
    entries), the publish execution itself (D7's reviewed step), and the
    owned-journal write path. **The default flip is no longer on this list** —
    D10 is answered and the flip landed in `v0.11.0`.
-3. **The next action:** engineering runs the remaining cutover steps (0.11.1's
-   real week, then 1.0.0); the owner's remaining
+3. **The next action:** engineering runs the remaining cutover steps (the
+   owner's real week on `v0.11.1`, then 1.0.0); the owner's remaining
    decisions are D11 (only if the image path is wanted) and D2's A/B/C form
    (only if B/C is wanted). The consolidated list, with each question's options,
    safe default, unlocked patch, and the cost of not answering, is
    [`OWNER_DECISIONS.md`](OWNER_DECISIONS.md).
 4. **No 1.0.0 without the week.** `v0.11.0` ships the flip as a pre-1.0 minor
    behind config (cut in this release round), but 1.0.0 — the claim that a fresh
-   install replaces the app — is cut only after 0.11.1 records a PASS week with
+   install replaces the app — is cut only after the real week on `v0.11.1`
+   records a PASS week with
    zero data loss. A failing
    week is a fix patch and another window, never a release.
 
@@ -1571,14 +1657,17 @@ checklist are now scheduled rather than waiting on an answer:
 
 - **The operator runbook** ([`RUNBOOK.md`](RUNBOOK.md)) is written for the
   machine as it is today; 0.11.0 extended it with the first-run setup and the
-  Dayflow→owned conversion, and 0.11.1 records the walkthrough against a real
+  Dayflow→owned conversion, and the real week on `v0.11.1` records the
+  walkthrough against a real
   cutover (the prerequisite that still needs the week).
 - **The rehearsal** ([`CUTOVER_REHEARSAL.md`](CUTOVER_REHEARSAL.md),
-  `npm run rehearsal`, **20/20** fixture checks) already exists; 0.11.1 fills its
+  `npm run rehearsal`, **20/20** fixture checks) already exists; the real week on
+  `v0.11.1` fills its
   real-profile row under `source: owned` and records the week's deviations.
 - **The `dsh dayflow import` CLI is queued after 1.0.0**, not on the cutover
   line: migration already works through the `journal_import` tool plus an
-  explicit `source: owned`/`dayflow: false`, 0.11.1 exercises that path and
+  explicit `source: owned`/`dayflow: false`, the real week on `v0.11.1`
+  exercises that path and
   records it, and the CLI (5 → 6 commands) is convenience whose acceptance
   belongs with the post-release migration story — [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md)
   §4.Q5.
@@ -1659,8 +1748,10 @@ release by itself; the cutover line's plan owns what each of them becomes.
 `v0.9.1` for function (0.9.0's month/week goal and rating surfaces and 0.9.1's
 close-history surface, plus the post-close 0.9.2 compatibility maintenance
 patch), so the current order of work is the 1.0.x cutover
-line the owner's replacement goal opened — `v0.11.0` cut in the 2026-11-30
-release round with the folded 0.10.0 scope, then 0.11.1's real week and 1.0.0
+line the owner's replacement goal opened — `v0.11.0` (23rd) and the
+install-ready `v0.11.1` (24th) cut in the 2026-11-30 release round (the folded
+0.10.0 scope plus the two first-run fixes and the migration onboarding), then
+the owner's real week on `v0.11.1` and 1.0.0
 (§1.0.x) — with D11 and D2's B/C form as post-1.0 topics rather
 than gates for the text-only replacement — not this list; it stays because the
 reasoning still explains why the early work was sequenced that way.*
@@ -1718,8 +1809,9 @@ is answered `cloud`**, **D7 is answered `yes`** (publication authorised, not
 executed), and **D2 is partially answered** (multi-model direction; A/B/C form
 open, with option A implemented and sufficient for the validation week). Those
 answers opened the 0.10.x line — closed by the fold into `v0.11.0` — and, with
-D10, the 1.0.x cutover line above (`v0.11.0` cut in this release round; 0.11.1's
-real week next); D11 is the only decision still gating a product surface, and it
+D10, the 1.0.x cutover line above (`v0.11.0` 23rd and the install-ready
+`v0.11.1` 24th cut in this release round; the real week on `v0.11.1` next, then
+`1.0.0`); D11 is the only decision still gating a product surface, and it
 gates the image line, not the replacement. The
 five release-gating decisions are consolidated, with options, safe defaults, and
 what each unlocks, in

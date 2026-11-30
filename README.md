@@ -17,15 +17,15 @@ cloud analysis.
 
 ![The Dayflow panel in the dsh Web GUI: a month calendar of segmented rings, the week's swim lanes, and one day in full](docs/demo.en.gif)
 
-> **Status:** `v0.11.0` is tagged in this repository and is the latest GitHub
+> **Status:** `v0.11.1` is tagged in this repository and is the latest GitHub
 > Release; the npm registry still answers `404`, so nothing is published — D7
 > authorises a publish, but it is a separate, owner-confirmed step after a tag.
-> `v0.11.0` folds the 0.10.0 cloud analysis work (the optional named
+> `v0.11.1` adds the install-ready fixes and migration onboarding on top of the `v0.11.0` fold of the 0.10.0 cloud analysis work (the optional named
 > `analysis.models` list, D2's A baseline) into the **install-and-replace**
 > cutover mechanics: a capture-enabled profile with no Dayflow database resolves
 > `source: owned`, the capture-status line names the backend and first-run state,
 > and the first-run card can enable native capture and cloud analysis with the
-> host's default model — 21 host Fetch routes, text-only, with capture and
+> host's default model — and an existing Dayflow user can import their history and switch to the owned journal from the same card — 21 host Fetch routes, text-only, with capture and
 > consent still off until the user clicks. Image admission (D11) remains open;
 > the real-week validation and `1.0.0` follow. Install from a checkout; see
 > [CHANGELOG.md](CHANGELOG.md) andInstall from a checkout; see [CHANGELOG.md](CHANGELOG.md) and
@@ -107,7 +107,7 @@ which would need that attachment service, stays deferred while D11 is open.
 ## Install
 
 Nothing is on the npm registry yet — the package name answers `404` — though the line is tagged in
-this repository through `v0.11.0` (`v0.8.0`, `v0.8.1`, `v0.8.4`, `v0.9.0`, `v0.9.1`, `v0.9.2`, `v0.11.0`; the full
+this repository through `v0.11.1` (`v0.8.0`, `v0.8.1`, `v0.8.4`, `v0.9.0`, `v0.9.1`, `v0.9.2`, `v0.11.0`, `v0.11.1`; the full
 trail is in [CHANGELOG.md](CHANGELOG.md)). Install from a checkout: that builds the
 development line described here. After the owner authorises an npm release (D7), run
 `dsh plugin --profile web add dsh-plugin-dayflow`.

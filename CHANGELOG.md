@@ -6,6 +6,40 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-11-30
+
+The install-ready cutover release: the first-run setup card survives its own
+actions, the panel opens on the view that shows it, and an existing Dayflow user
+can migrate without leaving the panel. No schema, command, tool, skill, or
+default change; the npm registry still answers `404`.
+
+### Fixed
+
+- The first-run card no longer disappears after **Start native capture**. It
+  stays until analysis is configured, hides the action already done, and switches
+  to the analysis-only title (**Finish enabling analysis** / **完成分析启用**).
+- The panel opens on **Journal insights** when the capture status reports a first
+  run **or** a pending migration, so the setup card is on screen without the
+  reader having to guess the view; a manual view choice always wins, and a failed
+  status read leaves the month calendar in place.
+
+### Added
+
+- **Existing-Dayflow migration onboarding.** The capture status gains
+  `owned_journal_present`, `owned_activity_count`, and `migration_needed`
+  (Dayflow database present and the owned journal still empty). The twenty-first
+  host route, `POST /api/dayflow/setup/migrate`, imports the Dayflow database
+  read-only and idempotently (about 8 seconds for the 190 MB database on this
+  Mac), then writes `source: 'owned'`, `dayflow: false`, and
+  `capture.enabled: true` through the host's configuration editor in one edit;
+  a failed import writes nothing. The setup card gains a
+  **Replace the Dayflow app** / **迁移并取代 Dayflow app** state with
+  **Import Dayflow history and switch**, then hands off to the existing analysis
+  action after the restart.
+- The suite measures **631/631** (from 610 at `v0.11.0`), with typecheck, build,
+  and `check:package` green; the route set is **21** (nine `GET`, twelve
+  `POST`).
+
 ## [0.11.0] - 2026-11-30
 
 ### Added
@@ -865,7 +899,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   panel payload and routes, panel formatting, and the built client bundle's
   registration contract (67 tests).
 
-[Unreleased]: https://github.com/tailong-wu/dsh-plugin-dayflow/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/tailong-wu/dsh-plugin-dayflow/compare/v0.11.1...HEAD
+[0.11.1]: https://github.com/tailong-wu/dsh-plugin-dayflow/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/tailong-wu/dsh-plugin-dayflow/compare/v0.9.2...v0.11.0
 [0.9.2]: https://github.com/tailong-wu/dsh-plugin-dayflow/compare/v0.9.1...v0.9.2
 [0.9.1]: https://github.com/tailong-wu/dsh-plugin-dayflow/compare/v0.9.0...v0.9.1
