@@ -1,27 +1,33 @@
 # Patch plan: the 0.12.x line — the panel entries install-and-replace still lacks
 
-> Status: **planned line whose first patch is implemented on `main` and nothing
-> is tagged.** This page is the execution plan for the 0.12.x line. This
-> revision adds the owner's **settings UI** requirement as **0.12.1 — Settings
-> view** and renumbers the two remaining entries (**card review → 0.12.2**,
-> **storage → 0.12.3**). It is a **docs-only planning round**: it touches only
-> this page and [`ROADMAP.md`](ROADMAP.md). No code, test, README, CHANGELOG, or
-> other doc changes in this round; no commit, no push, no tag.
+> Status: **three of the four patches are implemented on `main` and nothing is
+> tagged.** This page is the execution plan for the 0.12.x line. **0.12.0**
+> (goal setting), **0.12.1** (the Settings view), and **0.12.2** (card
+> review/edit) are implemented on `main` as **`5918df9`**, **`8be3c6a`**, and
+> **`6fde656`** and are **untagged**; each was documented by the docs round
+> beside it (**`8ad61ca`**, **`41d8ec2`**, **`e6f83be`**). **0.12.3** (storage
+> management) is **still planned**. No 0.12.x release commit, tag object, or
+> GitHub Release exists: the four cuts (**26th–29th**) are all ahead,
+> `v0.11.2` remains the newest tag and GitHub Release Latest, and no cut hash,
+> tag object, or cut date is pre-written in this page or
+> [`ROADMAP.md`](ROADMAP.md).
 >
-> **The baseline is measured.** `main` **`8ad61ca`** (`docs: plan the 0.12
-> panel-entry line and document goal editing`), which carries the **0.12.0
-> goal entry** as its parent commit **`5918df9`** (`feat(panel): add the
-> day-goal editing entry`), package version **0.11.2**, annotated tag
+> **The implementation ladder is measured.** The pre-line baseline at `main`
+> **`2f76fa4`** measured **635/635** tests and **21** routes (**9** `GET` +
+> **12** `POST`); **0.12.0** at **`5918df9`** measured **657/657** tests and
+> **22** routes (**9** + **13**); **0.12.1** at **`8be3c6a`** measured
+> **693/693** tests and **24** method entries over **23** unique paths
+> (**10** + **14**); and **0.12.2** at **`6fde656`** — the current `main`,
+> documented by **`e6f83be`** — measures **723/723** tests, **25** method
+> entries over **24** unique paths (**10** `GET` + **15** `POST`), schema
+> **v10**, **5** slash commands, **23** tools, **8** skills, one panel entry
+> with **four** views, DSH `0.2.2-rc.5` declared and pinned, and
+> `npm run typecheck`, `npm run build`, and `npm run check:package` green on
+> each implementation tree. Package version is still **0.11.2**, annotated tag
 > **`v0.11.2`** and GitHub Release **Latest** (the **25th** tag and Release;
-> the trail is **25 tags / 25 GitHub Releases**), **657/657** tests (measured on
-> this tree), **22** panel routes (**9** `GET` + **13** `POST`), schema **v10**,
-> **5** slash commands, **23** tools, **8** skills, DSH `0.2.2-rc.5` declared
-> and pinned, and `npm run typecheck`, `npm run build`, and
-> `npm run check:package` green on that tree. **The 0.12.0 goal entry is
-> implemented on `main` and is not tagged**: the line's first cut is still
-> ahead, so this page keeps the goal patch's executed scope as the record and
-> its tag as the **26th**. Every count this plan states for a not-yet-cut
-> 0.12.x tree is a **target/budget**, not a measurement.
+> the trail is **25 tags / 25 GitHub Releases**). **Each implemented patch's
+> acceptance list in §3 is met on its own tree**; the cuts' tag objects and
+> cut dates are the only unrecorded facts.
 >
 > **Why the line exists.** The owner's goal is **"装上即取代 Dayflow app"** —
 > *installed, it replaces the Dayflow app* — and on 2026-11-30 that goal
@@ -47,12 +53,12 @@
 >
 > On the same day the owner added a **fourth requirement that is not a parity
 > gap**: **「应该有设置 UI 界面，不用都去 profile 调整」** — *there should be a
-> settings UI; not everything should require editing the profile.* Today the
-> panel's settings surface is three narrow one-click setup writes (capture on,
-> analysis setup, migration); **every other knob** — capture cadence and
-> retention, pause apps and displays, the analysis switches and model pair, the
-> automation schedule, the read backend, and the panel's own five switches — is
-> a profile-patch edit plus a plugin restart. The app has a settings screen; the
+> settings UI; not everything should require editing the profile.* At planning
+> time the panel's settings surface was three narrow one-click setup writes
+> (capture on, analysis setup, migration); **every other knob** — capture cadence
+> and retention, pause apps and displays, the analysis switches and model pair,
+> the automation schedule, the read backend, and the panel's own five switches —
+> was a profile-patch edit plus a plugin restart. The app has a settings screen; the
 > replacement that claims to replace it treats the profile as an installation
 > file, not a settings surface. A week validating a replacement whose every
 > setting still needs a profile edit would validate the wrong product.
@@ -70,16 +76,19 @@
 > **The line is four single-theme patches, one per entry**, each is its own
 > release commit, annotated tag, and GitHub Release:
 > **0.12.0 — goal setting** (owned goal write + `POST /api/dayflow/goals`, the
-> **22nd** route, + the day goal card's edit form; **implemented on `main`
-> `5918df9`, untagged**); **0.12.1 — Settings view** (the panel's **4th view**,
-> `GET` + `POST /api/dayflow/settings` — the **23rd and 24th** method entries —
-> a whitelisted partial profile patch written through the composition's
-> `configEditor`, and no journal write); **0.12.2 — card review/edit** (owned
-> activity update/delete + `POST /api/dayflow/activities`, the **25th** route,
-> + per-card edit and confirmed delete in the day view); **0.12.3 — storage
-> management** (a frames/retention read model, panel storage section,
-> `GET /api/dayflow/storage` and `POST /api/dayflow/storage/prune`, the **26th
-> and 27th** routes). The route set moves **21 → 22 → 24 → 25 → 27**;
+> **22nd** method entry, + the day goal card's edit form; **implemented on
+> `main` `5918df9`, untagged**); **0.12.1 — Settings view** (the panel's **4th
+> view**, `GET` + `POST /api/dayflow/settings` — the **23rd and 24th** method
+> entries — a whitelisted partial profile patch written through the
+> composition's `configEditor`, and no journal write; **implemented on `main`
+> `8be3c6a`, untagged**); **0.12.2 — card review/edit** (owned activity
+> update/delete + `POST /api/dayflow/activities`, the **25th** method entry, +
+> per-card edit and confirmed delete in the day view; **implemented on `main`
+> `6fde656`, untagged**); **0.12.3 — storage management** (a frames/retention
+> read model, panel storage section, `GET /api/dayflow/storage` and
+> `POST /api/dayflow/storage/prune`, the **26th and 27th** method entries;
+> **still planned**). The route set moves **21 → 22 → 24 → 25 → 27 method
+> entries** over **21 → 22 → 23 → 24 → 26 unique paths**;
 > **schema stays v10** (every journal write uses tables the journal already
 > has); commands, tools, and skills stay **5 / 23 / 8** (the two editing tools
 > become dual-backend, no tool is added); the panel still has **one entry**, and
@@ -126,42 +135,55 @@
 > the text-only replacement, D2 option A sufficient, D7 answered but unexecuted,
 > and the real week's seven PASS days.
 >
-> **Nothing on this line is pre-written.** The only measured numbers here are
-> the baseline above, and the only recorded implementation hash is the existing
-> `5918df9` commit the baseline already carries. No 0.12.x release commit, tag
-> object hash, or post-baseline test count appears in this page or in the
-> roadmap's §0.12.x: those are recorded when each patch cuts. **The goal patch's
-> cut records its own measured tree; the settings, card, and storage patches are
+> **Nothing about the cuts is pre-written.** The only measured numbers here are
+> the implementation ladder above and each patch's own tree record, and the
+> only recorded implementation hashes are the six commits named there. No
+> 0.12.x release commit, tag object hash, or cut date appears in this page or in
+> the roadmap's §0.12.x: those are recorded when each patch cuts. The 0.12.0,
+> 0.12.1, and 0.12.2 entries are **implemented on `main`, untagged**, and their
+> acceptance lists are met on their own trees; **the 0.12.3 storage patch is
 > planned only.**
 
 ## 1. Starting point, measured
 
 ### 1.1 The tree
 
-- `main` **`8ad61ca`** (`docs: plan the 0.12 panel-entry line and document goal
-  editing`), whose parent **`5918df9`** (`feat(panel): add the day-goal editing
-  entry`) is the **0.12.0 goal entry implemented on `main`**. Package version
-  **0.11.2**, annotated tag **`v0.11.2`** (the 25th tag) and GitHub Release
-  **Latest**; the trail before it is `v0.11.0` (23rd) and `v0.11.1` (24th) cut
-  in the same release round, with **no `v0.10.0`** (folded into `v0.11.0`).
-- **657/657** tests measured on this tree (the goal entry's suite included);
-  `npm run typecheck`, `npm run build`, and `npm run check:package` green on the
-  cut tree; schema **v10**.
-- Panel: **22** routes, **9** `GET` + **13** `POST` — `GET`
-  `icon`/`day`/`month`/`week`/`insights`/`panel`/`capture/status`/`analysis/status`/`automation/status`
-  and `POST` `capture/pause`/`capture/enable`/`analysis/setup`/`setup/migrate`/`tasks`/`memory`/`reflections`/`tasks/scan`/`tasks/link`/`review`/`tasks/attach`/`tasks/detach`/`goals`.
-- **5** slash commands, **23** tools, **8** skills, one panel entry with three
-  views (month/week, day, journal insights), one client bundle.
-- **The original planning baseline is superseded, not erased.** The first
-  revision of this page was written against `main` `2f76fa4` (635 tests, 21
-  routes, 9 `GET` + 12 `POST`); the goal entry (`5918df9`) and this docs round
-  (`8ad61ca`) landed after it. The counts above are the current baseline; the
-  route arithmetic below starts from **22**, not 21.
+- `main` **`e6f83be`** (`docs: record the card review entry and the final
+  counts`), which closes the three implementation rounds: **`5918df9`**
+  (`feat(panel): add the day-goal editing entry`, 0.12.0), **`8be3c6a`**
+  (`feat(panel): add the settings view for profile configuration`, 0.12.1),
+  and **`6fde656`** (`feat(day): review cards in place on the owned journal`,
+  0.12.2), documented by **`8ad61ca`**, **`41d8ec2`**, and **`e6f83be`**.
+  Package version **0.11.2**, annotated tag **`v0.11.2`** (the 25th tag) and
+  GitHub Release **Latest**; the trail before it is `v0.11.0` (23rd) and
+  `v0.11.1` (24th) cut in the same release round, with **no `v0.10.0`**
+  (folded into `v0.11.0`).
+- **723/723** tests measured on this tree (the three entries' suites
+  included); `npm run typecheck`, `npm run build`, and `npm run check:package`
+  green on each implementation tree (recorded in `CHANGELOG.md` at each docs
+  round); schema **v10**.
+- Panel: **24** unique paths, **25** method entries — **10** `GET` + **15**
+  `POST`. `GET` `icon`/`day`/`month`/`week`/`insights`/`config`/`settings`/
+  `capture/status`/`analysis/status`/`automation/status` and `POST`
+  `settings`/`capture/pause`/`capture/enable`/`analysis/setup`/`setup/migrate`/
+  `tasks`/`memory`/`reflections`/`tasks/scan`/`tasks/link`/`review`/
+  `tasks/attach`/`tasks/detach`/`goals`/`activities`.
+- **5** slash commands, **23** tools, **8** skills, one panel entry with four
+  views (month/week, day, journal insights, Settings), one client bundle.
+- **The planning baseline is superseded, not erased.** The first revision of
+  this page was written against `main` `2f76fa4` (**635/635** tests, **21**
+  routes, 9 `GET` + 12 `POST`); the implementation ladder then measured
+  **657/657** and **22** routes at `5918df9` (0.12.0), **693/693** and **24**
+  method entries over **23** unique paths (10 + 14) at `8be3c6a` (0.12.1), and
+  **723/723** and **25** method entries over **24** unique paths (10 + 15) at
+  `6fde656` (0.12.2, this tree). The route arithmetic below starts from the
+  planning baseline's **21** and climbs the four declared steps.
 
 ### 1.2 Gap (a) — goal setting is read-only on the owned backend (closed on `main`)
 
-- **Status:** implemented on `main` as `5918df9` (untagged). The scope in §3.2
-  is the executed record; its cut is the **26th** tag.
+- **Status:** implemented on `main` as `5918df9` (untagged). Its tree measured
+  **657/657** tests and **22** routes; the acceptance list in §3.2 is the
+  executed record and is met. Its cut is the **26th** tag.
 - The owned read path exists and is already backend-symmetric:
   `dayGoalPayload` dispatches to `ownedDayGoalPayload` / `dayflowDayGoalPayload`
   (`src/queries.ts`), which reads the owned journal's `goals` and
@@ -185,8 +207,12 @@
   the quiet no-goal line; there was no edit control, no form, and no route that
   accepts a goal body.
 
-### 1.3 Gap (b) — card review/edit is bridge-only
+### 1.3 Gap (b) — card review/edit is bridge-only (closed on `main`)
 
+- **Status:** implemented on `main` as `6fde656` (untagged). Its tree measures
+  **723/723** tests and **25** method entries over **24** unique paths; the
+  acceptance list in §3.4 is the executed record and is met. Its cut is the
+  **28th** tag.
 - The app can change a card's title/category and delete a card (its delete also
   removes the card's underlying observations). The plugin's
   `dayflow_update_activity` / `dayflow_delete_activity` tools do both **over the
@@ -208,8 +234,10 @@
   natively deleted card unless the native writes and the importer agree on a
   rule. This line defines that rule (§3.4).
 
-### 1.4 Gap (c) — frame storage has no panel surface
+### 1.4 Gap (c) — frame storage has no panel surface (still open)
 
+- **Status:** **planned — not implemented, not tagged.** This is the line's
+  remaining patch; the scope in §3.5 is the target, not an executed record.
 - Frames are written by the native capture engine under
   `<journal dir>/frames/<YYYY-MM-DD>/…` — by default
   `$DSH_HOME/dayflow/frames/` — with the `screenshots` rows
@@ -231,14 +259,18 @@
   storage), and the app's recordings under
   `~/Library/Application Support/Dayflow` are **never** touched by the plugin —
   a prune may only delete inside the plugin's own frames directory.
-- The retention **value** stops being a profile-only edit once 0.12.1 lands: the
-  Settings view edits `capture.keepFramesDays` (and the analysis/capture/
+- The retention **value** stopped being a profile-only edit when 0.12.1 landed:
+  the Settings view edits `capture.keepFramesDays` (and the analysis/capture/
   automation keys) through `configEditor`; the 0.12.3 storage block reads the
   value and points at that view instead of growing its own form (§3.5).
 
-### 1.5 Gap (d) — no settings surface: every setting is a profile edit
+### 1.5 Gap (d) — no settings surface: every setting is a profile edit (closed on `main`)
 
-- The panel's views are month/week, day, and Journal insights. There is **no
+- **Status:** implemented on `main` as `8be3c6a` (untagged). Its tree measured
+  **693/693** tests and **24** method entries over **23** unique paths; the
+  acceptance list in §3.3 is the executed record and is met. Its cut is the
+  **27th** tag.
+- The panel's views were month/week, day, and Journal insights. There was **no
   settings view**: changing `capture.enabled`, `capture.intervalSeconds`,
   `capture.keepFramesDays`, `capture.pauseApps`, `capture.displays`,
   `analysis.enabled`/`consent`/`provider`/`model(s)`/budgets,
@@ -272,10 +304,11 @@ demands `confirm: true` for a destructive act. The capture status already
 **adds fields additively** across releases (`source`,
 `dayflow_database_present`, `first_run` in 0.11.0; `owned_journal_present`,
 `owned_activity_count`, `migration_needed` in 0.11.1) with no route added. The
-0.12.x journal writes reuse both patterns: **a store module behind a route**, and
+0.12.x journal writes reused both patterns: **a store module behind a route**, and
 **additive contract fields** where the data already rides an existing read. The
 0.12.1 settings patch reuses the **config-write** pattern instead (§1.5): one
-composition-injected callback, one whitelisted patch, one `configEditor.edit`.
+composition-injected callback, one whitelisted patch, one `configEditor.edit` —
+implemented on `main` as `8be3c6a` with no journal write and no config key.
 
 ### 1.7 What this line is not
 
@@ -328,18 +361,20 @@ parameter changes.
    users make must survive an explicit re-import; a native delete must not be
    resurrected (§3.4).
 10. **Tests and docs travel with each patch**, on the existing fake seams — no
-    live model, no macOS permission probe needed for these routes. The
-    baseline is 657; each cut records its own measured total, not a pre-written
-    one.
+    live model, no macOS permission probe needed for these routes. The measured
+    ladder is **635 → 657 → 693 → 723** tests (pre-line, then 0.12.0/0.12.1/
+    0.12.2); a cut still re-records its own measured total rather than copying
+    a plan estimate.
 11. **The route budget is declared per patch and checked at cut** (§4). A patch
     that needs another route updates this page before it ships. The settings
     patch's one path carries two methods and counts as **two** method entries,
     the way the tree counts 9 `GET` + 13 `POST` = 22.
 12. **Release mechanics per patch:** release commit, annotated tag, GitHub
-    Release; no npm publish (registry 404, no login); no tag hash or test count
-    pre-written in either doc. Tags are cut in line order even when a later
-    patch's code lands on `main` before the previous cut (the goal entry already
-    works this way).
+    Release; no npm publish (registry 404, no login); no release-commit hash, tag
+    object, or cut date pre-written in either doc (the implementation trees'
+    measured counts are recorded because they were measured). Tags are cut in
+    line order even when a later patch's code lands on `main` before the previous
+    cut — the three implemented entries already work this way.
 13. **Rollback per patch is a commit revert.** No schema downgrade is involved:
     the owned journals leave rows the shipped read paths already understand
     (goals and goal categories are read by the existing `ownedDayGoalPayload`;
@@ -362,18 +397,19 @@ parameter changes.
 
 | Patch | Entry | Native owned write / surface | Route delta | Panel surface | Schema | Tag |
 | --- | --- | --- | --- | --- | --- | --- |
-| 0.12.0 | Goal setting *(implemented on `main` `5918df9`, untagged)* | save/replace a day's owned goal + its focus/distraction categories | `POST /api/dayflow/goals` — 21 → **22** (9 `GET` + 13 `POST`) | goal card gains an edit form (and an empty-state set-goal action) in the day view | v10 | `v0.12.0` — 26th |
-| 0.12.1 | Settings view | no journal write: the plugin's first **general profile write** — a validated, whitelisted partial patch through the composition-injected `configEditor` | `GET /api/dayflow/settings` + `POST /api/dayflow/settings` — 22 → **24** (10 `GET` + 14 `POST`) | **new 4th view** in the same panel entry: source, capture, analysis, automation, and the five panel switches; save → restart notice | v10 | `v0.12.1` — 27th |
-| 0.12.2 | Card review/edit | update/delete title and/or category; soft-delete a card with its observations; import-protection markers | `POST /api/dayflow/activities` (body action `update` or `delete`) — 24 → **25** (10 `GET` + 15 `POST`) | per-card edit form + inline confirmed delete in the day view; `edits_enabled: true` for owned | v10 | `v0.12.2` — 28th |
-| 0.12.3 | Storage management | frames read model + prune (retention window or everything) under the plugin's frames directory | `GET /api/dayflow/storage` + `POST /api/dayflow/storage/prune` — 25 → **27** (11 `GET` + 16 `POST`) | storage section in Journal insights (counts, bytes, oldest/newest, path, retention read from Settings, last sweep, prune) | v10 | `v0.12.3` — 29th |
+| 0.12.0 | Goal setting *(implemented on `main` `5918df9`, untagged)* | save/replace a day's owned goal + its focus/distraction categories | `POST /api/dayflow/goals` — 21 → **22** method entries (9 `GET` + 13 `POST`) over **22** unique paths | goal card gains an edit form (and an empty-state set-goal action) in the day view | v10 | `v0.12.0` — 26th |
+| 0.12.1 | Settings view *(implemented on `main` `8be3c6a`, untagged)* | no journal write: the plugin's first **general profile write** — a validated, whitelisted partial patch through the composition-injected `configEditor` | `GET /api/dayflow/settings` + `POST /api/dayflow/settings` — 22 → **24** method entries (10 `GET` + 14 `POST`) over **23** unique paths | **new 4th view** in the same panel entry: source, capture, analysis, automation, and the five panel switches; save → restart notice | v10 | `v0.12.1` — 27th |
+| 0.12.2 | Card review/edit *(implemented on `main` `6fde656`, untagged)* | update/delete title and/or category; soft-delete a card with its observations; import-protection markers | `POST /api/dayflow/activities` (body action `update` or `delete`) — 24 → **25** method entries (10 `GET` + 15 `POST`) over **24** unique paths | per-card edit form + inline confirmed delete in the day view; `edits_enabled: true` for owned | v10 | `v0.12.2` — 28th |
+| 0.12.3 | Storage management *(planned — not implemented)* | frames read model + prune (retention window or everything) under the plugin's frames directory | `GET /api/dayflow/storage` + `POST /api/dayflow/storage/prune` — 25 → **27** method entries (11 `GET` + 16 `POST`) over **26** unique paths | storage section in Journal insights (counts, bytes, oldest/newest, path, retention read from Settings, last sweep, prune) | v10 | `v0.12.3` — 29th |
 | (real week) | Real-capture validation | — | — | — | — | activity on `v0.12.3`, not a tag |
 | 1.0.0 | Replacement release | — | — | — | — | `v1.0.0` — 30th, after the week's 7 PASS days (31st if a blocking finding forces `v0.12.4`) |
 
 ### 3.2 0.12.0 — goal setting entry
 
 **Status.** The 0.12.0 goal entry is **implemented on `main` as `5918df9`**
-(untagged at this revision); the scope below is the executed record and its cut
-is the **26th** tag. Its tree is the baseline tree (657/657 tests, 22 routes).
+(untagged at this revision); the scope below is the executed record, its
+acceptance list is met on its tree, and its cut is the **26th** tag. Its tree
+measured **657/657** tests and **22** routes (**9** `GET` + **13** `POST`).
 
 **Goal.** An owned profile can set or replace a day's focus goal from the panel,
 with no Dayflow app; an app-backed profile keeps the bridge; the
@@ -499,7 +535,7 @@ the parameters do not change, so the tool count stays **23**.
 9. Route set measures **22** (9 `GET` + 13 `POST`), schema stays **v10** on the
    written journal, tools/commands/skills stay **23 / 5 / 8**, and the suite,
    typecheck, build, and `check:package` are green. No count is pre-written here;
-   the patch's cut records them. *(Measured on the baseline tree: 657/657.)*
+   the patch's cut records them. *(Measured on its tree: 657/657.)*
 
 **File-level scope.** `src/goals.ts` (new); `src/panel.ts` (route + import);
 `src/panel-contract.ts` (path, request/response, doc); `src/queries.ts`
@@ -523,10 +559,17 @@ revert the patch commit; no data migration; any manual goal row stays in the
 journal and is simply read-only again.
 
 **Tag.** `v0.12.0` — the **26th** tag and GitHub Release, cut only after the
-patch's gates above; no npm publish. The code is on `main` (`5918df9`); the tag
-and its measured counts are recorded at the cut, not here.
+patch's gates above; no npm publish. The code is on `main` (`5918df9`) and its
+tree's measured counts are recorded above; the tag object and cut date are
+recorded at the cut, not here.
 
 ### 3.3 0.12.1 — Settings view (the panel's settings surface)
+
+**Status.** The settings view is **implemented on `main` as `8be3c6a`**
+(untagged at this revision); the scope below is the executed record, its
+acceptance list is met on its tree, and its cut is the **27th** tag. Its tree
+measured **693/693** tests and **24** method entries over **23** unique paths
+(**10** `GET` + **14** `POST`), with the panel at four views.
 
 **Goal.** The installed plugin's own configuration becomes editable from the
 panel: a **fourth view inside the same panel entry** reads the currently
@@ -538,9 +581,10 @@ switches. It is **one new view, one path with two methods, one profile write,
 and no journal write** — no new config key, no schema change, no new host
 service.
 
-**Gap (d), measured (§1.5).** The panel has three views and three narrow config
-writes; every other key is a profile edit plus a restart, and the shipped panel
-has never had a general settings write (the 1.0.x plan's own record states
+**Gap (d), measured (§1.5).** At planning time the panel had three views and
+three narrow config writes; every other key was a profile edit plus a restart,
+and the shipped panel
+had never had a general settings write (the 1.0.x plan's own record states
 "still no general settings write" for the 0.11 line,
 [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §3). The settings view is the
 generalization of the three shipped callbacks: one whitelisted patch, one
@@ -644,8 +688,8 @@ entries).**
 
 - One path constant, `PANEL_SETTINGS_PATH = '/api/dayflow/settings'`, and one
   registration with `methods: ['GET', 'POST']`, branching on `request.method`:
-  the **method count** is what the 22-route baseline counts, so the set moves
-  **22 → 24** (10 `GET` + 14 `POST`), while the unique-path count moves 22 → 23.
+  the **method count** is what the tree's route budget counts, so the set moves
+  **22 → 24** method entries (10 `GET` + 14 `POST`) over 22 → 23 unique paths.
 - `GET` answers `200 { settings, editable }`, using the injected bridge's
   `read`/`editable` when present and the local projection with
   `editable: false` otherwise. It never writes, never restarts, and creates no
@@ -779,7 +823,7 @@ bridge next to `enableCapture`/`setupAnalysis`/`migrateToNative`:
 
 **Acceptance (assertion level).**
 
-1. On the baseline tree (22 routes, three views), `GET /api/dayflow/settings`
+1. On the 0.12.0 tree (22 routes, three views), `GET /api/dayflow/settings`
    answers the resolved settings — defaults included — with `editable: true`
    when the composition injected the bridge, and the read changes **no** file
    (the profile and journal are byte-identical before/after).
@@ -857,10 +901,17 @@ the value); no journal bytes changed, and the pair `source`/`dayflow` is left
 consistent by the patch.
 
 **Tag.** `v0.12.1` — the **27th** tag and GitHub Release, cut after 0.12.0 and
-only after the gates above; no npm publish. Its measured test total and route
-count are recorded at the cut, not here.
+only after the gates above; no npm publish. Its tree's measured test total
+(**693/693**) and route count (**23** unique paths / **24** method entries) are
+recorded above; the tag object and cut date are recorded at the cut, not here.
 
 ### 3.4 0.12.2 — card review/edit entry
+
+**Status.** The card review/edit entry is **implemented on `main` as
+`6fde656`** (untagged at this revision); the scope below is the executed
+record, its acceptance list is met on its tree, and its cut is the **28th**
+tag. Its tree measures **723/723** tests and **25** method entries over **24**
+unique paths (**10** `GET` + **15** `POST`).
 
 **Goal.** An owned profile can change a card's title and category, and delete a
 card (with its observations) from the panel, with no Dayflow app; an app-backed
@@ -1001,9 +1052,15 @@ Deletes are soft, so rollback is a revert plus (if wanted) a hand reset of
 additive and documented; dayflow profiles are unchanged.
 
 **Tag.** `v0.12.2` — the **28th** tag and GitHub Release, after the gates; no npm
-publish.
+publish. Its tree's measured counts (**723/723** tests, **24** unique paths /
+**25** method entries) are recorded above; the tag object and cut date are
+recorded at the cut, not here.
 
 ### 3.5 0.12.3 — storage management entry
+
+**Status.** **Planned — not implemented and not tagged.** This is the line's
+one remaining patch; the scope below is the target, cut last as the **29th**
+tag, and none of its routes or surface exists on `main` yet.
 
 **Goal.** The panel shows what the plugin's own frame storage is using and lets
 the user prune it — with an explicit confirmation — natively on the owned
@@ -1143,7 +1200,8 @@ and analysis skip bookkeeping keep working. Rollback: revert the patch (the
 routes disappear; deleted frames stay deleted); no schema downgrade.
 
 **Tag.** `v0.12.3` — the **29th** tag and GitHub Release, after the gates; no npm
-publish.
+publish. Not cut: the patch is planned and its measured counts are recorded by
+the cut.
 
 ### 3.6 The real week, on the 0.12.x tree (activity on `v0.12.3`, not a tag)
 
@@ -1171,26 +1229,37 @@ not by a code change, but because no seven-day window has been spent on
 
 ## 4. Route, schema, and count budget
 
-| After patch | Routes | `GET` | `POST` | Schema | Tools | Commands | Skills | Views / entries |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| baseline `main` `8ad61ca` (0.12.0 code on `main`, untagged) | 22 | 9 | 13 | v10 | 23 | 5 | 8 | 3 / 1 |
-| 0.12.0 cut | 22 | 9 | 13 | v10 | 23 | 5 | 8 | 3 / 1 |
-| 0.12.1 | **24** | 10 | 14 | v10 | 23 | 5 | 8 | **4 / 1** |
-| 0.12.2 | **25** | 10 | 15 | v10 | 23 | 5 | 8 | 4 / 1 |
-| 0.12.3 | **27** | 11 | 16 | v10 | 23 | 5 | 8 | 4 / 1 |
+Measured implementation ladder — each row is a git state, not a cut:
 
-The two 0.12.3 routes are deliberate: a read that walks the frames directory must
-not ride the mount-time capture-status probe (fix 2's mount-time read), and a
-destructive write must not be a `GET` or a body mode of the storage read. The
-0.12.1 settings path is deliberately **one path with two methods**: a settings
-read and a settings write are the same resource, and the method count (not the
-path count) is what the tree's route budget counts, so 0.12.1 measures **24
-method entries over 23 unique paths** (the plugin test's route-set assertion
-lists the 23 paths). There is no third settings
-route for retention: `capture.keepFramesDays` is edited by the same view, so the
-storage patch stays a read plus a prune.
+| Tree / state | Tests | Unique paths | Methods | `GET` | `POST` | Schema | Tools | Commands | Skills | Views / entries |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| pre-line `main` `2f76fa4` (planning baseline) | 635 | 21 | 21 | 9 | 12 | v10 | 23 | 5 | 8 | 3 / 1 |
+| 0.12.0 implemented on `main` `5918df9` (untagged) | **657** | 22 | 22 | 9 | 13 | v10 | 23 | 5 | 8 | 3 / 1 |
+| 0.12.1 implemented on `main` `8be3c6a` (untagged) | **693** | 23 | **24** | 10 | 14 | v10 | 23 | 5 | 8 | **4 / 1** |
+| 0.12.2 implemented on `main` `6fde656` / current `main` `e6f83be` (untagged) | **723** | 24 | **25** | 10 | 15 | v10 | 23 | 5 | 8 | 4 / 1 |
+| 0.12.3 (planned, then cut) | — | **26** | **27** | 11 | 16 | v10 | 23 | 5 | 8 | 4 / 1 |
+
+The cuts for 0.12.0, 0.12.1, and 0.12.2 add no code beyond the implementation
+trees above; each cut records (re-measures) its own tree, and all four cuts are
+still ahead (the 26th–29th tags), so no cut's test total is pre-written.
+0.12.3's code is the one patch still ahead. The two 0.12.3 routes are
+deliberate: a read that walks the frames directory must not ride the
+mount-time capture-status probe (fix 2's mount-time read), and a destructive
+write must not be a `GET` or a body mode of the storage read. The 0.12.1
+settings path is deliberately **one path with two methods**: a settings read and
+a settings write are the same resource, and the method count (not the path
+count) is what the tree's route budget counts, so 0.12.1 measured **24 method
+entries over 23 unique paths** (the plugin test's route-set assertion lists the
+23 paths) and the current `main` measures **25 method entries over 24 unique
+paths**. There is no third settings route for retention:
+`capture.keepFramesDays` is edited by the same view, so the storage patch stays
+a read plus a prune.
 
 ## 5. Risks and mitigations, ranked
+
+The three implemented patches carry their listed mitigations on `main` (R1,
+R3–R8, R10–R12); **R2, R9, and R13 belong to 0.12.3 and remain ahead of its
+cut.**
 
 1. **Re-import undoes native card review (R1, 0.12.2).** The importer updates
    existing rows from the app's row. Mitigation: the `_local_edit` /
@@ -1291,9 +1360,10 @@ A patch is done only when all of these hold on its tree:
    `TOOLS.md` (the two editing tools' backend rule), `CONFIGURATION.md` where the
    patch reads or writes config (for 0.12.1 the settings view as the alternative
    to a profile edit), `README.md`/`README.zh.md` and `CHANGELOG.md`, this
-   plan's section marked **landed at its tag** only after the cut, and
-   `ROADMAP.md`'s §0.12.x row updated with the measured counts and the tag —
-   **never pre-written**.
+   plan's section marked **implemented on `main`** while the tree is untagged and
+   **landed at its tag** only after the cut, and `ROADMAP.md`'s §0.12.x row
+   updated with the measured counts and the tag — **the tag never
+   pre-written**.
 6. The release commit is made, the annotated tag cut, and the GitHub Release
    published; no npm publish; no secret, frame content, card title, or profile
    path appears in a committed record. For 0.12.1 the same rule applies to the
@@ -1311,12 +1381,18 @@ A patch is done only when all of these hold on its tree:
   `v0.11.2` (25th) stays Latest until `v0.12.0` is cut. A blocking finding
   during the week adds `v0.12.4` (30th, with 1.0.0 then 31st); no other patch is
   planned on the line.
+- **State at this revision:** **0.12.0, 0.12.1, and 0.12.2 are implemented on
+  `main` (`5918df9`, `8be3c6a`, `6fde656`) and untagged; 0.12.3 is planned.**
+  No 0.12.x tag, release commit, or Release exists, so the order above is
+  entirely ahead: the four cuts are cut in line order after the remaining
+  storage patch lands; a cut does not renumber or reorder because its code is
+  already on `main`.
 - **Why this order:** goals first — it is the smallest native-write patch and it
   proves the owned-write plumbing (store, route, dual backend, inline form) on a
   non-destructive act, and it is already on `main`; settings second — it is the
   one patch with no journal write and no schema surface, it proves the general
   config-write path (validated patch, composition callback, restart notice) and
-  the fourth-view framework, and it must land **before** storage, whose block
+  the fourth-view framework, and it had to land **before** storage, whose block
   reads `capture.keepFramesDays` and points at the settings view instead of
   growing a form; cards third — it is the entry with the import-consistency rule
   and the first destructive act, and it builds on the goal patch's route and form
