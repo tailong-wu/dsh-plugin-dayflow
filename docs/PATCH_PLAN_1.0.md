@@ -161,12 +161,14 @@
 > reachability fix (fix 2)** is recorded (§0.11.0 post-tag fix 2) — the panel
 > opens on the **month** calendar, but the first-run card lives only in
 > **Journal insights**, so a fresh profile could open the panel and never see its
-> setup card without guessing the third view; the fix selects **insights** while
-> the capture-status read reports `first_run` and the reader has not switched
-> views themselves, leaves the reader's own choice alone, and fails silently, as
-> a **second client-only change on `main`, untagged**, with no new route, view,
-> entry, copy, or default. **The two fixes land together (current tree 618/618) and fold into 0.11.1**
-> (or into 1.0.0 if the fold point moves); neither is tagged separately.
+> setup card without guessing the third view; a mount-time read of the existing
+> capture status selects **insights** when it reports `first_run` and the reader
+> has not switched views themselves, the reader's own choice is never overridden,
+> and a failed probe stays silent — as a **second client-only change on `main`,
+> untagged**, one extra read of an existing route but no new route, view, entry,
+> copy, or default. **The two fixes land together and fold into 0.11.1** (or into
+> 1.0.0 if the fold point moves); neither is tagged separately, and the combined
+> tree measures **618/618**.
 
 ## 1. Starting point, measured
 
@@ -641,10 +643,10 @@ lead decides, no tag is created and no version moves.
       route/payload/schema/default change is made (**20** routes, schema **v10**,
       `capture.enabled: false`, `analysis.consent: 'none'`); the only added traffic
       is one mount-time read of the existing capture-status route.
-- [ ] Suite green: the fix-1 tree's **616/616** plus the two `shouldOpenSetup`
-      cases and the bundle test's injected-reader assertions (the exact count is
-      re-measured when the two fixes are folded into 0.11.1), with
-      `npm run typecheck`, `npm run build`, and `npm run check:package` green.
+- [ ] Suite green (**618/618** on the two-fix tree: fix 1's 616 plus the two
+      `shouldOpenSetup` cases and the bundle test's injected-reader assertions),
+      with `npm run typecheck`, `npm run build`, and `npm run check:package`
+      green.
 - [ ] Not tagged: `package.json` **0.11.0**, `v0.11.0` still the Latest tag and
       Release, and both fixes recorded as on `main`, untagged, in
       [`ROADMAP.md`](ROADMAP.md) §1.0.x and [`PANEL.md`](PANEL.md)

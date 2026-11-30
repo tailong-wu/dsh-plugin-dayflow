@@ -148,16 +148,20 @@ card placed at its time and tinted with its category colour.
   no header button, and no second entry point, and its state is derived from the
   host's two status reads on every render, never persisted.
 - The panel opens on the **month** calendar and the card lives only in
-  **Journal insights**, so a first-run profile is taken to that view: while the
-  capture-status read reports `first_run` true and the reader has not switched
-  views themselves, the panel selects **Journal insights**, so the card is the
-  first thing on screen. The reader's own switch — to **Month**, **Week**, or
-  **Journal insights** — wins and is never overridden for the rest of the panel
-  session; a failed capture-status read leaves the month calendar in place with
-  no error from this behaviour; and no view preference is stored, so the default
-  view is still month and a profile that is not on its first run opens on month
-  as before. It is a selection inside the existing three views: no tab, header
-  control, entry point, route, copy, or persisted setting is added.
+  **Journal insights**, so a first-run profile is taken to that view. The panel
+  reads the existing capture status once at mount; when it reports `first_run`
+  true and the reader has not switched views themselves, the panel selects
+  **Journal insights**, so the card is on screen without a click. The probe never
+  blocks the first paint, and the reader's own switch — to **Month**, **Week**,
+  or **Journal insights** — wins and is never overridden for the rest of the
+  panel session. A failed capture-status read leaves the month calendar in place
+  with no error from this behaviour, and a host whose status predates the
+  `first_run` field keeps month as well; no view preference is stored, so the
+  default view is still month and a profile that is not on its first run opens
+  on month as before. It is a selection inside the existing three views: no tab,
+  header control, entry point, route, copy, or persisted setting is added, and
+  the one added request is a mount-time read of the existing capture-status
+  route.
 - The card lists the four setup acts — the macOS Screen Recording permission,
   `capture.enabled`, `analysis.consent` with a provider/model pair, and the
   automatic switch of the source to the owned journal once no Dayflow database
