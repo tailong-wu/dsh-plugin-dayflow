@@ -22,6 +22,7 @@ import { Config, resolveConfig } from '../src/config.js';
 import type { CaptureConfig, ResolvedConfig } from '../src/config.js';
 import { dayWindowContaining } from '../src/day.js';
 import { openJournal } from '../src/journal.js';
+import { defaultFramesDirectory } from '../src/paths.js';
 
 /** One throwaway journal + frames tree. */
 interface TestCase {
@@ -300,6 +301,28 @@ test('a captured frame is written privately and recorded in the journal', async 
   assert.equal(status.lastOutcome, 'stored');
   assert.equal(status.lastSkipReason, undefined);
   assert.equal(status.lastError, undefined);
+});
+
+test('the engine defaults to the shared frames directory helper', async () => {
+  const testCase = freshCase();
+  const { provider } = makeProvider(sequence(makeFrame()));
+  // No explicit framesDirectory: the engine must fall back to the one shared
+  // definition the storage read and prune also walk, so writer and reader cannot
+  // disagree about where the frames are.
+  const engine = new CaptureEngine({
+    journalPath: testCase.journalPath,
+    provider,
+    config: configFor(),
+    now: () => new Date(NOW.getTime()),
+  });
+
+  assert.equal(defaultFramesDirectory(testCase.journalPath), testCase.framesDirectory);
+  assert.equal(await engine.captureOnce(), 'stored');
+  assert.equal(
+    frameFiles(defaultFramesDirectory(testCase.journalPath)).length,
+    1,
+    'the frame landed in the helper’s directory',
+  );
 });
 
 // ---------------------------------------------------------------------------

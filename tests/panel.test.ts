@@ -4,15 +4,17 @@
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import type { Server, Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 
+import { recordScreenshotRow } from '../src/capture/state.js';
 import { formatDayKey, dayWindowContaining } from '../src/day.js';
 import { importDayflowDatabase, openJournal } from '../src/journal.js';
+import { defaultFramesDirectory } from '../src/paths.js';
 import { addMemoryClaim, supersedeMemoryClaim } from '../src/memory.js';
 import {
   PANEL_ACTIVITIES_PATH,
@@ -33,6 +35,8 @@ import {
   PANEL_REVIEW_DECIDE_PATH,
   PANEL_SETTINGS_PATH,
   PANEL_SETUP_MIGRATE_PATH,
+  PANEL_STORAGE_PATH,
+  PANEL_STORAGE_PRUNE_PATH,
   PANEL_TASK_ADD_PATH,
   PANEL_TASK_ATTACH_PATH,
   PANEL_TASK_DETACH_PATH,
@@ -55,6 +59,8 @@ import type {
   PanelGoalSetResponse,
   PanelInsights,
   PanelMonth,
+  PanelStoragePruneResponse,
+  PanelStorageResponse,
   PanelWeek,
 } from '../src/panel-contract.js';
 import type { ResolvedConfig } from '../src/config.js';
@@ -326,19 +332,32 @@ test('the day route answers JSON and rejects an impossible date', async () => {
       PANEL_TASK_DETACH_PATH,
       PANEL_SETUP_MIGRATE_PATH,
       PANEL_SETTINGS_PATH,
+      PANEL_STORAGE_PATH,
+      PANEL_STORAGE_PRUNE_PATH,
     ].sort(),
   );
 
-  // Twenty-four exact paths carry the twenty-five routes of this patch: the
+  // Twenty-six exact paths carry the twenty-seven routes of this patch: the
   // settings path owns both a GET and a POST, and every other path owns one
-  // method. The split stays at ten reads and fifteen writes.
+  // method. The split is eleven reads and sixteen writes: the storage read is the
+  // newest GET and the storage prune its write.
   const methodRoutes = [...routes.values()].flatMap((route) =>
     route.methods.map((method) => `${method} ${route.path}`),
   );
-  assert.equal(routes.size, 24);
-  assert.equal(methodRoutes.length, 25);
-  assert.equal(methodRoutes.filter((entry) => entry.startsWith('GET ')).length, 10);
-  assert.equal(methodRoutes.filter((entry) => entry.startsWith('POST ')).length, 15);
+  assert.equal(routes.size, 26);
+  assert.equal(methodRoutes.length, 27);
+  assert.equal(methodRoutes.filter((entry) => entry.startsWith('GET ')).length, 11);
+  assert.equal(methodRoutes.filter((entry) => entry.startsWith('POST ')).length, 16);
+
+  const storage = routes.get(PANEL_STORAGE_PATH);
+  assert.ok(storage);
+  assert.deepEqual([...storage.methods], ['GET']);
+  assert.equal(storage.requestBody, 'buffered');
+
+  const storagePrune = routes.get(PANEL_STORAGE_PRUNE_PATH);
+  assert.ok(storagePrune);
+  assert.deepEqual([...storagePrune.methods], ['POST']);
+  assert.equal(storagePrune.requestBody, 'buffered');
 
   const settings = routes.get(PANEL_SETTINGS_PATH);
   assert.ok(settings);
@@ -1873,4 +1892,255 @@ test('an analysis setup without a composition callback explains the profile edit
   assert.match(body.error, /cannot save plugin configuration/);
   assert.match(body.error, /analysis\.consent/);
   assert.match(body.error, /analysis\.model/);
+});
+
+// ---------------------------------------------------------------------------
+// Storage management: the lazy read route and the confirmed cleanup route
+// ---------------------------------------------------------------------------
+
+/** A throwaway directory for the storage route cases, with its own frames tree. */
+const storageCases = mkdtempSync(join(tmpdir(), 'dsh-dayflow-panel-storage-'));
+after(() => {
+  rmSync(storageCases, { recursive: true, force: true });
+});
+
+let storageCounter = 0;
+
+/** One journal and its own frames directory, so cases cannot see each other's files. */
+function storageCase(label: string): { journalPath: string; framesDirectory: string } {
+  storageCounter += 1;
+  const directory = join(storageCases, `${label}-${storageCounter}`);
+  mkdirSync(directory, { recursive: true });
+  const journalPath = join(directory, 'journal.sqlite');
+  return { journalPath, framesDirectory: defaultFramesDirectory(journalPath) };
+}
+
+/** The capture config these storage cases resolve; a short retention stays visible. */
+function storageRuntime(journalPath: string, keepFramesDays = 2): ReturnType<typeof makeRuntime> {
+  return makeRuntime('/nonexistent/dayflow/chunks.sqlite', {
+    journalPath,
+    source: 'owned',
+    dayflow: false,
+    capture: {
+      enabled: true,
+      intervalSeconds: 45,
+      idleSeconds: 120,
+      maxFramesPerDay: 1200,
+      keepFramesDays,
+      retentionCheckMinutes: 15,
+      pauseApps: [],
+      displays: 'main',
+    },
+  });
+}
+
+/** Write one frame file under a day directory and force its mtime. */
+function writePanelFrame(
+  framesDirectory: string,
+  day: string,
+  name: string,
+  bytes: number,
+  mtime?: Date,
+): string {
+  const directory = join(framesDirectory, day);
+  mkdirSync(directory, { recursive: true, mode: 0o700 });
+  const filePath = join(directory, name);
+  writeFileSync(filePath, Buffer.alloc(bytes, 7), { mode: 0o600 });
+  if (mtime !== undefined) utimesSync(filePath, mtime, mtime);
+  return filePath;
+}
+
+/** Seed one native screenshot row the way the capture engine writes it. */
+function seedStorageRow(
+  journalPath: string,
+  input: { key: string; day: string; filePath: string; bytes: number; capturedAt: number },
+): void {
+  const db = openJournal(journalPath);
+  try {
+    recordScreenshotRow(db, {
+      sourceKey: input.key,
+      capturedAt: input.capturedAt,
+      day: input.day,
+      filePath: input.filePath,
+      fileSize: input.bytes,
+    });
+  } finally {
+    db.close();
+  }
+}
+
+/** GET the storage read route the way the panel's Storage block does. */
+function fetchStorage(routes: Map<string, RegisteredRoute>): Promise<Response> {
+  const route = routes.get(PANEL_STORAGE_PATH);
+  assert.ok(route, `route ${PANEL_STORAGE_PATH} is not registered`);
+  return route.fetch(new Request(`http://127.0.0.1${PANEL_STORAGE_PATH}`));
+}
+
+/** The pointer state of every screenshot row, for the cleanup assertions. */
+function storageRowPointers(journalPath: string): { file_path: unknown; file_size: unknown }[] {
+  const db = openJournal(journalPath);
+  try {
+    return db
+      .prepare('SELECT file_path, file_size FROM screenshots ORDER BY id')
+      .all() as { file_path: unknown; file_size: unknown }[];
+  } finally {
+    db.close();
+  }
+}
+
+test('the storage route reads the frames on disk and the native journal rows', async () => {
+  const { journalPath, framesDirectory } = storageCase('storage-read');
+  const window = dayWindowContaining(new Date());
+  const today = window.dayKey;
+  const oldDay = shiftDayKey(today, -3);
+  const now = Date.now();
+  const todayCapturedAt = Math.max(window.start.getTime() + 60_000, now - 60 * 60 * 1000);
+
+  const todayPath = writePanelFrame(framesDirectory, today, 'today.jpg', 40, new Date(now));
+  const oldPath = writePanelFrame(framesDirectory, oldDay, 'old.jpg', 60, new Date(now - 4 * 86_400_000));
+  seedStorageRow(journalPath, { key: 'today', day: today, filePath: todayPath, bytes: 40, capturedAt: todayCapturedAt });
+  seedStorageRow(journalPath, { key: 'old', day: oldDay, filePath: oldPath, bytes: 60, capturedAt: now - 4 * 86_400_000 });
+
+  const response = await fetchStorage(fakeHost(storageRuntime(journalPath)));
+
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('content-type'), 'application/json; charset=utf-8');
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  const payload = (await response.json()) as PanelStorageResponse;
+  assert.equal(payload.storage.directory, framesDirectory);
+  assert.equal(payload.storage.exists, true);
+  assert.deepEqual(payload.storage.frames, { files: 2, bytes: 100, day_directories: 2 });
+  assert.deepEqual(payload.storage.journal, { native_rows: 2, rows_with_files: 2 });
+  assert.equal(payload.storage.frames_today, 1, 'the storage number agrees with the capture strip');
+  assert.equal(payload.storage.retention.keep_frames_days, 2);
+  assert.equal(payload.storage.retention.retention_check_minutes, 15);
+  assert.ok(payload.storage.oldest_captured_at !== undefined);
+  assert.ok(payload.storage.newest_captured_at !== undefined);
+});
+
+test('the storage route reads a missing directory as zeros and creates nothing', async () => {
+  const { journalPath, framesDirectory } = storageCase('storage-missing');
+
+  const response = await fetchStorage(fakeHost(storageRuntime(journalPath)));
+
+  assert.equal(response.status, 200);
+  const payload = (await response.json()) as PanelStorageResponse;
+  assert.equal(payload.storage.exists, false);
+  assert.deepEqual(payload.storage.frames, { files: 0, bytes: 0, day_directories: 0 });
+  assert.deepEqual(payload.storage.journal, { native_rows: 0, rows_with_files: 0 });
+  assert.equal(payload.storage.frames_today, 0);
+  assert.equal(payload.storage.oldest_captured_at, undefined);
+  assert.equal(payload.storage.newest_captured_at, undefined);
+  assert.equal(existsSync(journalPath), false, 'the read never creates the journal');
+  assert.equal(existsSync(framesDirectory), false, 'the read never creates the frames directory');
+});
+
+test('the prune route deletes every frame after confirm and answers the fresh read', async () => {
+  const { journalPath, framesDirectory } = storageCase('storage-prune-all');
+  const today = dayWindowContaining(new Date()).dayKey;
+  const yesterday = shiftDayKey(today, -1);
+  const now = Date.now();
+  const firstPath = writePanelFrame(framesDirectory, today, 'first.jpg', 40);
+  const secondPath = writePanelFrame(framesDirectory, yesterday, 'second.jpg', 60, new Date(now - 86_400_000));
+  seedStorageRow(journalPath, { key: 'first', day: today, filePath: firstPath, bytes: 40, capturedAt: now });
+  seedStorageRow(journalPath, {
+    key: 'second',
+    day: yesterday,
+    filePath: secondPath,
+    bytes: 60,
+    capturedAt: now - 86_400_000,
+  });
+
+  const routes = fakeHost(storageRuntime(journalPath));
+  const response = await postJson(routes, PANEL_STORAGE_PRUNE_PATH, { mode: 'all', confirm: true });
+
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('content-type'), 'application/json; charset=utf-8');
+  const payload = (await response.json()) as PanelStoragePruneResponse;
+  assert.equal(payload.prune.mode, 'all');
+  assert.deepEqual(payload.prune.removed, { files: 2, bytes: 100 });
+  assert.deepEqual(payload.prune.kept, { files: 0, bytes: 0 });
+  assert.deepEqual(payload.prune.removed_days, [today, yesterday].sort());
+  // The answer carries the fresh read, so the panel re-renders in one round trip.
+  assert.deepEqual(payload.storage.frames, { files: 0, bytes: 0, day_directories: 0 });
+  assert.deepEqual(payload.storage.journal, { native_rows: 2, rows_with_files: 0 });
+  assert.deepEqual(readdirSync(framesDirectory), []);
+  // The rows stay; only their frame pointers are cleared.
+  assert.equal(storageRowPointers(journalPath).length, 2);
+  for (const row of storageRowPointers(journalPath)) {
+    assert.equal(row.file_path, null);
+    assert.equal(row.file_size, null);
+  }
+
+  const second = await postJson(routes, PANEL_STORAGE_PRUNE_PATH, { mode: 'all', confirm: true });
+  assert.equal(second.status, 200);
+  const secondPayload = (await second.json()) as PanelStoragePruneResponse;
+  assert.deepEqual(secondPayload.prune.removed, { files: 0, bytes: 0 });
+  assert.deepEqual(secondPayload.prune.removed_days, []);
+});
+
+test('the prune route deletes only frames older than the retention window', async () => {
+  const { journalPath, framesDirectory } = storageCase('storage-prune-retention');
+  const today = dayWindowContaining(new Date()).dayKey;
+  const oldDay = shiftDayKey(today, -5);
+  const now = Date.now();
+  const recentPath = writePanelFrame(framesDirectory, today, 'recent.jpg', 40, new Date(now - 60 * 60 * 1000));
+  const oldPath = writePanelFrame(framesDirectory, oldDay, 'old.jpg', 60, new Date(now - 5 * 86_400_000));
+  seedStorageRow(journalPath, { key: 'recent', day: today, filePath: recentPath, bytes: 40, capturedAt: now });
+  seedStorageRow(journalPath, { key: 'old', day: oldDay, filePath: oldPath, bytes: 60, capturedAt: now - 5 * 86_400_000 });
+
+  const response = await postJson(fakeHost(storageRuntime(journalPath)), PANEL_STORAGE_PRUNE_PATH, {
+    mode: 'retention',
+    confirm: true,
+  });
+
+  assert.equal(response.status, 200);
+  const payload = (await response.json()) as PanelStoragePruneResponse;
+  assert.deepEqual(payload.prune.removed, { files: 1, bytes: 60 });
+  assert.deepEqual(payload.prune.kept, { files: 1, bytes: 40 });
+  assert.deepEqual(payload.prune.removed_days, [oldDay]);
+  assert.deepEqual(payload.storage.frames, { files: 1, bytes: 40, day_directories: 1 });
+  assert.equal(existsSync(recentPath), true);
+  assert.equal(existsSync(oldPath), false);
+});
+
+test('the prune route refuses a missing confirmation or an unknown mode and deletes nothing', async () => {
+  const { journalPath, framesDirectory } = storageCase('storage-prune-refused');
+  const today = dayWindowContaining(new Date()).dayKey;
+  const path = writePanelFrame(framesDirectory, today, 'keep.jpg', 25);
+  seedStorageRow(journalPath, { key: 'keep', day: today, filePath: path, bytes: 25, capturedAt: Date.now() });
+  const routes = fakeHost(storageRuntime(journalPath));
+
+  for (const body of [
+    JSON.stringify({ mode: 'all' }),
+    JSON.stringify({ mode: 'all', confirm: false }),
+    JSON.stringify({ mode: 'nonsense', confirm: true }),
+  ]) {
+    const response = await postJson(routes, PANEL_STORAGE_PRUNE_PATH, body);
+    assert.equal(response.status, 400, `${body} is invalid input`);
+    assert.equal(response.headers.get('content-type'), 'application/json; charset=utf-8');
+    const error = (await response.json()) as { error: string };
+    assert.match(error.error, /Nothing was/);
+  }
+
+  assert.equal(existsSync(path), true, 'a refused cleanup deletes nothing');
+  assert.equal(storageRowPointers(journalPath)[0]?.file_path, path);
+});
+
+test('the prune route answers 503 when the frames path cannot be walked', async () => {
+  const { journalPath, framesDirectory } = storageCase('storage-broken');
+  // The parent directory exists (the journal path is beside it), but the frames
+  // path is a regular file: walking it is a filesystem failure, not a no-op.
+  writeFileSync(framesDirectory, 'not a directory');
+
+  const response = await postJson(fakeHost(storageRuntime(journalPath)), PANEL_STORAGE_PRUNE_PATH, {
+    mode: 'all',
+    confirm: true,
+  });
+
+  assert.equal(response.status, 503);
+  assert.equal(response.headers.get('content-type'), 'application/json; charset=utf-8');
+  const body = (await response.json()) as PanelError;
+  assert.equal(typeof body.error, 'string');
+  assert.equal(existsSync(framesDirectory), true);
 });

@@ -37,6 +37,8 @@ import {
   PANEL_REVIEW_DECIDE_PATH,
   PANEL_SETTINGS_PATH,
   PANEL_SETUP_MIGRATE_PATH,
+  PANEL_STORAGE_PATH,
+  PANEL_STORAGE_PRUNE_PATH,
   PANEL_TASK_ADD_PATH,
   PANEL_TASK_ATTACH_PATH,
   PANEL_TASK_DETACH_PATH,
@@ -612,15 +614,16 @@ test('the insights route coexists with the other panel routes and answers JSON',
   const runtime = makeRuntime('/nonexistent/dayflow/chunks.sqlite', { journalPath });
   const routes = fakeHost(runtime);
 
-  // The twenty-five method entries over twenty-four unique paths share the
-  // registry without replacing each other: ten reads and fifteen writes. The
+  // The twenty-seven method entries over twenty-six unique paths share the
+  // registry without replacing each other: eleven reads and sixteen writes. The
   // writes back the inline add rows, the post-add history scan/link pair, the
   // native capture enable and pause routes, the first-run analysis setup, the
   // existing-Dayflow migration, the interactive-insights writes (review
-  // decision, attach, detach), the native day-goal set, and the native card
-  // update/delete. The Settings route is the one path that owns both methods:
-  // its GET serves the resolved configuration and its POST saves one partial
-  // patch.
+  // decision, attach, detach), the native day-goal set, the native card
+  // update/delete, and the confirmed frame cleanup. The reads gain the lazy
+  // frame-storage read. The Settings route is the one path that owns both
+  // methods: its GET serves the resolved configuration and its POST saves one
+  // partial patch.
   const readPaths = [
     PANEL_DAY_PATH,
     PANEL_MONTH_PATH,
@@ -631,6 +634,7 @@ test('the insights route coexists with the other panel routes and answers JSON',
     PANEL_CAPTURE_STATUS_PATH,
     PANEL_ANALYSIS_STATUS_PATH,
     PANEL_AUTOMATION_STATUS_PATH,
+    PANEL_STORAGE_PATH,
   ];
   const writePaths = [
     PANEL_TASK_ADD_PATH,
@@ -647,6 +651,7 @@ test('the insights route coexists with the other panel routes and answers JSON',
     PANEL_TASK_DETACH_PATH,
     PANEL_GOAL_SET_PATH,
     PANEL_ACTIVITIES_PATH,
+    PANEL_STORAGE_PRUNE_PATH,
   ];
   const readWritePaths = [PANEL_SETTINGS_PATH];
   assert.deepEqual([...routes.keys()].sort(), [...readPaths, ...writePaths, ...readWritePaths].sort());

@@ -7,7 +7,7 @@
  */
 
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 /** Directory the Dayflow Mac app stores its local data in. */
 export function dayflowDataDir(): string {
@@ -37,4 +37,18 @@ export function journalDataDir(home?: string): string {
 /** The plugin-owned SQLite journal (`$DSH_HOME/dayflow/journal.sqlite`). */
 export function defaultJournalPath(home?: string): string {
   return join(journalDataDir(home), 'journal.sqlite');
+}
+
+/**
+ * The plugin's own frame directory: `<journal dir>/frames`.
+ *
+ * The capture engine writes one directory per Dayflow day under it, and the
+ * panel's storage read/prune walk the same path. Keeping the definition in one
+ * place means the writer and the reader cannot disagree about where the frames
+ * are.
+ * @param journalPath - the plugin-owned journal file.
+ * @returns the frames directory that sits beside the journal.
+ */
+export function defaultFramesDirectory(journalPath: string): string {
+  return join(dirname(journalPath), 'frames');
 }

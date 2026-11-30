@@ -12,6 +12,7 @@ import type {
   PanelGoal,
   PanelGoalSetRequest,
   PanelRating,
+  PanelStoragePruneMode,
 } from '../panel-contract.js';
 
 /** Translation function bound to the panel namespace. */
@@ -790,4 +791,174 @@ export function weekRangeLabel(start: string, end: string, t: Translate): string
     ? `${startDate.getMonth() + 1}月${startDate.getDate()}日 – ${endDate.getMonth() + 1}月${endDate.getDate()}日`
     : `${format.format(startDate)} – ${format.format(endDate)}`;
   return zh ? `${startDate.getFullYear()}年${label}` : `${label}, ${startDate.getFullYear()}`;
+}
+
+/* Frame storage (the Storage block in the insights view).
+ *
+ * The host reports one directory's totals — file count, bytes, day count, the
+ * oldest and newest frame, the retention window it prunes by, and today's
+ * native frame count — and the panel turns those numbers into the block's
+ * read-out. The clean-up confirmation is mode-dependent on purpose: the
+ * `all` mode knows exactly what it deletes from the same totals, while the
+ * `retention` mode's eligible subset is only known to the host, so that
+ * question names the retention window instead of inventing a count. The
+ * numbers a write actually removed come back in `prune.removed` and are
+ * formatted by the same size helper. Everything here is pure so the suite can
+ * assert the copy without a browser.
+ */
+
+/** The two clean-up modes the storage prune route accepts. */
+export type StoragePruneMode = PanelStoragePruneMode;
+
+/** The frame totals the storage read reports. */
+export interface StorageFrames {
+  /** Frame files under the frames directory. */
+  files: number;
+  /** Their total size in bytes. */
+  bytes: number;
+}
+
+/**
+ * A frame size in binary units: `0 B`, `512 B`, `1.5 KB`, `86.1 MB`, `2 GB`.
+ *
+ * Sizes below one kilobyte stay whole bytes; larger ones pick the largest unit
+ * that keeps the number under 1024 and keep one decimal under 100, so the
+ * block reads `86.1 MB`, not `86.12345 MB` or `86118 KB`. A missing, negative,
+ * or non-finite size reads as `0 B` rather than `NaN`.
+ * @param bytes - the size to format.
+ * @returns the formatted size.
+ */
+export function formatBytes(bytes: number): string {
+  // Round first so a fractional size just under a unit boundary still reads in
+  // the unit the rounded number belongs to (`1023.9` is `1 KB`, not `1024 B`).
+  const safe = Number.isFinite(bytes) && bytes > 0 ? Math.round(bytes) : 0;
+  if (safe < 1024) return `${safe} B`;
+  const units = ['KB', 'MB', 'GB'] as const;
+  let value = safe / 1024;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  const rounded = value >= 100 ? Math.round(value) : Math.round(value * 10) / 10;
+  return `${rounded} ${units[unit]}`;
+}
+
+/**
+ * `412 frames`, `1 frame`, or `0 frames`.
+ * @param frames - the frame count.
+ * @param t - the bound translator.
+ * @returns the count with its unit, in the panel's language.
+ */
+export function formatFrameCount(frames: number, t: Translate): string {
+  const safe = Number.isFinite(frames) && frames > 0 ? Math.round(frames) : 0;
+  return t(safe === 1 ? 'storageFramesValueOne' : 'storageFramesValue', { frames: safe });
+}
+
+/**
+ * The block's main read-out: the frame count and, when there are bytes, their
+ * size — `412 frames · 86.1 MB`.
+ * @param frames - the file count.
+ * @param bytes - their total size.
+ * @param t - the bound translator.
+ * @returns the count and size line.
+ */
+export function storageFramesText(frames: number, bytes: number, t: Translate): string {
+  const count = formatFrameCount(frames, t);
+  return bytes > 0 ? `${count} · ${formatBytes(bytes)}` : count;
+}
+
+/**
+ * The retention window the host's prune actually enforces.
+ *
+ * The host floors `capture.keepFramesDays` at one day, so the block names the
+ * same floor the delete uses instead of reading a configured zero as "delete
+ * everything".
+ * @param keepFramesDays - the configured window, in days.
+ * @returns the effective window, at least one day.
+ */
+export function storageRetentionDays(keepFramesDays: number): number {
+  return Number.isFinite(keepFramesDays) ? Math.max(1, keepFramesDays) : 1;
+}
+
+/**
+ * The inline confirmation sentence for one clean-up mode.
+ *
+ * The `all` mode names exactly what it removes, because the read's totals are
+ * that set; the `retention` mode names the window it prunes by, because the
+ * host — not the panel — decides which files fall inside it. Both end with the
+ * irreversible tail, so the question never reads as a reversible tidy-up.
+ * @param mode - the chosen clean-up mode.
+ * @param totals - the read's frame totals.
+ * @param keepFramesDays - the configured retention window.
+ * @param t - the bound translator.
+ * @returns the complete confirmation question.
+ */
+export function storageConfirmText(
+  mode: StoragePruneMode,
+  totals: StorageFrames,
+  keepFramesDays: number,
+  t: Translate,
+): string {
+  let question: string;
+  if (mode === 'all') {
+    question = t(totals.files === 1 ? 'storageConfirmAllOne' : 'storageConfirmAll', {
+      frames: Math.max(0, Math.round(totals.files)),
+      size: formatBytes(totals.bytes),
+    });
+  } else {
+    // The host decides which files fall inside the window, so the question
+    // names the window itself — never a count the read cannot know.
+    const days = storageRetentionDays(keepFramesDays);
+    question = t(days === 1 ? 'storageConfirmRetentionOne' : 'storageConfirmRetention', { days });
+  }
+  // English separates two sentences with a space; Chinese does not.
+  const separator = panelLanguage(t) === 'zh-CN' ? '' : ' ';
+  return `${question}${separator}${t('storageCannotUndo')}`;
+}
+
+/**
+ * The write body the prune route accepts.
+ *
+ * A missing or false `confirm` is the host's 400 path, so the panel only ever
+ * sends the confirmed body for a mode the user picked in the inline question.
+ * @param mode - the chosen clean-up mode.
+ * @returns the confirmed prune body.
+ */
+export function storagePruneInput(mode: StoragePruneMode): { mode: StoragePruneMode; confirm: true } {
+  return { mode, confirm: true };
+}
+
+/**
+ * The result line after a prune: `Removed 412 frames (86.1 MB).`
+ * @param removed - the counts the host reported.
+ * @param t - the bound translator.
+ * @returns the result line.
+ */
+export function storagePruneResultText(removed: StorageFrames, t: Translate): string {
+  const files = Number.isFinite(removed.files) && removed.files > 0 ? Math.round(removed.files) : 0;
+  return t(files === 1 ? 'storagePruneResultOne' : 'storagePruneResult', {
+    frames: files,
+    size: formatBytes(removed.bytes),
+  });
+}
+
+/**
+ * One storage instant as the block shows it: `Mon, Nov 30 · 3:58 PM`.
+ *
+ * The host reports captured and swept times as ISO instants; the block reads
+ * them in the panel's own time zone and language. A missing or unreadable
+ * value reads as an empty string, so the row can be left out instead of
+ * showing a guessed time.
+ * @param iso - an ISO timestamp, or undefined when the host has none.
+ * @param t - the bound translator.
+ * @returns the formatted day and clock time.
+ */
+export function storageTimestamp(iso: string | undefined, t: Translate): string {
+  if (iso === undefined || iso === '') return '';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  const clock = formatClock(iso, panelLanguage(t));
+  if (clock === '') return '';
+  return `${shortDate(dayKeyOf(date), t)} · ${clock}`;
 }

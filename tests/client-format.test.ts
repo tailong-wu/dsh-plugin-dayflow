@@ -1264,3 +1264,48 @@ test('the settings view copy exists in both dictionaries', () => {
   assert.equal(enT('settingsModelDuplicate', { index: 1, id: 'fast' }), 'Model row 1: id "fast" is already used.');
   assert.equal(zhT('settingsModelDuplicate', { index: 1, id: 'fast' }), '模型第 1 行：id“fast”重复。');
 });
+
+test('the Storage block copy is bilingual and matches the plan wording', () => {
+  // The storage block is the view's one destructive surface, so its copy is
+  // pinned to the page's plan: the English label, the Chinese translation the
+  // plan names, and the irreversible tail both confirmations end with.
+  const exact: readonly [key: string, english: string, chinese: string][] = [
+    ['storageTitle', 'Storage', '存储'],
+    ['storageFrames', 'Frames on disk', '磁盘上的帧'],
+    ['storageRetention', 'Retention', '保留期'],
+    ['storageLastCleanup', 'Last cleanup', '上次清理'],
+    ['storageCleanUp', 'Clean up frames', '清理帧'],
+    ['storageDeleteRetention', 'Delete frames older than retention', '删除早于保留期的帧'],
+    ['storageDeleteAll', 'Delete all frames', '删除全部帧'],
+    ['storageCannotUndo', 'This cannot be undone.', '此操作无法撤销。'],
+    ['storageSettingsHint', 'Set retention in Settings', '在设置中修改保留期'],
+  ];
+  for (const [key, english, chinese] of exact) {
+    assert.equal(en(key), english, `EN ${key}`);
+    assert.equal(zh(key), chinese, `ZH ${key}`);
+  }
+
+  // The confirmation questions are templates, not sentences baked into the
+  // view, and the dictionaries fill the same placeholders the helpers hand in.
+  const templates: readonly [key: string, placeholders: readonly string[]][] = [
+    ['storageConfirmAll', ['{frames}', '{size}']],
+    ['storageConfirmAllOne', ['{frames}', '{size}']],
+    ['storageConfirmRetention', ['{days}']],
+    ['storageConfirmRetentionOne', ['{days}']],
+    ['storagePruneResult', ['{frames}', '{size}']],
+    ['storagePruneResultOne', ['{frames}', '{size}']],
+    ['storagePruneNotice', []],
+  ];
+  for (const [key, placeholders] of templates) {
+    for (const dictionary of [EN, ZH]) {
+      for (const placeholder of placeholders) {
+        assert.ok((dictionary[key] ?? '').includes(placeholder), `${key} carries ${placeholder}`);
+      }
+    }
+  }
+  assert.equal(
+    enT('storageConfirmAll', { frames: 412, size: '86.1 MB' }),
+    'Delete 412 frames (86.1 MB)?',
+  );
+  assert.equal(enT('storagePruneResult', { frames: 412, size: '86.1 MB' }), 'Removed 412 frames (86.1 MB).');
+});

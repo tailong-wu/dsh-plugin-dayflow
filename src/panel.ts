@@ -64,6 +64,8 @@ import {
   PANEL_REVIEW_DECIDE_PATH,
   PANEL_SETTINGS_PATH,
   PANEL_SETUP_MIGRATE_PATH,
+  PANEL_STORAGE_PATH,
+  PANEL_STORAGE_PRUNE_PATH,
   PANEL_TASK_ADD_PATH,
   PANEL_TASK_ATTACH_PATH,
   PANEL_TASK_DETACH_PATH,
@@ -110,6 +112,9 @@ import type {
   PanelReviewItem,
   PanelSettingsResponse,
   PanelSettingsSaveResponse,
+  PanelStoragePruneRequest,
+  PanelStoragePruneResponse,
+  PanelStorageResponse,
   PanelTaskAddRequest,
   PanelTaskAddResponse,
   PanelTaskAttachRequest,
@@ -138,6 +143,7 @@ import {
 } from './queries.js';
 import type { DayGoalPayload } from './queries.js';
 import { SETTINGS_UNAVAILABLE_TEXT, buildPanelSettings, parsePanelSettingsPatch } from './settings.js';
+import { pruneFrameStorage, readFrameStorage } from './storage.js';
 import type { PanelSettingsBridge } from './settings.js';
 import type { ToolRuntime } from './tools/shared.js';
 
@@ -1796,6 +1802,49 @@ export function registerPanelRoutes(ctx: Context, runtime: ToolRuntime, options:
             detachTaskSession(db, id, day),
           );
           return jsonResponse({ task } satisfies PanelTaskDetachResponse);
+        } catch (error) {
+          return failureResponse(error);
+        }
+      },
+    });
+    // The storage entry: one lazy read of the plugin's own frame storage, and one
+    // explicitly confirmed cleanup. The read only walks the frames directory and
+    // reads the owned journal, creating neither, and it is deliberately not part
+    // of the mount-time capture probe — a directory walk must not ride first run.
+    connection.fetch.register({
+      path: PANEL_STORAGE_PATH,
+      methods: ['GET'],
+      requestBody: 'buffered',
+      fetch: async () => {
+        try {
+          return jsonResponse({ storage: await readFrameStorage(runtime) } satisfies PanelStorageResponse);
+        } catch (error) {
+          return failureResponse(error);
+        }
+      },
+    });
+    connection.fetch.register({
+      path: PANEL_STORAGE_PRUNE_PATH,
+      methods: ['POST'],
+      requestBody: 'buffered',
+      fetch: async (request) => {
+        try {
+          const body = (await readJsonBody(request)) as Partial<PanelStoragePruneRequest>;
+          const mode = body.mode;
+          if (mode !== 'retention' && mode !== 'all') {
+            throw new DayflowError(
+              "A frame cleanup needs a mode of 'retention' or 'all'. Nothing was deleted.",
+              'invalid_input',
+            );
+          }
+          // Cleanup is the panel's one irreversible act: the body must carry the
+          // user's explicit confirmation before a single file is touched.
+          panelConfirm(body, 'frame cleanup');
+          const prune = await pruneFrameStorage(runtime, { mode });
+          return jsonResponse({
+            prune,
+            storage: await readFrameStorage(runtime),
+          } satisfies PanelStoragePruneResponse);
         } catch (error) {
           return failureResponse(error);
         }

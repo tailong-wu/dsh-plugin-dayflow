@@ -3237,6 +3237,229 @@ export const PANEL_CSS = `
 }
 
 
+/* The Storage block under the three status lines: a collapsible card that
+ * reports the plugin's own frames directory and carries its one destructive
+ * action. The head is a real button — chevron, title, and, while open, the
+ * frame and size summary — so the block costs one quiet row while closed; its
+ * body lists the read's numbers as a compact label/value grid and keeps the
+ * frames directory path in the host's code font, selectable, because that is
+ * the one value worth copying. Cleanup reuses the review queue's
+ * inline-confirmation pattern: the two danger choices swap into one confirm
+ * box, never a browser dialog, and the result line stays outside that box so
+ * it remains readable after the last frame is gone. Colour comes only from
+ * host tokens, so both themes adapt on their own. */
+
+.dfp-storage {
+  flex: none;
+  border: 0.5px solid var(--dsw-alias-border-l1);
+  border-radius: 10px;
+  background: var(--dsw-alias-bg-layer-1);
+  box-shadow: var(--dsw-elevation-soft);
+}
+
+.dfp-storage-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 6px 11px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.dfp-storage-toggle:hover {
+  background: color-mix(in srgb, var(--dsw-static-blue-500) 5%, transparent);
+}
+
+.dfp-storage-toggle:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color);
+  outline-offset: -2px;
+}
+
+/* The fold mark: the same small rotated corner the brief rows use. */
+.dfp-storage-chevron {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-right: 1.5px solid var(--dsw-alias-label-tertiary);
+  border-bottom: 1.5px solid var(--dsw-alias-label-tertiary);
+  transform: rotate(45deg) translate(-1px, -1px);
+  transition: transform 120ms ease;
+}
+
+.dfp-storage-chevron.is-open {
+  transform: rotate(-135deg) translate(-1px, -1px);
+}
+
+.dfp-storage-title {
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11.5px;
+  line-height: 17px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.dfp-storage-summary {
+  min-width: 0;
+  margin-left: auto;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 11px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dfp-storage-body {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 2px 11px 10px;
+}
+
+.dfp-storage-body[hidden] {
+  display: none;
+}
+
+.dfp-storage-note {
+  margin: 0;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 11px;
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}
+
+.dfp-storage-error {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  color: var(--dsw-static-amber-600);
+  font-size: 11px;
+  line-height: 16px;
+}
+
+/* The read-out grid: one label/value pair per row. 'display: contents' keeps
+ * the rows flat on the grid while the markup stays a real definition list. */
+.dfp-storage-rows {
+  display: grid;
+  grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+  gap: 3px 10px;
+  margin: 0;
+}
+
+.dfp-storage-row {
+  display: contents;
+}
+
+.dfp-storage-label {
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.dfp-storage-value {
+  min-width: 0;
+  margin: 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+/* The engine's one-day cleanup floor, shown beside a configured window of zero
+ * so the read-out agrees with what the confirm question says. */
+.dfp-storage-floor {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.dfp-storage-path {
+  font-family: var(--ds-font-family-code, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 10.5px;
+  line-height: 15px;
+  user-select: text;
+  overflow-wrap: anywhere;
+}
+
+.dfp-storage-hint {
+  margin: 0;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 10.5px;
+  line-height: 15px;
+}
+
+/* The clean-up set under a hairline: two danger choices, or the one inline
+ * confirm box they swap into. The notice names what pruning never deletes. */
+.dfp-storage-cleanup {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 1px;
+  padding-top: 7px;
+  border-top: 0.5px solid var(--dsw-alias-border-l1);
+}
+
+.dfp-storage-cleanup-title {
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 600;
+}
+
+.dfp-storage-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.dfp-storage-notice {
+  margin: 0;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 10.5px;
+  line-height: 15px;
+  overflow-wrap: anywhere;
+}
+
+/* The one green line in the block: a finished cleanup reads as confirmation,
+ * not as another warning, and stays visible after the numbers drop to zero. */
+.dfp-storage-result {
+  margin: 0;
+  color: color-mix(in srgb, var(--dsw-static-green-500) 82%, var(--dsw-alias-label-primary));
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+/* A docked sidebar leaves about 280px: the label/value pairs stack instead of
+ * squeezing the value column to nothing. */
+@container (max-width: 300px) {
+  .dfp-storage-rows {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1px;
+  }
+
+  .dfp-storage-value {
+    margin-bottom: 4px;
+  }
+
+  .dfp-storage-summary {
+    display: none;
+  }
+}
+
+
 /* ── Settings view ───────────────────────────────────────────────────── */
 
 /* The fourth view: one scrolling form, grouped by the configuration block it

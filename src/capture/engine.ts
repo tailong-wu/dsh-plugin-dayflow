@@ -27,12 +27,13 @@
 
 import { createHash } from 'node:crypto';
 import { mkdir, readdir, rm, rmdir, stat, unlink, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 
 import type { ResolvedConfig } from '../config.js';
 import { dayWindowContaining } from '../day.js';
 import { withJournal, withJournalWrite } from '../journal.js';
+import { defaultFramesDirectory } from '../paths.js';
 import type { CaptureAppInfo, CaptureFrame, CaptureProvider, CaptureProviderState } from './provider.js';
 import {
   countScreenshotsForDay,
@@ -269,7 +270,7 @@ export class CaptureEngine {
     this.journalPath = options.journalPath;
     this.provider = options.provider;
     this.config = options.config;
-    this.framesDirectory = options.framesDirectory ?? join(dirname(options.journalPath), 'frames');
+    this.framesDirectory = options.framesDirectory ?? defaultFramesDirectory(options.journalPath);
     this.now = options.now ?? (() => new Date());
     this.timers = options.timers ?? DEFAULT_TIMERS;
     this.logger = options.logger ?? (() => undefined);

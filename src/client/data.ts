@@ -24,6 +24,8 @@ import {
   PANEL_REVIEW_DECIDE_PATH,
   PANEL_SETTINGS_PATH,
   PANEL_SETUP_MIGRATE_PATH,
+  PANEL_STORAGE_PATH,
+  PANEL_STORAGE_PRUNE_PATH,
   PANEL_TASK_ADD_PATH,
   PANEL_TASK_ATTACH_PATH,
   PANEL_TASK_DETACH_PATH,
@@ -59,6 +61,11 @@ import type {
   PanelSettingsPatch,
   PanelSettingsResponse,
   PanelSettingsSaveResponse,
+  PanelStorage,
+  PanelStoragePruneMode,
+  PanelStoragePruneRequest,
+  PanelStoragePruneResponse,
+  PanelStorageResponse,
   PanelTaskAddResponse,
   PanelTaskAttachRequest,
   PanelTaskAttachResponse,
@@ -350,6 +357,68 @@ export async function fetchAutomationStatus(signal?: AbortSignal): Promise<Panel
   });
   if (!response.ok) throw new Error(await readError(response));
   return (await response.json()) as PanelAutomationStatusResponse;
+}
+
+/**
+ * The plugin's own frame storage, as the panel's Storage block reads it.
+ *
+ * The contract module names the wire shape beside its route; this alias keeps
+ * the client's own imports free of the host-side storage module, which no
+ * browser bundle may pull in.
+ */
+export type StorageView = PanelStorage;
+
+/** Answer to a storage read: the plugin's own frame storage. */
+export type StorageResponse = PanelStorageResponse;
+
+/** The two frame cleanups the prune route accepts. */
+export type StoragePruneMode = PanelStoragePruneMode;
+
+/** Body for one frame cleanup, with the user's explicit confirmation. */
+export type StoragePruneRequest = PanelStoragePruneRequest;
+
+/** Answer to a frame cleanup: what it removed plus the storage after it. */
+export type StoragePruneResponse = PanelStoragePruneResponse;
+
+/**
+ * Read the plugin's own frame storage.
+ *
+ * This read is deliberately outside the mount-time probes and outside the
+ * insights payload: it walks the frames directory, so the Storage block calls it
+ * only when the user opens or refreshes that block. A missing directory or
+ * journal answers zeros with `exists: false` and creates nothing, so a fresh
+ * profile reads as an empty state rather than an error.
+ * @param signal - caller cancellation.
+ * @returns the storage read.
+ */
+export async function fetchStorage(signal?: AbortSignal): Promise<StorageResponse> {
+  const response = await fetch(PANEL_STORAGE_PATH, {
+    credentials: 'same-origin',
+    headers: { accept: 'application/json' },
+    ...(signal === undefined ? {} : { signal }),
+  });
+  if (!response.ok) throw new Error(await readError(response));
+  return (await response.json()) as StorageResponse;
+}
+
+/**
+ * Delete stored frames in one mode.
+ *
+ * This is the panel's one irreversible write, so the body always carries
+ * `confirm: true`; the host answers with what it removed plus a fresh storage
+ * read, so the block re-renders from the same answer instead of racing a second
+ * request. Only the frames files are candidates: the journal's cards and
+ * observations stay, the native rows keep their identity with the file path
+ * cleared, and the Dayflow app's recordings are never touched.
+ * @param input - the cleanup mode and the explicit confirmation.
+ * @param signal - caller cancellation.
+ * @returns the cleanup result and the storage after it.
+ */
+export async function pruneStorage(
+  input: StoragePruneRequest,
+  signal?: AbortSignal,
+): Promise<StoragePruneResponse> {
+  return postJson<StoragePruneResponse>(PANEL_STORAGE_PRUNE_PATH, input, signal);
 }
 
 /**

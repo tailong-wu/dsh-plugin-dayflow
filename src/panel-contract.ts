@@ -766,6 +766,109 @@ export interface PanelError {
   error: string;
 }
 
+/**
+ * What the plugin's own frame storage is using, as the panel's Storage block
+ * reads it.
+ *
+ * The read describes two sides that must not be confused: the files on disk
+ * under the plugin's frames directory, and the native screenshot rows in the
+ * owned journal that point at them. Imported Dayflow screenshot rows are not
+ * the plugin's storage and are never counted. A missing directory or journal
+ * reads as zeros rather than an error, and a read never creates either.
+ */
+export interface PanelStorage {
+  /** Absolute path of the frames directory (`<journal dir>/frames`). */
+  directory: string;
+  /** Whether the frames directory exists; a missing one reads as zeros. */
+  exists: boolean;
+  /** The files on disk and what they use. */
+  frames: {
+    /** Number of frame files under the directory. */
+    files: number;
+    /** Total size of those files in bytes. */
+    bytes: number;
+    /** Number of per-day directories the engine wrote directly under it. */
+    day_directories: number;
+  };
+  /** Capture instant of the oldest frame on disk, ISO 8601; absent when none. */
+  oldest_captured_at?: string;
+  /** Capture instant of the newest frame on disk, ISO 8601; absent when none. */
+  newest_captured_at?: string;
+  /** The plugin's native screenshot rows in the owned journal. */
+  journal: {
+    /** Live native rows (`source_id = 'native'`, not deleted). */
+    native_rows: number;
+    /** Of those, the rows that still carry a frame file path. */
+    rows_with_files: number;
+  };
+  /** The configured retention, shown read-out beside the storage numbers. */
+  retention: {
+    /** `capture.keepFramesDays`; the engine's cleanup floor is at least one day. */
+    keep_frames_days: number;
+    /** `capture.retentionCheckMinutes`; how often the engine sweeps. */
+    retention_check_minutes: number;
+    /** When the engine last swept, ISO 8601; absent when it never has. */
+    last_sweep_at?: string;
+  };
+  /** Today's native frame count, the same number the capture strip shows. */
+  frames_today: number;
+}
+
+/** Answer to a storage read: the plugin's own frame storage, as it is now. */
+export interface PanelStorageResponse {
+  storage: PanelStorage;
+}
+
+/** Which frame cleanup the prune route runs. */
+export type PanelStoragePruneMode = 'retention' | 'all';
+
+/**
+ * Body the panel sends to delete stored frames.
+ *
+ * Cleanup is the one irreversible act in the panel, so the click has to carry
+ * the user's explicit `confirm: true`; a missing or false flag, or an unknown
+ * mode, answers `400` and deletes nothing.
+ */
+export interface PanelStoragePruneRequest {
+  /** `retention` deletes frames older than the retention window, `all` every frame. */
+  mode: PanelStoragePruneMode;
+  /** The user's explicit agreement; a cleanup without it deletes nothing. */
+  confirm: true;
+}
+
+/** What one frame cleanup removed, kept, and emptied. */
+export interface PanelStoragePrune {
+  /** The cleanup that ran. */
+  mode: PanelStoragePruneMode;
+  /** What the cleanup deleted. */
+  removed: {
+    /** Number of frame files deleted. */
+    files: number;
+    /** Total bytes deleted. */
+    bytes: number;
+  };
+  /** What the cleanup left on disk, inside the frames directory. */
+  kept: {
+    /** Number of frame files still on disk. */
+    files: number;
+    /** Total bytes still on disk. */
+    bytes: number;
+  };
+  /** Day directories the cleanup emptied and removed, oldest name first. */
+  removed_days: string[];
+}
+
+/**
+ * Answer to a successful cleanup: what it removed plus a fresh storage read,
+ * so the panel can re-render without a second round trip.
+ *
+ * The journal rows themselves stay: their `file_path`/`file_size` are cleared,
+ * so the day and month counts and the analysis skip bookkeeping keep working.
+ */
+export interface PanelStoragePruneResponse extends PanelStorageResponse {
+  prune: PanelStoragePrune;
+}
+
 /** Exact Fetch route for one day's timeline. */
 export const PANEL_DAY_PATH = '/api/dayflow/day';
 
@@ -843,6 +946,20 @@ export const PANEL_TASK_ATTACH_PATH = '/api/dayflow/tasks/attach';
 
 /** Exact Fetch route that detaches one day of work from a long task. */
 export const PANEL_TASK_DETACH_PATH = '/api/dayflow/tasks/detach';
+
+/**
+ * Exact Fetch route for the plugin's own frame storage: a lazy read of the
+ * frames directory and the native screenshot rows, fetched only when the
+ * panel's Storage block is opened or refreshed.
+ */
+export const PANEL_STORAGE_PATH = '/api/dayflow/storage';
+
+/**
+ * Exact Fetch route that deletes stored frames: the body's `mode` selects
+ * `retention` (older than `capture.keepFramesDays`, floored at one day) or
+ * `all`, and the user's `confirm: true` is required before anything is deleted.
+ */
+export const PANEL_STORAGE_PRUNE_PATH = '/api/dayflow/storage/prune';
 
 const DAY_KEY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 const MONTH_KEY_PATTERN = /^(\d{4})-(\d{2})$/;

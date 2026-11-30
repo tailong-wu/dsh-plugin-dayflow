@@ -45,6 +45,19 @@
  * it is read-only and carries no control; a failed or missing status degrades to
  * the quiet off tone instead of adding an error to a loaded journal.
  *
+ * After those status lines, a compact Storage block reports what the plugin's
+ * own frame directory is using — the frame count and size, days with frames,
+ * the oldest and newest frame, the configured retention with its sweep
+ * interval, the last sweep, today's native frame count, and the directory
+ * path — and it is the one place the panel can delete frames, with an inline
+ * confirmation instead of a browser dialog. The block is lazy: its read runs
+ * only when the user opens or retries it, so neither the journal's load nor
+ * the first-run probe pays for the directory walk. Its copy says what a
+ * cleanup leaves alone (the journal's cards and observations, the Dayflow
+ * app's recordings) and that analysis skips a frame that is gone; retention
+ * itself stays a read-out that points at the Settings view, so this block adds
+ * no second form and no third route.
+ *
  * Tasks, memory claims, and today's reflection can also be added from the view
  * itself: a ToDo-style row at the bottom of each of those three sections writes
  * the owned journal directly and refreshes the page on success. Adding a task
@@ -96,16 +109,33 @@ import {
   fetchAnalysisStatus,
   fetchAutomationStatus,
   fetchCaptureStatus,
+  fetchStorage,
   linkTaskHistory,
   migrateToNative,
   postReviewDecision,
   postTaskDetach,
+  pruneStorage,
   scanTaskHistory,
   setCapturePaused,
   setupAnalysis,
 } from './data.js';
-import { formatClock, formatDuration, formatShare, panelLanguage, shortDate, weekdayLabels, weekRangeLabel } from './format.js';
-import type { Translate } from './format.js';
+import type { StorageView } from './data.js';
+import {
+  formatClock,
+  formatDuration,
+  formatFrameCount,
+  formatShare,
+  panelLanguage,
+  shortDate,
+  storageConfirmText,
+  storageFramesText,
+  storagePruneInput,
+  storagePruneResultText,
+  storageTimestamp,
+  weekdayLabels,
+  weekRangeLabel,
+} from './format.js';
+import type { StoragePruneMode, Translate } from './format.js';
 import {
   captureBlockedByPermission,
   needsAnalysisSetup,
@@ -1444,6 +1474,261 @@ function CloseLine(props: { status: PanelAutomationStatus; t: Translate }): Reac
 }
 
 /**
+ * The compact Storage block under the status lines.
+ *
+ * It reports the plugin's own frame storage — the files under its frames
+ * directory and the native journal rows that point at them — and it is the one
+ * place the panel can delete them. The block is lazy by design: its read walks
+ * the directory, so the host is asked only when the user opens or retries the
+ * block, never when the insights view mounts; the shipped mount-time status
+ * probes stay unchanged. Cleanup is the panel's one irreversible
+ * write, so the block uses no browser dialog: choosing a mode turns into an
+ * inline question naming what that mode deletes, and only the confirmed answer
+ * reaches the route. That answer carries a fresh storage read, so the result
+ * line and the new totals arrive together. Retention is shown read-only and
+ * points at the Settings view — the panel keeps its one form there and adds no
+ * second place to edit the profile.
+ * @param props - the translator.
+ * @returns the collapsed Storage button, or the block with its numbers.
+ */
+function StorageBlock({ t }: { t: Translate }): ReactNode {
+  const [open, setOpen] = useState(false);
+  const [storage, setStorage] = useState<StorageView | undefined>(undefined);
+  const [loading, setLoading] = useState(false);
+  const [readError, setReadError] = useState('');
+  const [readNonce, setReadNonce] = useState(0);
+  const [mode, setMode] = useState<StoragePruneMode | undefined>(undefined);
+  const [busy, setBusy] = useState(false);
+  const [pruneError, setPruneError] = useState('');
+  const [result, setResult] = useState('');
+
+  // The read rides the open, not the mount: a directory walk does not belong
+  // with the first-run probe or the journal's own load, so neither pays for it.
+  useEffect(() => {
+    if (!open) return;
+    const controller = new AbortController();
+    setLoading(true);
+    setReadError('');
+    setStorage(undefined);
+    fetchStorage(controller.signal).then(
+      (answer) => {
+        if (controller.signal.aborted) return;
+        setStorage(answer.storage);
+        setLoading(false);
+      },
+      (cause: unknown) => {
+        if (controller.signal.aborted) return;
+        setLoading(false);
+        setReadError(actionFailureMessage(cause, t('storageError'), t));
+      },
+    );
+    return () => {
+      controller.abort();
+    };
+  }, [open, readNonce]);
+
+  const toggle = (): void => {
+    setOpen((current) => !current);
+    setMode(undefined);
+    setPruneError('');
+    setResult('');
+  };
+
+  // The route answers with what it removed plus a fresh read, so the result
+  // line and the new totals come from one answer: no second request, and no
+  // moment where the block still shows the pre-delete numbers.
+  const runPrune = (): void => {
+    if (mode === undefined || busy) return;
+    const chosen = mode;
+    setBusy(true);
+    setPruneError('');
+    void pruneStorage(storagePruneInput(chosen)).then(
+      (answer) => {
+        setBusy(false);
+        setMode(undefined);
+        setStorage(answer.storage);
+        setResult(storagePruneResultText(answer.prune.removed, t));
+      },
+      (cause: unknown) => {
+        setBusy(false);
+        setPruneError(actionFailureMessage(cause, t('storagePruneError'), t));
+      },
+    );
+  };
+
+  const frames = storage?.frames.files ?? 0;
+  const days = storage?.frames.day_directories ?? 0;
+  const bytes = storage?.frames.bytes ?? 0;
+  const oldest = storage === undefined ? '' : storageTimestamp(storage.oldest_captured_at, t);
+  const newest = storage === undefined ? '' : storageTimestamp(storage.newest_captured_at, t);
+  const swept = storage === undefined ? '' : storageTimestamp(storage.retention.last_sweep_at, t);
+  const keepDays = storage?.retention.keep_frames_days ?? 0;
+  const checkMinutes = storage?.retention.retention_check_minutes ?? 0;
+  const totals = { files: frames, bytes };
+
+  return (
+    <section className="dfp-storage">
+      <button
+        type="button"
+        className="dfp-storage-toggle"
+        aria-expanded={open}
+        aria-controls="dfp-storage-body"
+        title={t(open ? 'storageCollapse' : 'storageExpand')}
+        onClick={toggle}
+      >
+        <span className={`dfp-storage-chevron${open ? ' is-open' : ''}`} aria-hidden="true" />
+        <span className="dfp-storage-title">{t('storageTitle')}</span>
+        {open && storage !== undefined && (
+          <span className="dfp-storage-summary">{storageFramesText(frames, bytes, t)}</span>
+        )}
+      </button>
+      <div className="dfp-storage-body" id="dfp-storage-body" hidden={!open}>
+        {open && (
+          <>
+            {loading && storage === undefined && <p className="dfp-storage-note">{t('storageLoading')}</p>}
+            {readError !== '' && (
+              <p className="dfp-storage-error" role="status">
+                <span>{readError}</span>
+                <button
+                  type="button"
+                  className="dfp-insights-action"
+                  onClick={() => setReadNonce((value) => value + 1)}
+                >
+                  {t('retry')}
+                </button>
+              </p>
+            )}
+            {storage !== undefined && (
+              <>
+                {!storage.exists && <p className="dfp-storage-note">{t('storageMissing')}</p>}
+                {storage.exists && frames === 0 && <p className="dfp-storage-note">{t('storageEmpty')}</p>}
+                <dl className="dfp-storage-rows">
+                  {frames > 0 && (
+                    <>
+                      <div className="dfp-storage-row">
+                        <dt className="dfp-storage-label">{t('storageFrames')}</dt>
+                        <dd className="dfp-storage-value">{storageFramesText(frames, bytes, t)}</dd>
+                      </div>
+                      <div className="dfp-storage-row">
+                        <dt className="dfp-storage-label">{t('storageDays')}</dt>
+                        <dd className="dfp-storage-value">
+                          {t(days === 1 ? 'storageDaysValueOne' : 'storageDaysValue', { count: days })}
+                        </dd>
+                      </div>
+                      {oldest !== '' && (
+                        <div className="dfp-storage-row">
+                          <dt className="dfp-storage-label">{t('storageOldest')}</dt>
+                          <dd className="dfp-storage-value">{oldest}</dd>
+                        </div>
+                      )}
+                      {newest !== '' && (
+                        <div className="dfp-storage-row">
+                          <dt className="dfp-storage-label">{t('storageNewest')}</dt>
+                          <dd className="dfp-storage-value">{newest}</dd>
+                        </div>
+                      )}
+                      <div className="dfp-storage-row">
+                        <dt className="dfp-storage-label">{t('storageToday')}</dt>
+                        <dd className="dfp-storage-value">{formatFrameCount(storage.frames_today, t)}</dd>
+                      </div>
+                    </>
+                  )}
+                  <div className="dfp-storage-row">
+                    <dt className="dfp-storage-label">{t('storageRetention')}</dt>
+                    <dd className="dfp-storage-value">
+                      {t('storageRetentionValue', { days: keepDays, minutes: checkMinutes })}
+                      {keepDays < 1 && <span className="dfp-storage-floor"> {t('storageRetentionFloor')}</span>}
+                    </dd>
+                  </div>
+                  <div className="dfp-storage-row">
+                    <dt className="dfp-storage-label">{t('storageLastCleanup')}</dt>
+                    <dd className="dfp-storage-value">{swept === '' ? t('storageNever') : swept}</dd>
+                  </div>
+                  <div className="dfp-storage-row">
+                    <dt className="dfp-storage-label">{t('storageDirectory')}</dt>
+                    <dd className="dfp-storage-value">
+                      <code className="dfp-storage-path">{storage.directory}</code>
+                    </dd>
+                  </div>
+                </dl>
+                <p className="dfp-storage-hint">{t('storageSettingsHint')}</p>
+                {frames > 0 && (
+                  <div className="dfp-storage-cleanup">
+                    <span className="dfp-storage-cleanup-title">{t('storageCleanUp')}</span>
+                    {mode === undefined ? (
+                      <div className="dfp-storage-actions">
+                        <button
+                          type="button"
+                          className="dfp-insights-action is-danger"
+                          disabled={busy}
+                          onClick={() => {
+                            setMode('retention');
+                            setPruneError('');
+                          }}
+                        >
+                          {t('storageDeleteRetention')}
+                        </button>
+                        <button
+                          type="button"
+                          className="dfp-insights-action is-danger"
+                          disabled={busy}
+                          onClick={() => {
+                            setMode('all');
+                            setPruneError('');
+                          }}
+                        >
+                          {t('storageDeleteAll')}
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="dfp-insights-confirm">
+                        <span className="dfp-insights-confirm-text">
+                          {storageConfirmText(mode, totals, keepDays, t)}
+                        </span>
+                        <button
+                          type="button"
+                          className="dfp-insights-action is-confirm"
+                          disabled={busy}
+                          onClick={runPrune}
+                        >
+                          {busy ? t('storageDeleting') : t('storageDelete')}
+                        </button>
+                        <button
+                          type="button"
+                          className="dfp-insights-action"
+                          disabled={busy}
+                          onClick={() => {
+                            setMode(undefined);
+                            setPruneError('');
+                          }}
+                        >
+                          {t('cancel')}
+                        </button>
+                      </div>
+                    )}
+                    <p className="dfp-storage-notice">{t('storagePruneNotice')}</p>
+                  </div>
+                )}
+                {result !== '' && (
+                  <p className="dfp-storage-result" role="status">
+                    {result}
+                  </p>
+                )}
+                {pruneError !== '' && (
+                  <p className="dfp-insights-action-error" role="status">
+                    {pruneError}
+                  </p>
+                )}
+              </>
+            )}
+          </>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/**
  * The capture card under a task add: offer to scan the recent history, preview
  * the days whose activity matches the task, and link the confirmed ones.
  *
@@ -1840,6 +2125,8 @@ export function InsightsPanel({ loadInsights, t }: InsightsPanelProps): ReactNod
       {analysisStatus !== undefined && <AnalysisLine status={analysisStatus} t={t} />}
 
       {automationStatus !== undefined && <CloseLine status={automationStatus} t={t} />}
+
+      <StorageBlock t={t} />
 
       {phase === 'loading' && data === undefined && <div className="dfp-state">{t('insightsLoading')}</div>}
 
