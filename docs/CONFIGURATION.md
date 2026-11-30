@@ -27,6 +27,55 @@ defaults in `cordis.patch.yml`:
 them empty in normal use. `journalPath` may point at another owned-store file
 when a profile needs to share or back up the imported journal.
 
+## The Settings view: editing the profile from the panel
+
+0.12.1 adds the panel's fourth view, **Settings**
+([PANEL.md](PANEL.md#settings-view)). It is a **visual write path for this same
+profile row, not a second configuration**: the view reads the already-resolved
+values and saves through the host's config editor into the plugin's row, so a
+value set in the form and a value hand-written in the profile patch are the
+same data. Nothing is stored anywhere else, and a profile edited only by hand
+reads exactly as before (the form shows those values on open).
+
+The form covers the keys it models:
+
+- `source` — the read backend;
+- `capture`: `enabled`, `intervalSeconds`, `idleSeconds`, `maxFramesPerDay`,
+  `keepFramesDays`, `pauseApps`, `displays`;
+- `analysis`: `enabled`, `consent`, `provider`, `model`, `models`,
+  `windowMinutes`, `framesPerWindow`, `maxCallsPerDay`, `dailyTokenBudget`,
+  `localProviders`;
+- `automation`: `enabled`, `dailyAt`, `weeklyOn`, `catchUpOnStart`,
+  `catchUpDays`;
+- the five top-level entry switches: `panel`, `edits`, `skills`, `icons`,
+  `memoryContext`.
+
+These keys stay **profile-only** and never appear in the form: the deployment
+and test paths `databasePath`, `journalPath`, and `agentSocket`; the installer
+switch `allowInstall`; `searchLimit`; and the three advanced knobs
+`capture.dedupeDistance`, `capture.retentionCheckMinutes`, and
+`analysis.intervalMinutes`. The `dayflow` compatibility alias is not shown
+either — the view keeps it in sync when it writes `source`.
+
+A save is a **partial, validated patch**: the view sends only the fields that
+changed, and the host merges them into the current raw row so every unnamed key
+— including the profile-only keys above — survives. The three nested groups
+merge one level deep, a string list or the named `analysis.models` list replaces
+as a whole, and the five entry switches are written at the top level. The write
+restarts the plugin, so the view says the change applies after the restart and
+the panel must be reloaded; `panel: false` removes the panel entry itself, so
+the profile patch is the way back (the view says that too).
+
+Whether the form can save is the `editable` flag on
+`GET /api/dayflow/settings`: true only when the host gave the composition a
+profile config editor and this plugin's loader entry. Without them the view
+renders the resolved values read-only, and a write answers `{error}` instead of
+pretending the profile changed. An invalid patch (unknown key, wrong type, an
+out-of-range number, an unknown enum, a malformed named model) answers
+`{error}` with `400` before any write. Neither the read nor the write carries a
+secret, because this configuration has no credential field. The route contract
+is in [PANEL.md](PANEL.md#panel-routes-and-icons).
+
 ## Analysis and automation configuration
 
 Both blocks are validated at load time. Since 0.7.2, `analysis` runs on its

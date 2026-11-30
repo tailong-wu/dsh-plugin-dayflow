@@ -200,8 +200,9 @@ src/
   setup.ts        read-only detection of the Dayflow install
   errors.ts       the stable failure codes
   paths.ts        Dayflow's database/socket and the plugin's own paths
-  panel.ts        the host Fetch routes behind the Web panel (reads, adds, decisions, status lines)
+  panel.ts        the host Fetch routes behind the Web panel (reads, adds, decisions, settings, status lines)
   panel-contract.ts  the wire payloads shared by host and browser
+  settings.ts     the Settings view's host half: resolved snapshot, patch validation, one configEditor merge
   tools/read.ts   the twelve read tools
   tools/import.ts the journal_import tool
   tools/setup.ts  the conditional dayflow_install_dayflow tool
@@ -211,7 +212,7 @@ src/
   tools/reflection.ts the journal_reflection tool
   tools/write.ts  the six editing tools
   client/         the browser half: month calendar, week swim lanes, day
-                  detail, insights tab, rings, styles
+                  detail, insights tab, settings form, rings, styles
 skills/           SKILL.md per skill, shipped in the npm package
 tests/            node:test suite with a fixture database and a fake socket
 scripts/smoke.mjs real-data smoke test
@@ -275,7 +276,7 @@ answers 404 (no publish authorization, owner decision D7).
 ```sh
 npm install
 npm run build       # TypeScript → lib/, with .d.ts files
-npm test            # 657 tests (557 at the v0.9.2 tag): boundaries, SQL, adapters, import, review queue, long tasks, memory, reflections, context injection, panel, history scan, native capture, cutover rehearsal, bundle
+npm test            # 693 tests (557 at the v0.9.2 tag): boundaries, SQL, adapters, import, review queue, long tasks, memory, reflections, context injection, panel, settings view, history scan, native capture, cutover rehearsal, bundle
 npm run typecheck   # type-check sources and tests together
 npm run smoke       # read this Mac's real Dayflow database (needs real data)
 npm run check:package  # assert the tarball ships lib/ and skills/ and no src/, tests/, or sourcemaps

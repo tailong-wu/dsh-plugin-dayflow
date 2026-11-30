@@ -62,7 +62,7 @@ card placed at its time and tinted with its category colour.
   sidebar wraps it. It is read-only like the calendar: no control and no extra
   request, because the fields ride in the existing `GET /api/dayflow/week`
   answer (`goal` `null` and `ratings` `[]` when empty). The panel still has one
-  entry and three views, and the week surface adds no route.
+  entry and four views, and the week surface adds no route.
 - Every card carries the icon of the site or app it was recorded from, and falls
   back to a lettered tile in the category colour when a site has no favicon.
 
@@ -107,9 +107,10 @@ card placed at its time and tinted with its category colour.
   what leaves the machine — the frontmost app, window title, and frame hash,
   never the image — and a `cloud` consent adds that this metadata leaves the
   Mac while no image is sent. It has **no button** of its own — the analysis
-  consent is written in the profile, or by the first-run card's one-click
-  analysis action (see [First-run setup](#first-run-setup)) — so the panel
-  keeps its single entry point and the line stays status. When the status
+  consent is written in the profile, by the first-run card's one-click
+  analysis action (see [First-run setup](#first-run-setup)), or in the
+  [Settings view](#settings-view) — so the panel keeps its single entry point
+  and the line stays status. When the status
   payload's additive
   `tokenBudgetExhausted` is true, the line turns **amber** and reads
   **Daily token budget reached**, with the hint that analysis resumes tomorrow
@@ -117,8 +118,8 @@ card placed at its time and tinted with its category colour.
   crossed the budget was already paid, and a token-budget skip is never
   replayed. That state is drawn before the stopped-worker and running/idle
   tones — the stop is about the day's spend, not the worker — and it is
-  still status, not a control — no button, no settings surface, and no new
-  route.
+  still status, not a control: no button and no new route (the budget itself
+  is one field in the [Settings view](#settings-view)).
 - The third line is the **close-state line**: one compact row under the
   analysis line that reads `Day closes 04:00`, the last stored day close and
   its status (`last close Nov 26 complete`), `Week close Mon`, and
@@ -126,8 +127,8 @@ card placed at its time and tinted with its category colour.
   for an enabled schedule (or a close running now), amber when the last day
   close failed, and grey when automation is off; a failed or missing read
   degrades to the quiet grey line instead of an error. Like the analysis line
-  it is status, not a control: no button, no new view, no header entry, and
-  the copy is in both languages. The weekly close's stored brief carries a
+  it is status, not a control: no button, no view of its own, no header entry,
+  and the copy is in both languages. The weekly close's stored brief carries a
   short **memory health** digest in its body and `payload_json`, and 0.8.1
   makes it readable: the week brief appears in the insights view's **Briefs**
   block with that digest inside its expanded body (see below). The close-state
@@ -196,7 +197,7 @@ card placed at its time and tinted with its category colour.
   with no error from this behaviour, and a host whose status predates the
   additive fields keeps month as well; no view preference is stored, so the
   default view is still month and a profile that is not in a setup state opens
-  on month as before. It is a selection inside the existing three views: no tab,
+  on month as before. It is a selection inside the existing views: no tab,
   header control, entry point, route, copy, or persisted setting is added, and
   the one added request is a mount-time read of the existing capture-status
   route.
@@ -206,8 +207,9 @@ card placed at its time and tinted with its category colour.
   is present — and links the README, [CONFIGURATION.md](CONFIGURATION.md), and
   [PROVIDERS.md](PROVIDERS.md). The Screen Recording permission stays a macOS
   act, and a `local` consent, a specific provider/model pair, a named
-  `analysis.models` entry, and the source selector stay profile edits; **the
-  card performs the setup acts itself** — the capture switch, the analysis
+  `analysis.models` entry, and the source selector are edited in the profile
+  or in the [Settings view](#settings-view), not by the card; **the card
+  performs the setup acts itself** — the capture switch, the analysis
   consent with the host's default model pair, and, in the migration state, the
   history import plus the source/capture cutover (the migration state names that
   equivalent act for a profile whose Dayflow database does exist, instead of the
@@ -247,7 +249,7 @@ card placed at its time and tinted with its category colour.
   `x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture`
   that opens System Settings' Screen Recording pane in a new tab
   (`rel="noreferrer"`). It is a browser navigation to the macOS URL scheme, not a
-  fetch — the panel sends no request and the route set stays **21** — and the
+  fetch — the panel sends no request and adds no route — and the
   written path stays for a host that does not handle the scheme. The action stays
   on screen rather than vanishing, so the card keeps the step and
   says why it cannot be pressed: the route's write would still set
@@ -375,7 +377,7 @@ card placed at its time and tinted with its category colour.
   beyond expanding a row, so the view keeps its existing controls. The entries
   arrive inside the existing `GET /api/dayflow/insights` answer as the additive
   `briefs` field: the panel adds no request and no route, with no tab, header
-  button, or settings page, and the plugin keeps its single entry point.
+  button, or page of its own, and the plugin keeps its single entry point.
 - The list is bounded and ordered: newest period first, at most ten entries, one
   entry per kind and period (a stored brief wins over a standup for the same
   day). A standup deleted in the journal is not shown, and an unreadable stored
@@ -386,7 +388,7 @@ card placed at its time and tinted with its category colour.
 - That was the 0.8.x line's last panel change: `v0.8.1` added the block, the
   planned `0.8.2` image admission and `0.8.3` Phase 4 cutover are deferred to
   the next line (owner-gated), and `v0.8.4` is a release close with no panel
-  change — so the panel keeps its one entry and three views, and the block adds
+  change — so that line kept its one entry and three views, and the block adds
   no route of its own.
 
 ### Close history in the panel
@@ -413,7 +415,7 @@ card placed at its time and tinted with its category colour.
 - The entries arrive inside the existing `GET /api/dayflow/insights` answer as
   the additive `closes` field (`job`, `day`, `status`, `attempts`, optional
   `error`, `updated_at`), so the panel adds no request and no route, with no
-  tab, header button, or settings page, and no model call.
+  tab, header button, or page of its own, and no model call.
 - The list is bounded and ordered: most recently updated first (ties by row id,
   newest first), at most ten entries. A missing journal answers `[]` and creates
   no file, so a default profile reads an empty list without writing to disk.
@@ -438,9 +440,79 @@ card placed at its time and tinted with its category colour.
   block and reports idle. The route is a read: it never opens or creates the
   owned journal, so a fresh profile answers the schedule without a file.
 - The line adds no control. Enabling automation, choosing the time or the
-  weekday, and setting the catch-up window stay profile edits
-  ([CONFIGURATION.md](CONFIGURATION.md)); the panel's single entry point and
-  three views are unchanged.
+  weekday, and setting the catch-up window are edited in the
+  [Settings view](#settings-view) (or in the profile patch — the same data,
+  [CONFIGURATION.md](CONFIGURATION.md)); the panel keeps its single entry
+  point and four views.
+
+## Settings view
+
+- The panel's own switch has a fourth view, **Settings**, after **Month**,
+  **Week**, and **Journal insights**. It is a view inside the same tab, behind
+  the same header button: no new tab, no new header control, no second entry
+  point, and no new way into the panel.
+- It edits the plugin's own configuration where it is used instead of asking
+  for a profile edit. The form has five groups, exactly the keys that belong to
+  this plugin's row:
+  - **Source** — the read backend (`dayflow` or `owned`; switching imports
+    nothing).
+  - **Capture** — the native-capture switch, the interval and the idle gate in
+    seconds, the daily frame cap, the frame-retention days, the paused apps
+    (comma-separated bundle ids or names), and the displays (`main` / `all`).
+  - **Analysis** — the frame-analysis switch; the consent (`none` / `cloud` /
+    `local`); the `provider`/`model` pair **or** the named `analysis.models`
+    list (up to eight rows, each `id` + `provider` + `model` + an optional
+    label; while a named list is non-empty the pair's fields are derived from
+    the active entry and disabled); the window minutes, frames per window,
+    daily call cap, daily token budget, and the local-providers list.
+  - **Automation** — the scheduled-close switch, the day-close time (`HH:MM`),
+    the week-close weekday, catch up on start, and the catch-up window.
+  - **Panel** — the five top-level switches: the panel itself, the editing
+    tools, the bundled skills, the site icons, and the memory context.
+- **Only the changed fields are sent.** The form seeds itself from the resolved
+  configuration, validates the whole numbers and the `HH:MM` time against the
+  same bounds the profile schema enforces, cleans the string lists and the
+  named model rows the way the loader does (trimmed; blanks, duplicates, and
+  unnamed model rows dropped; ids unique case-insensitively; at most eight
+  entries), and posts one `{patch}` carrying just the fields the user changed.
+  An unchanged form writes nothing and says so. **Reset** restores the loaded
+  values without a request.
+- **The write reaches the profile through the host, not the view.** A save goes
+  through the host's config editor, which merges the patch into the current
+  raw profile row and restarts the plugin; every key the patch does not name
+  survives, including keys the form does not model and keys an older or newer
+  version wrote. `source` and its `dayflow` compatibility alias are written
+  together (the resolver rejects a row whose selectors disagree), the three
+  nested groups merge one level deep, and the `panel` group writes the five
+  top-level switches. The success line says the plugin restarts and that the
+  panel must be reloaded; a load failure shows the host's reason with a
+  **Retry**, and a save failure keeps the form in place with the reason inline
+  and the button usable.
+- **`editable` comes from the profile.** The read reports `editable: false`
+  when the composition has no profile config editor or no loader entry for
+  this plugin, and the view then renders the resolved values disabled, hides no
+  data, and offers no save that could not land (a save attempt against such a
+  profile answers `{error}` JSON). A `true` answer is required for the **Save**
+  button to do anything.
+- **The profile-only keys never appear.** Deployment and test paths
+  (`databasePath`, `journalPath`, `agentSocket`), the installer switch
+  (`allowInstall`), `searchLimit`, and the advanced knobs
+  `capture.dedupeDistance`, `capture.retentionCheckMinutes`, and
+  `analysis.intervalMinutes` remain profile edits — the form shows neither them
+  nor the `dayflow` alias. The full key map is in
+  [CONFIGURATION.md](CONFIGURATION.md).
+- **There is no secret in the payload.** This configuration has no credential
+  field — providers and their credentials live in the host's own model
+  configuration — so the read and the write carry only the switches, bounds,
+  names, and lists above. Both are local: the view adds no network request, and
+  the one route pair is on the harness's authenticated `/api` bridge.
+- **Turning the panel off is the one self-disabling switch.** `panel: false`
+  removes the header button and the tab, so the view cannot be reached to turn
+  it back on; the group says a profile edit is the way back. The other four
+  switches take effect on the same restart.
+- The view reads its settings once when it is first opened, not on every panel
+  mount, and adds no journal write, no schema change, no model call, and no
+  configuration key.
 
 ## Panel routes and icons
 
@@ -460,11 +532,34 @@ card placed at its time and tinted with its category colour.
   `POST /api/dayflow/analysis/setup` and — for an existing-Dayflow profile — the
   migration action `POST /api/dayflow/setup/migrate` (see
   [First-run setup](#first-run-setup)), the analysis line adds
-  `GET /api/dayflow/analysis/status`, and the close-state line adds
+  `GET /api/dayflow/analysis/status`, the close-state line adds
   `GET /api/dayflow/automation/status` (see
-  [Native capture](NATIVE_CAPTURE.md)). Together with the icon route
-  below, those are the panel's host Fetch routes — **twenty-two** in all, nine
-  `GET` and thirteen `POST`.
+  [Native capture](NATIVE_CAPTURE.md)), and the Settings view adds
+  `/api/dayflow/settings` with **both** a `GET` and a `POST` (see
+  [Settings view](#settings-view)). Together with the icon route below, those
+  are the panel's host Fetch routes — **twenty-three unique paths / twenty-four
+  method entries: ten `GET` and fourteen `POST`**. `/api/dayflow/settings` is
+  the one path that carries both methods.
+- `/api/dayflow/settings` is the Settings view's one exact route, and the
+  panel's only path with two methods. The `GET` answers `{settings, editable}`:
+  `settings` is the resolved configuration snapshot the form renders (`source`;
+  the `capture`, `analysis`, and `automation` blocks; the five `panel`
+  switches), and `editable` reports whether this profile can save. The read is
+  a pure projection of the loaded configuration — it never opens a database,
+  reads or writes the profile file, or calls a model, and it carries no secret.
+  The `POST` takes `{patch}` and answers `{saved: true, restart: true}`: the
+  patch is whitelisted to the form's keys, validated (booleans, bounded whole
+  numbers, enums, trimmed strings, cleaned string lists, and at most eight
+  named models with unique ids), and merged into the plugin row's current raw
+  config through the composition-injected bridge, which owns the one
+  `configEditor.edit` call — the route itself never touches the profile file.
+  A save whose patch changes nothing still answers `saved: true` (the view does
+  not send that request at all), and the configuration change restarts the
+  plugin, so the panel must be reloaded. A malformed body, an unknown key, a wrong type, an
+  out-of-range value, an unknown enum value, or a malformed named model answers
+  `{error: "..."}` with `400` (`invalid_input`) before any write; a profile
+  that cannot save configuration answers `{error: "..."}` with `500`
+  (`bridge_error`). It needs no `confirm: true`: the click is the explicit act.
 - The day-goal form adds `POST /api/dayflow/goals`: it takes
   `{date?, focus_minutes, distraction_limit_minutes?, focus_categories?,
   distraction_categories?}`, validates the minutes as whole numbers in 0–1440
@@ -493,7 +588,7 @@ card placed at its time and tinted with its category colour.
     unknown task id answers `404`, and detaching a day that was never attached
     is a no-op that still answers with the current task.
 - `POST /api/dayflow/capture/enable` is the first-run card's first setup action
-  and one of the three routes that can change plugin configuration. It takes no
+  and one of the four routes that can change plugin configuration. It takes no
   request body (the client sends `{}`; any body is ignored) and answers
   `{enabled: true, restart: true}`: the write sets `capture.enabled: true`, the
   config change restarts the plugin, and the panel must be reloaded. The panel
@@ -506,7 +601,7 @@ card placed at its time and tinted with its category colour.
   It needs no `confirm: true`: the click is the explicit act, and the route
   cannot set anything besides `capture.enabled`.
 - `POST /api/dayflow/analysis/setup` is the first-run card's second setup action
-  and another of the three routes that can change plugin configuration. It takes
+  and another of the four routes that can change plugin configuration. It takes
   `{consent: 'cloud' | 'local'}` — required, and a missing or unknown value
   answers `{error: "..."}` with `400` — plus optional `provider` and `model`
   strings (trimmed and non-empty when present). The panel sends
@@ -526,14 +621,16 @@ card placed at its time and tinted with its category colour.
   takes the same JSON path. It needs no `confirm: true`: the click is the
   explicit act. It opens no journal and calls no model — the analysis itself
   stays text-only, sending window metadata only — and a `local` consent, a
-  specific pair, or a named `analysis.models` entry stay profile edits.
+  specific pair, or a named `analysis.models` entry are edited in the profile or
+  the [Settings view](#settings-view), not by this one-click action.
 - `POST /api/dayflow/setup/migrate` is the existing-Dayflow replacement action
-  and the third route that can change plugin configuration. It takes no request
-  body (the client sends `{}`; a bodyless request and `{}` answer the same) and
-  answers `{imported: {…}, restart: true}`: it runs the shipped read-only,
-  additive/idempotent importer over the app's database — the same path as the
-  `journal_import` tool — and then, **only after a completed import**, writes the
-  cutover through the composition-injected config editor: `source: owned`,
+  and one of the four routes that can change plugin configuration. It takes no
+  request body (the client sends `{}`; a bodyless request and `{}` answer the
+  same) and answers `{imported: {…}, restart: true}`: it runs the shipped
+  read-only, additive/idempotent importer over the app's database — the same
+  path as the `journal_import` tool — and then, **only after a completed
+  import**, writes the cutover through the composition-injected config editor:
+  `source: owned`,
   `dayflow: false` (the pair must agree, or the resolved config rejects the
   profile), and `capture.enabled: true`, keeping the row's other keys and the
   other capture keys. The import is **synchronous** — about 8 seconds on this
@@ -563,7 +660,12 @@ card placed at its time and tinted with its category colour.
 
 - Switching views keeps the selected day, so a day picked in the calendar stays
   marked when you move to the week and back.
+- The same switch carries all four views: **Month**, **Week**, **Journal
+  insights**, and **Settings**. Settings is reached there like any other view;
+  it adds no header control.
 
 ## Turning the panel off
 
-Set `panel: false` to remove the header button and the tab type.
+Set `panel: false` to remove the header button and the tab type. The
+[Settings view](#settings-view) can turn it off too, but once the entry is gone
+it cannot turn it back on: the profile patch is the way back.

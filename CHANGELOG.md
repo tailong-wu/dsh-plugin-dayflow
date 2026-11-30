@@ -15,9 +15,32 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the goal and its category rows are written natively in one transaction, with
   the manual row taking precedence over imported data so a re-import cannot
   overwrite a goal set in the panel; on the Dayflow backend the bridge path and
-  its **Allow edits** gate are unchanged. The suite measures **657/657** at this
-  revision; typecheck, build, and `check:package` are green. No schema, command,
-  tool, skill, or privacy-default change.
+  its **Allow edits** gate are unchanged. The suite measured **657/657** when
+  the goal entry landed; typecheck, build, and `check:package` are green. No
+  schema, command, tool, skill, or privacy-default change.
+- **Settings view (0.12.1, in progress — not tagged).** The panel gains a
+  **fourth view**, **Settings**, that edits the plugin's own configuration in
+  place, so a shipped switch no longer needs a hand edit of the profile patch.
+  It covers `source`; the `capture` group (enabled, interval, idle gate, frame
+  cap, retention, paused apps, displays); the `analysis` group (enabled,
+  consent, provider/model pair or the named `analysis.models` list, window,
+  frames per window, daily call cap, token budget, local providers); the
+  `automation` group (enabled, day-close time, week-close weekday, catch-up);
+  and the five top-level switches `panel`/`edits`/`skills`/`icons`/
+  `memoryContext`. The one path `/api/dayflow/settings` carries both a `GET` —
+  `{settings, editable}`, the resolved snapshot and whether this profile can
+  write it, carrying no secret and never writing — and a `POST` — a validated,
+  whitelisted `{patch}` that the composition merges into the current raw
+  profile row through the host's `configEditor.edit` (unnamed, unshown, and
+  profile-only keys survive; `source` and its `dayflow` alias are written
+  together) and answers `{saved: true, restart: true}`. The route set moves
+  **22 → 24 method entries** (10 `GET` + 14 `POST`) over **23 unique paths**;
+  `editable: false` renders the form read-only on a profile with no config
+  editor or loader entry, and an invalid patch answers `{error}` with `400`
+  before any write. No new header button, tab, or entry point (the view shares
+  the panel's own switch), no schema change, no new configuration key, and no
+  journal write. The suite measures **693/693** in the current tree;
+  typecheck, build, and `check:package` are green.
 
 ## [0.11.2] - 2026-11-30
 

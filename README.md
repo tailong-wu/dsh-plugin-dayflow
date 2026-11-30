@@ -28,7 +28,7 @@ cloud analysis.
 > backend and first-run state; and the first-run card can enable native capture,
 > enable cloud analysis with the host's default model, or — when a Dayflow
 > database exists — import its history and switch to the owned journal, all from
-> the same card. **22 host Fetch routes**, text-only, with capture and consent
+> the same card. **23 host Fetch routes** (24 method entries), text-only, with capture and consent
 > still off until the user clicks. Image admission (D11) remains open; the
 > real-week validation and `1.0.0` follow.
 > Install from a checkout; see [CHANGELOG.md](CHANGELOG.md) and
@@ -55,8 +55,10 @@ stayed. That is the whole dataset.
   `journal_memory`, `journal_reflection`, and 6 editing tools. Full reference → [docs/TOOLS.md](docs/TOOLS.md).
 - **8 skills**: `dayflow`, `onboarding`, `standup`, `weekly-review`, `review-queue`, `long-task`, `memory`,
   and `reflection`.
-- **An optional Web panel**: month segmented rings, week swim lanes, a day view, and a **Journal insights**
-  view — one header button, one tab, and 22 host Fetch routes. The month and week views also mark the user's
+- **An optional Web panel**: month segmented rings, week swim lanes, a day view, a **Journal insights**
+  view, and a fourth **Settings** view that edits the plugin's own source, capture, analysis, automation, and
+  panel switches in place — no profile edit, and no new header button or tab. One header button, one tab,
+  and 23 host Fetch routes (24 method entries). The month and week views also mark the user's
   own day goal and review ratings, read-only and drawn from the same records the day view shows, with no
   extra request or route. Review items are decided and task sessions linked or unlinked in the panel, with no
   agent turn. Details → [docs/PANEL.md](docs/PANEL.md).
@@ -166,18 +168,20 @@ What do you remember about how I plan my week?
 
 ## Web panel
 
-The plugin can draw the month, the week, and a day inside the DSH Web GUI. The panel is
-optional in both senses: nothing appears until you open it, and a profile can switch its
-entry point off entirely.
+The plugin can draw the month, the week, a day, and its own settings inside the DSH Web GUI.
+The panel is optional in both senses: nothing appears until you open it, and a profile can
+switch its entry point off entirely.
 
 ![The Dayflow month calendar in the dsh right Sidebar](docs/panel.en.png)
 
 - Open it from the **Dayflow** button in the conversation header; it collapses to an icon
   when the header runs out of room. Everything is views inside one panel tab.
-- **22 host Fetch routes** back the views: month, week, day, insights, the enablement
-  probe, and icons, plus the three inline adds, the history scan and link, the review
-  decision and task-session attach/detach, capture status, pause and the first-run enable, the day-goal write, and the analysis and
-  automation status lines. The panel never touches the database itself.
+- **23 host Fetch routes** back the views: month, week, day, insights, the enablement
+  probe, icons, and the settings read/save, plus the three inline adds, the history scan and
+  link, the review decision and task-session attach/detach, capture status, pause and the
+  first-run enable, the day-goal write, and the analysis and automation status lines. The
+  panel never touches the database itself; `/api/dayflow/settings` is the one path carrying
+  both a `GET` and a `POST`, so the set is 23 unique paths and 24 method entries.
 - **A day's state is never faked.** A day with no captures draws a faint dotted track, a
   captured day with nothing to show draws a plain track, queued analysis pulses amber, and
   a recorded day draws its arcs; missing data is not zero activity.
@@ -189,7 +193,16 @@ entry point off entirely.
   and week **briefs** — collapsed rows you expand, with the weekly brief's memory-health
   digest inside the body — and the recent **close history** of the scheduled day close,
   week close, and weekly lint, each with its status, attempts, and error: all read-only,
-  and still one tab, one header button, and 22 host Fetch routes.
+  and still one tab, one header button, and 23 host Fetch routes.
+- **Settings** is the fourth view, next to the other three in the same switch. It edits the
+  plugin's own configuration — the source, the capture block, analysis (consent, the
+  provider/model pair or the named `analysis.models` list, the window and daily budgets),
+  automation, and the five panel switches — and saves through the host's config editor, so
+  a profile no longer needs a hand edit for a shipped switch. Saving restarts the plugin and
+  asks for a panel reload; a profile the host cannot write stays read-only, and the advanced
+  keys (paths, installer, retention/dedupe knobs) stay profile-only. Turning the panel off
+  is the one self-disabling switch — the profile patch is the way back. Full key map →
+  [docs/CONFIGURATION.md](docs/CONFIGURATION.md), view reference → [docs/PANEL.md](docs/PANEL.md).
 
 ![One day open in the panel](docs/day.en.png)
 
@@ -356,7 +369,7 @@ route and credential setup is in [docs/PROVIDERS.md](docs/PROVIDERS.md).
 ```sh
 npm install
 npm run build                # TypeScript → lib/, plus the client bundle
-npm test                     # build, type-check, and run the 657-test suite
+npm test                     # build, type-check, and run the 693-test suite
 npm run typecheck            # type-check sources and tests together
 npm run smoke                # read this Mac's real Dayflow database
 npm run native:smoke         # capture provider only; writes nothing
