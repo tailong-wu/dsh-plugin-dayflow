@@ -169,6 +169,29 @@
 > copy, or default. **The two fixes land together and fold into 0.11.1** (or into
 > 1.0.0 if the fold point moves); neither is tagged separately, and the combined
 > tree measures **618/618**.
+> **Seventh revision, same round, after the tag:** the **post-tag existing-Dayflow
+> migration onboarding (feature 3)** is recorded (§0.11.0 post-tag feature 3) —
+> the setup card's missing third start. This Mac already runs the Dayflow app: its
+> real database is **190 MB** while the owned journal is empty, and 0.11.0's rule
+> correctly keeps that profile on `source: dayflow`, so the first-run card never
+> appears for the user with history to move; migration was still `journal_import`
+> plus two profile edits and a restart. The panel now owns that path as **one
+> click**: `POST /api/dayflow/setup/migrate` (the **21st** route; the set moves
+> **20 → 21**, 9 `GET` + 12 `POST`) runs the shipped read-only,
+> additive/idempotent importer over the app's database and then writes
+> `source: owned` + `capture.enabled: true` in one `configEditor` edit; the
+> import is **synchronous — about 8 s on that 190 MB database** (measured
+> 8354 ms; an earlier run 8118 ms) — and a failure writes **no** configuration
+> and creates no journal. Three additive capture-status fields
+> (`owned_journal_present`, `owned_activity_count`, `migration_needed`) drive the
+> card (**Replace the Dayflow app** / **Import Dayflow history and switch**), and
+> after the restart the **same card** switches to its existing analysis state,
+> because the migration writes no analysis keys. No new entry, view, schema,
+> default, command, tool, or skill moves; the feature tree measures **631/631**
+> (the two-fix 618 plus 13) with typecheck, build, and `check:package` green.
+> **It is untagged on `main` like the two fixes**, and the recommendation is the
+> same — **no separate tag**, fold fixes 1–2 **and feature 3** into 0.11.1; the
+> tagged `v0.11.0` tree keeps 20 routes and no migration card.
 
 ## 1. Starting point, measured
 
@@ -193,7 +216,12 @@ surface now exists — the source segment, the first-run guide card, and the
 guide's two setup actions (`POST /api/dayflow/capture/enable` and
 `POST /api/dayflow/analysis/setup`, §3) — and the route budget is **20**
 (9 `GET` + 11 `POST`), not 18. The rows above are kept as measured at
-`a3d9ce0` so the change is visible against the baseline.
+`a3d9ce0` so the change is visible against the baseline. **After the tag, on
+`main`:** the existing-Dayflow migration onboarding adds the panel's third
+configuration write and the **21st** route
+(`POST /api/dayflow/setup/migrate`, one `POST`), so the current tree's budget is
+**21** (9 `GET` + 12 `POST`); the tagged tree stays at 20
+(§0.11.0 post-tag feature 3).
 
 **What D10's answer does and does not change.** It authorises the default flip
 and the replacement claim; it does not flip a default by itself (0.11.0 does
@@ -236,7 +264,12 @@ accepted against — one that is honest about the privacy boundary:
    silently converted: while the app's database exists, the source stays
    `dayflow` (no regression). Migration is explicit — `journal_import` today, the
    `dsh dayflow import` CLI on a later line — plus `source: owned` (or
-   `dayflow: false`) when the user chooses to move.
+   `dayflow: false`) when the user chooses to move. **Since the post-tag
+   feature 3 (§0.11.0 post-tag feature 3) the panel's migration card performs
+   that same explicit move in one click** — the read-only import plus the
+   selector pair and `capture.enabled` — so the existing-Dayflow user meets the
+   replacement inside the panel; the app's database is still opened read-only and
+   never converted without the click, and the CLI stays on the later line.
 4. **The limits are stated, not hidden.** The replacement is text-only while
    D11 is open; it runs inside the DSH host (so capture stops when the host
    stops, unlike a resident menu-bar app); and it does not rebuild Dayflow's
@@ -254,7 +287,7 @@ first-run setup actions included — are in that tag, cut from `main` `5e302b3`.
 
 | Patch | Theme | Roadmap item | Status |
 | --- | --- | --- | --- |
-| 0.11.0 | **Cutover mechanics**: the `source: owned` auto-selection rule, the panel naming the active source, the first-run guide **and its two setup actions** (`POST /api/dayflow/capture/enable`, the 19th route, and `POST /api/dayflow/analysis/setup`, the 20th), the docs/tests for the rule, and the route budget moved **18 → 20**; the tag also carries the **folded 0.10.0 scope** (cloud analysis + the named `analysis.models` list + provider setup) | Native port Phase 4 (mechanics) + the folded analysis line | **landed — cut at `v0.11.0` in this release round (23rd tag and Release).** 610 tests / 20 routes / schema v10; the recorded provider-level real-cloud smoke PASS meets the release gate; no npm publish. The 0.10.0 fold is recorded in §7. **Two post-tag client-only first-run fixes sit on `main`, untagged** (no route/schema/default change; the tagged tree keeps both bugs — §0.11.0 post-tag fixes 1–2): fix 1 keeps the card after its own capture action, and fix 2 opens the panel on **insights** instead of **month** while the capture status reports `first_run`, so the card is on screen on a first run |
+| 0.11.0 | **Cutover mechanics**: the `source: owned` auto-selection rule, the panel naming the active source, the first-run guide **and its two setup actions** (`POST /api/dayflow/capture/enable`, the 19th route, and `POST /api/dayflow/analysis/setup`, the 20th), the docs/tests for the rule, and the route budget moved **18 → 20**; the tag also carries the **folded 0.10.0 scope** (cloud analysis + the named `analysis.models` list + provider setup) | Native port Phase 4 (mechanics) + the folded analysis line | **landed — cut at `v0.11.0` in this release round (23rd tag and Release).** 610 tests / 20 routes / schema v10; the recorded provider-level real-cloud smoke PASS meets the release gate; no npm publish. The 0.10.0 fold is recorded in §7. **Two post-tag client-only first-run fixes sit on `main`, untagged** (no route/schema/default change; the tagged tree keeps both bugs — §0.11.0 post-tag fixes 1–2): fix 1 keeps the card after its own capture action, and fix 2 opens the panel on **insights** instead of **month** while the capture status reports `first_run`, so the card is on screen on a first run. **A post-tag feature (feature 3) also sits on `main`, untagged:** existing-Dayflow migration onboarding, the **21st** route `POST /api/dayflow/setup/migrate` (9 `GET` + **12** `POST`; tagged tree still 20), recommended to fold with the two fixes into 0.11.1 — §0.11.0 post-tag feature 3 |
 | 0.11.1 | **Real-capture validation**: the owner's real week on the flipped default (throwaway profile, Dayflow database absent), the first-run walkthrough recorded, the week's record in the rehearsal doc, any blocking fixes | Native port Phase 4 (acceptance) / 1.0.0 prerequisite | **planned** — next after the 0.11.0 cut; would be the 24th tag |
 | 1.0.0 | **Replacement release**: the first release whose fresh-install story is "the plugin owns the journal"; version bump, honest release copy, tag and GitHub Release; npm publication only if separately confirmed | The owner's 2026-11-30 goal | **planned** — cut only after 0.11.1's week PASS; would be the 25th tag |
 
@@ -652,6 +685,227 @@ lead decides, no tag is created and no version moves.
       [`ROADMAP.md`](ROADMAP.md) §1.0.x and [`PANEL.md`](PANEL.md)
       §First-run setup.
 
+### 0.11.0 post-tag feature 3 — existing-Dayflow migration onboarding (on `main`, no tag)
+
+**One theme:** the user who already runs the Dayflow app gets the same one-click
+start as a fresh install — one card action imports the app's history into the
+plugin-owned journal, switches the profile to it, and turns native capture on,
+and the existing analysis card then finishes the setup.
+
+**Why this is the missing start.** This Mac is the target: its real Dayflow
+database is **190.4 MB** and the owned journal holds **no activity**. 0.11.0's
+rule is right to keep such a profile on `source: dayflow` — an existing user must
+never be silently converted — but it also means the first-run card never appears
+for the one user who has history to move: `first_run` is false while the
+database exists, and enabling capture by hand still resolves to `dayflow` while
+the file is there. Migration therefore remained the `journal_import` tool plus
+two profile edits (`source: owned`, `capture.enabled: true`) and a restart —
+exactly the manual profile work the first-run card exists to remove, for the user
+with the most to carry over. Feature 3 closes that gap without weakening the
+rule: the migration is a **click**, never automatic.
+
+**The host surface — three additive fields and the 21st route.** The existing
+`GET /api/dayflow/capture/status` payload gains three fields, and the read still
+creates no file:
+
+- `owned_journal_present: boolean` — a read-only existence check of the owned
+  journal at `journalPath` (the internal fact `first_run` already used, now
+  reported).
+- `owned_activity_count: number` — `COUNT(*)` over the owned journal's
+  `activities` table; **0** when the journal file is absent, read inside the same
+  side-effect-free status read.
+- `migration_needed: boolean` — exactly `dayflow_database_present &&
+  owned_activity_count === 0`: "the app's database is there to import and the
+  owned timeline is still empty". An absent journal counts as empty, so the
+  signal is true for a never-created and for an empty owned journal alike, and
+  false once any activity exists or when no Dayflow database is present. It is
+  derived on every read, never persisted (on this Mac the status now reports
+  `owned_journal_present: true`, `owned_activity_count: 0`,
+  `migration_needed: true`; on the tagged tree no migration card could show).
+
+**`POST /api/dayflow/setup/migrate` — the 21st host Fetch route.** The set moves
+**20 → 21** (9 `GET` + **12** `POST`), and the route assertions move with it — the
+exact union in `tests/panel.test.ts`, the full method/request-body checks in
+`tests/panel-insights.test.ts`, and the composition's route list in
+`tests/plugin.test.ts`. The request carries **no required body**: both a bodyless
+`POST`
+and an empty `{}` answer the same, and the route never parses a body — the host
+reads the source database and owned-journal paths from its own configuration. It
+opens neither database itself and never reads or writes the profile file; it
+delegates to a `migrateToNative` callback the composition injects and answers
+`{ imported: { <source entity>: <count>, … }, restart: true }`. `imported` is the
+shipped importer's `report.imported` map, keyed by the source/compatibility
+entities (`analysis_batches`, `timeline_cards`, `screenshots`,
+`daily_standup_entries`, `observations`, `day_goals`, `day_goal_categories`,
+`journal_entries`, `timeline_review_ratings`, `categories`; only entities with
+rows appear). The real 190.4 MB database run produced `analysis_batches: 1273`,
+`timeline_cards: 1874`, `screenshots: 103739`, `daily_standup_entries: 31`,
+`observations: 3960`, `day_goals: 17`, `day_goal_categories: 68`,
+`timeline_review_ratings: 29`. `restart: true` because the configuration write
+restarts the plugin, so the card asks for a panel reload instead of polling the
+old instance. Failure is the shipped `{ error }` JSON, never a crash: a profile
+that cannot persist configuration (no `configEditor` or no composition callback)
+answers `MIGRATION_UNAVAILABLE_TEXT` with `500` (`bridge_error`) and names
+`journal_import` plus `source: owned` as the manual path; an unreadable or
+missing source database is the importer's own `database_error`, answered with
+`503`; any other thrown failure takes the same JSON path. It needs no
+`confirm: true`: one explicit click is the act, and the route cannot write
+anything except the cutover settings.
+
+**The composition write, and the ordering that is the failure rule.** The
+injected callback imports first, through the shipped `importDayflowDatabase` —
+the same **read-only, additive/idempotent** path behind the `journal_import`
+tool: the source is opened read-only under one `BEGIN` snapshot, sensitive source
+tables (`llm_calls`, chat history) are deliberately skipped, and a second run
+reports unchanged/updated rows instead of duplicating them — from the configured
+`databasePath` into the configured `journalPath` under the legacy `dayflow`
+source id, with the user's stored categories passed through. Only a completed
+import reaches **one** `configEditor.edit`, which keeps the current row's
+configuration (panel, analysis, automation, `journalPath`, …) and writes exactly
+the cutover: `source: 'owned'`, `dayflow: false` (both selectors agree, or
+`resolveConfig` rejects the profile) and `capture: { ...capture, enabled: true }`
+(so a profile's other capture keys survive). The order is what makes a failure
+safe: a failed import throws **before any configuration is written**, so the
+profile keeps reading Dayflow, no owned journal is created, and the user can
+retry; the importer is idempotent, so a retry imports only new rows. A config
+write that fails after a completed import answers `{ error }` and leaves the
+profile reading Dayflow with the imported rows already in the owned journal; the
+manual finish is `source: owned` plus `capture.enabled: true`, and a failure
+discovered only after a reload is the one edge recorded here (§5 risk 14).
+
+**The card — three starts, one surface.** The insights view's existing setup card
+gains the migration state; there is no new card, tab, header control, settings
+page, entry point, or view — still the same **Journal insights** view and the
+same single entry. The card renders once both status reads have answered, under
+the same `showSetupCard` rule as the fixes: `first_run || migration_needed ||
+needsAnalysisSetup(capture, analysis)`. The migration deliberately answers
+`needsAnalysisSetup` false — capture is not on yet and the analysis step only
+becomes reachable after the import — so it needs its own signal, and a pending
+migration shows the card even when a manual analysis edit has already configured
+the analysis half. In the migration state the card takes precedence over both
+other title/body states, and:
+
+- the title/body are **Replace the Dayflow app** / **迁移并取代 Dayflow app** and
+  a body that says one import copies the app's recorded history into the plugin's
+  own journal, switches the source to that journal, and turns native capture on —
+  **about 8–15 seconds, once** — with the app and its database left untouched;
+- the one action is **Import Dayflow history and switch** / **导入 Dayflow 历史
+  并切换**. While the synchronous import runs the button is disabled and reads
+  **Importing…** / **正在导入…**; success reports **Imported {rows} rows into the
+  owned journal.** / **已向原生日志（owned）导入 {rows} 行记录。** (the panel sums
+  the per-entity counts, ignoring non-positive/non-finite values) and adds the
+  restart/reload line — the panel does **not** reload itself; a failure shows the
+  prefix **Could not import the Dayflow history** / **无法导入 Dayflow 历史** plus
+  the shortened host reason inline and leaves the button in place, and a retry is
+  safe because the import is idempotent;
+- the capture action, the analysis note/action, the four setup steps, and the
+  first-run footnote are withheld — the import already switches capture on and
+  the analysis step comes after the restart — while the README / CONFIGURATION /
+  PROVIDERS links stay;
+- after the import and the restart, `migration_needed` is false and capture is on
+  with analysis still lacking its consent/model, so the **same** card switches to
+  its existing **Finish enabling analysis** / **完成分析启用** state with the
+  **Enable cloud analysis** action: the analysis setup still goes through the
+  original card, because the migration writes no analysis key.
+
+The card lives where the first-run card lives — **Journal insights** — and the
+mount-time auto-open rule is extended to it: `shouldOpenSetup` is now
+`first_run || migration_needed`, so an existing-Dayflow profile is taken to the
+card's view as well (its calendar still shows the app's data, so without the
+redirect it would open on a view that hides the one replacement action it owes).
+It is still only the opening view, never a lock — the reader's own view switch
+wins for the rest of the panel session, a failed capture-status read leaves the
+month calendar in place, and a host that predates the fields reports nothing. It
+reuses the mount-time read of the existing capture-status route, so it adds no
+request beyond fix 2's one, and no tab, header control, entry point, view, or
+persisted preference is added. A host that predates the additive fields reports
+no `migration_needed`, so the client hides the replacement card instead of
+guessing at it.
+
+**What it does not touch.** No schema change (**v10**), no command/tool/skill
+change (**5/23/8**), no new dependency or host peer, and no move to the read
+defaults: an existing Dayflow profile still resolves `source: dayflow`, and
+`capture.enabled: false` / `analysis.consent: 'none'` stay the profile defaults —
+the import runs only on the card's click. The migration writes only the cutover
+pair (`source`/`dayflow` plus `capture.enabled`) in one edit and no analysis
+key, Screen Recording permission, `capture.pauseApps`, or `databasePath`; the
+import never modifies or deletes the Dayflow file, skips the sensitive source
+tables the importer already skips, and creates the owned journal only on success.
+
+**Counts and gates on the feature tree (2026-11-30, `main` `8a2bac9` + the
+uncommitted feature).** **631/631** tests — the two-fix tree's 618 plus **13**
+(the host's +8: `tests/panel.test.ts` +5, `tests/plugin.test.ts` +3; the client's
++5: `tests/client-setup.test.ts` +4, `tests/client-format.test.ts` +1) — schema
+**v10**, **21** routes (9 `GET` + 12 `POST`), **5** commands, **23** tools,
+**8** skills; `npm run typecheck`, `npm run build`, and `npm run check:package`
+are green. The import itself was measured at **8354 ms** on the 190.4 MB real
+database (an earlier run: 8118 ms) into a throwaway journal, so "about 8
+seconds" is the honest figure and the card's "about 8–15 seconds" covers a
+larger or slower disk.
+
+**Tag disposition — no new tag; fold fixes 1–2 and feature 3 into 0.11.1.**
+Like the two fixes this is a **commit after `v0.11.0`, on `main`, untagged**:
+`package.json` stays **0.11.0**, `v0.11.0` stays the Latest tag and GitHub
+Release, and the **tagged tree keeps its 20 routes, 610 tests, and no migration
+surface** — the mismatch is recorded rather than hidden. **Recommendation: no
+separate tag.** Land it with fix 1 and fix 2 before 0.11.1's real week and fold
+all three into **0.11.1**, because the walkthrough that week records is the
+installation path, and an existing-Dayflow migration is the path the owner's
+replacement claim most needs to be honest about; a hotfix/feature tag on the
+0.11.0 line would become the **24th** and shift `v0.11.1` → 25th and `v1.0.0` →
+26th, moving §7's tag order and the ROADMAP's tag counts with it. Until the lead
+decides, no tag is created and no version moves.
+
+**Acceptance (assertions, not intentions).**
+
+- [ ] The three capture-status fields are additive and side-effect free: a fresh
+      profile answers `owned_journal_present: false`, `owned_activity_count: 0`,
+      `migration_needed: false` (no Dayflow database); a profile whose configured
+      Dayflow database exists with an absent or empty owned journal answers
+      `migration_needed: true`; any owned activity, or a missing database, clears
+      it; the status read creates no journal file.
+- [ ] The migration route is the **21st** route only: `POST
+      /api/dayflow/setup/migrate`, no required body, the injected callback called
+      once, success answers `{ imported, restart: true }`; a missing callback or
+      a profile that cannot persist configuration answers `{ error }` JSON with
+      `500` and names the `journal_import` manual path; an unreadable/missing
+      source database answers `{ error }` JSON with `503`, writes **no**
+      configuration, and creates no owned journal; the route opens no journal
+      itself and never touches the profile file.
+- [ ] The composition imports first through the shipped read-only idempotent
+      importer and then writes the cutover **exactly once**:
+      `source: 'owned'`, `dayflow: false`, `capture.enabled: true`, every other
+      row key and every other `capture` key preserved; a failed import performs
+      **no** `configEditor.edit`.
+- [ ] The existing-Dayflow card: visible while `migration_needed` even without
+      `first_run` and regardless of analysis configuration; the migration
+      title/body/action/pending/success/failure copy as recorded in both
+      languages; the capture and analysis actions, the four setup steps, and the
+      footnote are withheld in the migration state while the docs links stay; the
+      button is disabled during the synchronous import and retryable after a
+      failure; a host without the additive field shows no replacement card.
+- [ ] After success and the restart the migration state is gone and the **same**
+      card shows the existing analysis state (**Finish enabling analysis**,
+      **Enable cloud analysis** as the one action) because the import wrote no
+      analysis keys; once the analysis action is done the card closes.
+- [ ] The panel keeps its single entry point and three views, and no new tab,
+      header control, settings page, view, or copy surface is added beyond the
+      one card state and its strings; the mount-time opening rule is extended to
+      `first_run || migration_needed` (still only the opening view — the
+      reader's own switch wins, a failed read keeps month, no preference is
+      persisted), reusing the existing capture-status read, so an
+      existing-Dayflow profile lands on Journal insights and the card.
+- [ ] Budget held: no schema change (**v10**), no command/tool/skill change
+      (**5/23/8**), no new dependency or host peer, read defaults unchanged, and
+      one `POST` beyond the tagged 20 → **21** (9 `GET` + 12 `POST`) with the
+      exact-union assertions moved.
+- [ ] Suite green (**631/631** on the feature tree: the two-fix 618 plus 13), with
+      `npm run typecheck`, `npm run build`, and `npm run check:package` green.
+- [ ] Not tagged: `package.json` **0.11.0**, `v0.11.0` still the Latest tag and
+      Release, the feature recorded as on `main`, untagged, in
+      [`ROADMAP.md`](ROADMAP.md) §1.0.x and [`PANEL.md`](PANEL.md)
+      §First-run setup, with the fold into 0.11.1 recommended.
+
 ### 0.11.1 — real-capture validation and close-out
 
 **One theme:** the owner's real week proves the flipped default records and
@@ -863,6 +1117,22 @@ exact-union test in `tests/panel.test.ts`, the docs counts, and the
 18 → 19 → 20 budget change in this patch, and any later route must move them
 again in its own patch.
 
+**Revised after the tag — feature 3 makes the budget 21.** The existing-Dayflow
+user needed a third single-purpose act the first-run surface did not cover:
+import the app's history into the owned journal and switch the read backend in
+one click. It gets **one route** — `POST /api/dayflow/setup/migrate`, the
+**21st** (9 `GET` + 12 `POST`) — and **one write of its own act**, the cutover
+pair `source: owned` / `dayflow: false` plus `capture.enabled: true`, through the
+same composition-injected `configEditor`; the route itself neither imports nor
+edits, the import is the shipped read-only idempotent importer, and the analysis
+consent stays the card's second action (the migration never writes it). The
+rejected alternatives stay rejected: no general settings route, no migration
+job/queue or polling surface (the one-time import is synchronous like the panel's
+other writes, measured ~8 s on the real 190 MB database), and no automatic
+conversion — the click is the act, and a user who does not click keeps reading
+Dayflow. The per-act limit still holds: this act's fields are the source pair and
+the capture switch, nothing else.
+
 **Q7 — is `first_run` persisted (a dismissal flag) or derived?** **Derived.**
 It is a pure function of three facts — capture off, no Dayflow database, no
 owned journal — so there is no onboarding table, no schema step, and no "mark as
@@ -872,6 +1142,15 @@ disappears without anyone recording a dismissal; if the user turns capture off
 later, the journal exists, so it does not return. The button's own click is the
 only record the action leaves — `capture.enabled: true` in the profile patch —
 and there is no second state to keep in sync.
+
+**Revised after the tag — feature 3's migration signal is derived too.**
+`migration_needed` is a pure function of two read-only facts — the configured
+Dayflow database exists, and the owned journal holds no activity — so there is
+still no onboarding table, no dismissal write, and no persisted migration state.
+The one click fills the owned journal and writes the cutover; on the next status
+read the signal is false and the card moves to its analysis state. A user who
+stays on Dayflow simply does not click: nothing is converted, and no prompt
+returns once the owned journal holds rows.
 
 ## 5. Risks and mitigations, ranked
 
@@ -885,7 +1164,8 @@ and there is no second state to keep in sync.
 2. **An existing Dayflow user is silently converted.** Mitigation: the rule
    returns `dayflow` whenever the database exists; 0.11.0's tests assert
    payload equality for that profile; the release copy says migration is
-   explicit.
+   explicit; and the post-tag migration card (feature 3) only ever runs on the
+   user's click — no build, start, or status read imports or switches anything.
 3. **The panel now writes profile configuration — a boundary it never crossed
    before.** A first-run button that can edit the profile is one bad change
    away from becoming a settings surface, and a webview is the wrong place to
@@ -940,32 +1220,58 @@ and there is no second state to keep in sync.
 11. **npm expectations.** D7 is answered but this machine is not logged in, so
     1.0.0 ships as a tag and GitHub Release; the release copy says so.
     Mitigation: publish stays a separate reviewed step (never a tag gate).
-12. **The route count drifts from the test.** The exact-union test makes 20 a
-    hard assertion, so a route added or removed without moving the test is red.
-    Mitigation: the count, the union test, [`PANEL.md`](PANEL.md)'s route list,
-    and the ROADMAP budget move together in this patch; the cut re-measures and
-    records the count.
+12. **The route count drifts from the test.** The exact-union test made 20 a
+    hard assertion at the tag and makes **21** one after feature 3, so a route
+    added or removed without moving the test is red. Mitigation: the count, the
+    union test, [`PANEL.md`](PANEL.md)'s route list, and the ROADMAP budget move
+    together in each patch; the cut re-measures and records the count.
+13. **The one-time import blocks a panel request.** `POST
+    /api/dayflow/setup/migrate` runs the import synchronously, measured at
+    **8354 ms** (an earlier run 8118 ms) on the real 190.4 MB database, so the
+    card's button sits pending for seconds and a much larger or slower database
+    could strain the host fetch's patience. Mitigation: the import was measured
+    on the exact real database this feature targets; it is a one-time act with a
+    disabled pending button; it is local SQLite read plus local write with no
+    network; a failure leaves no config written and a retry is safe (idempotent
+    import); a job/queue or polling surface is the recorded later option if a
+    real database outgrows the comfort window, not part of this feature.
+14. **A config write that fails after a completed import** clears the migration
+    signal without the profile having moved: the rows are in the owned journal,
+    `migration_needed` is false on the next read, and after a reload the card
+    will not offer the import again. Mitigation: the route answers `{ error }`
+    with the config-save reason, the in-session card keeps its retry button
+    (the import is idempotent), the manual finish is `source: owned` plus
+    `capture.enabled: true` (the same profile edit the bridge error names), and
+    the migration is additive — nothing is lost or duplicated; a stronger guard
+    (derive the signal from the read source as well) is a possible later change,
+    recorded rather than hidden.
 
 ## 6. Definition of Done, every patch
 
 - One theme; the declared file scope only; no unrelated refactor rides along.
 - Suite green at the measured baseline or above (0.11.0's mechanics measured
-  **595** at `d52c451`; the capture setup action took it to **601**, and the
-  analysis setup action took it to **610** — none is removed or weakened),
+  **595** at `d52c451`; the capture setup action took it to **601**, the
+  analysis setup action to **610**, the two post-tag first-run fixes to **618**,
+  and the post-tag migration feature to **631** — none is removed or weakened),
   `npm run
   typecheck`, `npm run build`, and `npm run check:package` green; CI green on
   `main`.
 - Budgets held unless the patch's own section says otherwise: schema **v10**,
-  routes **20** for 0.11.0 (18 at the baseline; its two first-run setup actions
-  are the two `POST`s it adds), commands **5**, tools **23**, skills **8**, no
+  routes **20** for the tagged 0.11.0 (18 at the baseline; its two first-run
+  setup actions are the two `POST`s it adds) and **21** on the post-tag tree
+  (feature 3's migration `POST`), commands **5**, tools **23**, skills **8**, no
   new dependency or host peer, no secret in the tree or in docs.
 - Privacy defaults unchanged: `capture.enabled: false`, `analysis.consent:
-  'none'`; the setup actions write only `capture.enabled`, and the `analysis`
-  block's `consent`/pair/`models: []`, when the user clicks them, and no cutover
-  patch calls a model itself.
+  'none'`; the setup actions write only `capture.enabled`, the `analysis`
+  block's `consent`/pair/`models: []`, and — for the migration act only — the
+  cutover pair `source: owned` / `dayflow: false` plus `capture.enabled`, each
+  when the user clicks it, and no cutover patch calls a model itself.
 - Docs travel with the tag (README pair, CONFIGURATION, ARCHITECTURE, PANEL,
   NATIVE_PORT, RUNBOOK, CHANGELOG, ROADMAP §1.0.x, this file); the counts in
-  them are re-measured, not copied.
+  them are re-measured, not copied. The three post-tag changes (fixes 1–2 and
+  feature 3) are recorded in this file, ROADMAP §1.0.x, and PANEL's first-run
+  and route sections now; the remaining README/RUNBOOK/CONFIGURATION travel
+  updates ride the fold into 0.11.1, not the 0.11.0 tag.
 - An annotated tag and GitHub Release per patch; npm publish only as a separate
   owner-confirmed step. A defective tag is corrected by a forward patch, never
   by moving it.
@@ -982,6 +1288,10 @@ status block and [`PATCH_PLAN_0.10.md`](PATCH_PLAN_0.10.md) §3.9), so the folde
 release ships with the gate green. The alternative (cut `v0.10.0` first) is
 closed: the fold keeps the analysis work and the cutover in one reviewable
 release and avoids two cuts of a tree that was already tested together.
+**The post-tag fixes 1–2 and feature 3 add no tag:** they land on `main` before
+0.11.1 and fold into the `v0.11.1` cut, so `v0.11.0` (23rd) → `v0.11.1` (24th) →
+`v1.0.0` (25th) stands unless the lead cuts a hotfix/feature tag on the 0.11.0
+line, which would become the 24th and shift the last two.
 
 **Rollback.** Every step is configuration-first (R8) and no step migrates data:
 
@@ -996,6 +1306,14 @@ release and avoids two cuts of a tree that was already tested together.
   false`, a user who enabled analysis sets `analysis.consent: none` (or restores
   a named `analysis.models` entry), and a profile edited only by the buttons has
   those keys to remove.
+- **Post-tag fixes 1–2 and feature 3** revert cleanly and change no stored data
+  beyond what their own act wrote. Reverting feature 3 removes the 21st route and
+  the migration card; the imported rows stay in the owned journal (the importer
+  never deletes and never touches the Dayflow file), and a user who wants to
+  return to the app sets `source: dayflow` (with the database present) or removes
+  the written selector pair; `capture.enabled: false` stops recording and
+  `analysis.consent: none` stops analysis, as above. Re-running the import after
+  a revert is idempotent, so a return and a later retry never duplicate rows.
 - **0.11.1** — the week is a record, not a migration; a failure stops 1.0.0,
   produces a fix patch, and re-validates. Deleting the throwaway profile (or
   naming it in the record) removes the test data; the daily profile is never
@@ -1010,14 +1328,23 @@ release and avoids two cuts of a tree that was already tested together.
 
 - **No image admission** (D11): no pixels, no attachment peer, no
   `includeImages`, no `privacy_apps` list, no vision pair. D11 stays open.
-- **No general settings write.** The panel's two writes are the first-run setup
-  acts (`POST /api/dayflow/capture/enable`, `capture.enabled` only, and
-  `POST /api/dayflow/analysis/setup`, `analysis.consent` plus a provider/model
-  pair with `models: []`, both through the composition's `configEditor`); a
-  `local` consent, a specific pair or named `analysis.models` entry,
+- **No general settings write.** The panel's three writes are the setup acts,
+  one per act and each in its own field(s), all through the composition's
+  `configEditor`: `POST /api/dayflow/capture/enable` (`capture.enabled` only),
+  `POST /api/dayflow/analysis/setup` (`analysis.consent` plus a provider/model
+  pair with `models: []`), and — post-tag feature 3 —
+  `POST /api/dayflow/setup/migrate` (the cutover pair `source: owned` /
+  `dayflow: false` plus `capture.enabled`, after the import it runs); a `local`
+  consent, a specific pair or named `analysis.models` entry,
   `analysis.localProviders`, `capture.pauseApps`, and `databasePath` stay profile
-  edits, and there is no settings page, no `GET` setup route, and no persisted
-  first-run state.
+  edits, and there is no settings page, no read-only `GET` setup route, and no
+  persisted first-run or migration state.
+- **No automatic migration.** An existing Dayflow profile is never converted by
+  a build, by a first start, or by the status read: the import runs only on the
+  migration card's click, the app's database is opened read-only and left
+  untouched, its sensitive tables are skipped, and a user who does not click
+  keeps reading the app's data. The one click imports and switches; it is still
+  explicit.
 - **No owned-journal write path**: the editing tools still go through the
   Dayflow app while the source is `dayflow`; the owned path's writability is a
   later product decision, not a cutover mechanic.
@@ -1041,9 +1368,10 @@ release and avoids two cuts of a tree that was already tested together.
   2026-11-30 goal, D11 open and off this line, D2 partial, D1/D7 answered.
 - [`NATIVE_PORT.md`](NATIVE_PORT.md) §8 Phase 4 — the acceptance this line is
   measured against.
-- [`PANEL.md`](PANEL.md) — the panel's route list (now twenty, nine `GET` and
-  eleven `POST`), the first-run setup section with both actions, and each setup
-  button's copy and failure behaviour.
+- [`PANEL.md`](PANEL.md) — the panel's route list (now twenty-one, nine `GET`
+  and twelve `POST`), the first-run setup section with all three states and
+  their actions — the two 0.11.0 setup actions and the post-tag migration
+  action — and each button's copy and failure behaviour.
 - [`CUTOVER_REHEARSAL.md`](CUTOVER_REHEARSAL.md) — the fixture chain (20/20) and
   the real-week row 0.11.1 fills.
 - [`PATCH_PLAN_0.8.md`](PATCH_PLAN_0.8.md) §0.8.3 — the deferred cutover slot's
@@ -1053,6 +1381,9 @@ release and avoids two cuts of a tree that was already tested together.
   one existence check).
 - [`PATCH_PLAN_0.10.md`](PATCH_PLAN_0.10.md) — the folded 0.10.x line (folded
   into `v0.11.0`, never tagged) and the publish preconditions.
-- [`RUNBOOK.md`](RUNBOOK.md) — the operator manual 0.11.1 exercises and extends.
+- [`RUNBOOK.md`](RUNBOOK.md) — the operator manual 0.11.1 exercises and extends;
+  its Dayflow→owned conversion section is the manual path the migration card's
+  `bridge_error` names, and its travel updates (route count, migration) ride the
+  fold into 0.11.1, not the 0.11.0 tag.
 - [`PUBLISH_PLAN.md`](PUBLISH_PLAN.md) — the separate publication step 1.0.0
   may or may not take.

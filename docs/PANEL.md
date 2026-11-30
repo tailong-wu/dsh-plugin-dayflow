@@ -135,29 +135,65 @@ card placed at its time and tinted with its category colour.
 ### First-run setup
 
 - The first-run card appears under the capture strip, above the analysis line.
-  It is shown in the two states where the setup still owes something: while the
+  It is shown in the three states where the setup still owes something: while the
   host reports `first_run` — capture off, no Dayflow database at the configured
-  path, and no plugin-owned journal yet — and after the setup has begun, while
-  capture is on but analysis has **neither a consent nor a model**. The second
-  state keeps the card reachable: enabling capture clears `first_run` on the next
-  start, so a card gated on `first_run` alone would vanish with its analysis
-  action still unclicked. A default profile, an existing Dayflow user, a profile
-  that has finished both steps, and a profile whose capture is deliberately off
-  after the first run never see it (turning capture off does not resurrect the
-  prompt). It is part of the same **Journal insights** view, so it adds no tab,
-  no header button, and no second entry point, and its state is derived from the
-  host's two status reads on every render, never persisted.
+  path, and no plugin-owned journal yet; while it reports `migration_needed` —
+  the Dayflow database **exists** at the configured path but the plugin-owned
+  journal holds no activity, so the app's history can be imported; and after
+  setup has begun, while capture is on but analysis has **neither a consent nor
+  a model**. The second and third states keep the card reachable: enabling
+  capture clears `first_run` on the next start, so a card gated on `first_run`
+  alone would vanish with its analysis action still unclicked, and an
+  existing-Dayflow profile is never on a first run at all. A default profile, a
+  profile that has finished the setup, and a profile whose capture is
+  deliberately off after the first run never see it (turning capture off does
+  not resurrect the prompt). It is part of the same **Journal insights** view,
+  so it adds no tab, no header button, and no second entry point, and its state
+  is derived from the host's two status reads on every render, never persisted.
+- **The migration state is the existing-Dayflow start.** While the host reports
+  `migration_needed` — derived as "the Dayflow database exists at the configured
+  path and the owned journal's `activities` count is 0" (an absent journal counts
+  as empty; the status read creates no file) — the card takes the migration
+  title/body and its one action, and the first-run capture and analysis actions
+  and the four setup steps are withheld, because the import itself switches
+  capture on and the analysis step only becomes reachable after the restart. The
+  title is **Replace the Dayflow app** / **迁移并取代 Dayflow app** and the body
+  says one import copies the app's recorded history into the plugin's own
+  journal, switches the source to that journal, and turns native capture on —
+  **about 8–15 seconds, once** — with the Dayflow app and its database left
+  untouched. The action is **Import Dayflow history and switch** / **导入 Dayflow
+  历史并切换**; while the synchronous import runs the button is disabled and
+  reads **Importing…** / **正在导入…**; on success the card reports **Imported
+  {rows} rows into the owned journal.** / **已向原生日志（owned）导入 {rows}
+  行记录。** and says the plugin restarts with the owned journal as its source,
+  asking for a panel reload (it does not reload itself); on failure it shows
+  **Could not import the Dayflow history** / **无法导入 Dayflow 历史** plus the
+  host's shortened reason inline and leaves the button in place — a retry is
+  safe because the import is additive and idempotent. The README /
+  [CONFIGURATION.md](CONFIGURATION.md) / [PROVIDERS.md](PROVIDERS.md) links stay.
+- **After the migration the analysis step is still the original card.** The
+  import writes only the cutover (`source: owned` plus `capture.enabled: true`)
+  and never an analysis key, so after the restart `migration_needed` is false,
+  capture is on, and the same card switches to its existing **Finish enabling
+  analysis** / **完成分析启用** state with **Enable cloud analysis** as the one
+  action. The analysis action stays the shipped `POST
+  /api/dayflow/analysis/setup`; the migration adds no second analysis surface and
+  no new card.
 - The panel opens on the **month** calendar and the card lives only in
-  **Journal insights**, so a first-run profile is taken to that view. The panel
+  **Journal insights**, so the setup states are taken to that view. The panel
   reads the existing capture status once at mount; when it reports `first_run`
-  true and the reader has not switched views themselves, the panel selects
-  **Journal insights**, so the card is on screen without a click. The probe never
-  blocks the first paint, and the reader's own switch — to **Month**, **Week**,
+  true **or `migration_needed` true** and the reader has not switched views
+  themselves, the panel selects **Journal insights**, so the card is on screen
+  without a click. The migration signal is there for the opposite reason a first
+  run needs it: an existing-Dayflow profile's calendar still shows the app's
+  data, so without the redirect it would open on a view that hides the one
+  replacement action it owes. The probe never blocks the first paint, and the
+  reader's own switch — to **Month**, **Week**,
   or **Journal insights** — wins and is never overridden for the rest of the
   panel session. A failed capture-status read leaves the month calendar in place
   with no error from this behaviour, and a host whose status predates the
-  `first_run` field keeps month as well; no view preference is stored, so the
-  default view is still month and a profile that is not on its first run opens
+  additive fields keeps month as well; no view preference is stored, so the
+  default view is still month and a profile that is not in a setup state opens
   on month as before. It is a selection inside the existing three views: no tab,
   header control, entry point, route, copy, or persisted setting is added, and
   the one added request is a mount-time read of the existing capture-status
@@ -169,17 +205,24 @@ card placed at its time and tinted with its category colour.
   [PROVIDERS.md](PROVIDERS.md). The Screen Recording permission stays a macOS
   act, and a `local` consent, a specific provider/model pair, a named
   `analysis.models` entry, and the source selector stay profile edits; **the
-  card performs two of the steps itself** — the capture switch, and the analysis
-  consent with the host's default model pair. In the card's first state both
-  actions are offered; in the second state only the step that is left is
-  rendered.
+  card performs the setup acts itself** — the capture switch, the analysis
+  consent with the host's default model pair, and, in the migration state, the
+  history import plus the source/capture cutover (the migration state names that
+  equivalent act for a profile whose Dayflow database does exist, instead of the
+  four first-run steps). In the card's first state both
+  setup actions are offered; in the second state only the step that is left is
+  rendered; in the migration state the one import action replaces both for that
+  start.
 - **The card's title and body name the step that is left.** While capture is off
   it keeps the full first-run copy — **Set up native capture** /
   **设置原生采集**. Once the reloaded status reports `capture.enabled: true` it
   switches to **Finish enabling analysis** / **完成分析启用**, with a body that
-  says native capture is already on and the button turns analysis on. The four
-  setup steps, the docs links, and the footnote stay in both states; only the
-  actions and the analysis note for steps already done are dropped.
+  says native capture is already on and the button turns analysis on. While
+  `migration_needed` is true the migration title/body take precedence over both
+  states (see above). The four setup steps, the docs links, and the footnote
+  stay in the first two states; only the actions and the analysis note for steps
+  already done are dropped, and the migration state withholds the steps and the
+  footnote instead.
 - **Start native capture** is the card's first control, in both languages. It is
   rendered only while the host reports `capture.enabled: false`, so the card's
   second state never offers the write that is already done. While the request is
@@ -223,14 +266,27 @@ card placed at its time and tinted with its category colour.
   journal. A profile that cannot save configuration (or a host with no default
   model selection) answers `{error}` JSON and the card shows that failure
   instead of pretending the setting changed.
-- Nothing is persisted for the first run itself, and the card adds no state of its
+- **Import Dayflow history and switch** is the migration state's only control,
+  in both languages. It submits `POST /api/dayflow/setup/migrate` (see
+  [Panel routes and icons](#panel-routes-and-icons)), which imports the app's
+  database into the owned journal and writes the cutover through the host's
+  config editor, then restarts the plugin. The button is disabled while the
+  synchronous import runs (about 8–15 seconds on a real-sized database) and the
+  panel waits for the answer rather than polling; on success the card reports the
+  imported row total and asks for a panel reload; a failure shows the host's
+  shortened reason inline and leaves the button usable, and a retry is safe
+  because the import is additive and idempotent. The action never touches the
+  Dayflow app or its database, and it writes no analysis key — the analysis step
+  stays the card's other action.
+- Nothing is persisted for the setup itself, and the card adds no state of its
   own: its visibility is derived from the host's two status reads on every
-  render. It disappears only when `first_run` is false **and** analysis has both
-  a consent and a model — after the analysis action (or an equivalent profile
-  edit) the same way it used to disappear after the capture action. A profile
+  render — `first_run`, `migration_needed`, and the analysis half's consent/model
+  gaps. It closes only when the host reports no setup need: no first run, no
+  pending migration, and no half-finished setup (capture on with analysis still
+  missing a consent or a model). A profile
   that turns capture off again before finishing the analysis step keeps the card
   hidden (it is not a re-entry point for a setup the user backed out of), and a
-  profile that has already finished both steps never sees it again. If the
+  profile that has already finished the setup never sees it again. If the
   analysis-status read fails, the host falls back to the unconfigured shape, so
   the card can prompt for the analysis step even when it is configured; the
   action is harmless and a reload reconciles the card with the status.
@@ -364,13 +420,14 @@ card placed at its time and tinted with its category colour.
   native capture line adds `GET /api/dayflow/capture/status` and
   `POST /api/dayflow/capture/pause`, the first-run card adds the two setup
   actions `POST /api/dayflow/capture/enable` and
-  `POST /api/dayflow/analysis/setup` (see
+  `POST /api/dayflow/analysis/setup` and — for an existing-Dayflow profile — the
+  migration action `POST /api/dayflow/setup/migrate` (see
   [First-run setup](#first-run-setup)), the analysis line adds
   `GET /api/dayflow/analysis/status`, and the close-state line adds
   `GET /api/dayflow/automation/status` (see
   [Native capture](NATIVE_CAPTURE.md)). Together with the icon route
-  below, those are the panel's host Fetch routes — **twenty** in all, nine
-  `GET` and eleven `POST`. The insights answer carries every section of the view,
+  below, those are the panel's host Fetch routes — **twenty-one** in all, nine
+  `GET` and twelve `POST`. The insights answer carries every section of the view,
   the additive `briefs` and `closes` lists included, in that one response, so
   the Briefs and Close history blocks add no request. It never touches the
   database itself.
@@ -391,7 +448,7 @@ card placed at its time and tinted with its category colour.
     unknown task id answers `404`, and detaching a day that was never attached
     is a no-op that still answers with the current task.
 - `POST /api/dayflow/capture/enable` is the first-run card's first setup action
-  and one of the two routes that can change plugin configuration. It takes no
+  and one of the three routes that can change plugin configuration. It takes no
   request body (the client sends `{}`; any body is ignored) and answers
   `{enabled: true, restart: true}`: the write sets `capture.enabled: true`, the
   config change restarts the plugin, and the panel must be reloaded. The panel
@@ -404,7 +461,7 @@ card placed at its time and tinted with its category colour.
   It needs no `confirm: true`: the click is the explicit act, and the route
   cannot set anything besides `capture.enabled`.
 - `POST /api/dayflow/analysis/setup` is the first-run card's second setup action
-  and the other route that can change plugin configuration. It takes
+  and another of the three routes that can change plugin configuration. It takes
   `{consent: 'cloud' | 'local'}` — required, and a missing or unknown value
   answers `{error: "..."}` with `400` — plus optional `provider` and `model`
   strings (trimmed and non-empty when present). The panel sends
@@ -425,6 +482,32 @@ card placed at its time and tinted with its category colour.
   explicit act. It opens no journal and calls no model — the analysis itself
   stays text-only, sending window metadata only — and a `local` consent, a
   specific pair, or a named `analysis.models` entry stay profile edits.
+- `POST /api/dayflow/setup/migrate` is the existing-Dayflow replacement action
+  and the third route that can change plugin configuration. It takes no request
+  body (the client sends `{}`; a bodyless request and `{}` answer the same) and
+  answers `{imported: {…}, restart: true}`: it runs the shipped read-only,
+  additive/idempotent importer over the app's database — the same path as the
+  `journal_import` tool — and then, **only after a completed import**, writes the
+  cutover through the composition-injected config editor: `source: owned`,
+  `dayflow: false` (the pair must agree, or the resolved config rejects the
+  profile), and `capture.enabled: true`, keeping the row's other keys and the
+  other capture keys. The import is **synchronous** — about 8 seconds on this
+  Mac's 190.4 MB database — which is why the card shows a pending state; the
+  answer's `imported` is the importer's per-entity row counts (`timeline_cards`,
+  `screenshots`, `observations`, `analysis_batches`, …, only entities with rows),
+  and `restart: true` because the configuration change restarts the plugin, so
+  the panel must be reloaded. The panel route itself opens neither database and
+  never touches the profile file. Failure is the shipped `{error: "..."}` JSON,
+  not a crash: an unreadable or missing source database answers `503`
+  (`database_error`) **without writing configuration and without creating the
+  owned journal**; a profile that cannot save configuration (or has no
+  composition callback) answers `500` (`bridge_error`) with the manual path
+  (`journal_import`, then `source: owned` plus `capture.enabled: true`), and any
+  other thrown failure takes the same JSON path. The import skips the sensitive
+  source tables the tool already skips, never modifies or deletes the Dayflow
+  database, and is idempotent, so a retry is safe. It needs no `confirm: true`:
+  the click is the explicit act, and the route cannot write anything beyond the
+  cutover pair and the capture switch.
 - Icons come from `GET /api/dayflow/icon?domain=…`, which fetches one
   `favicon.ico` per domain on first use and caches it under
   `$DSH_HOME/dayflow-icons`. That is the plugin's only outbound request: it

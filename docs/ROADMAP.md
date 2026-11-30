@@ -83,6 +83,34 @@
 > and fold them into 0.11.1 — recorded in
 > [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §0.11.0 post-tag fixes 1–2.
 >
+> **A post-tag feature also sits on `main`, untagged, and it is not in the tagged
+> tree either.** The **existing-Dayflow migration onboarding** (feature 3) gives
+> the user who already runs the Dayflow app the first-run card's missing third
+> start. This Mac is that user: its real Dayflow database is **190.4 MB** while
+> the owned journal holds no activity, and 0.11.0's rule correctly keeps that
+> profile on `source: dayflow` — so the setup card never appears for the one
+> profile with history to move, and migration was `journal_import` plus two
+> profile edits and a restart. The panel now performs it in one click:
+> **`POST /api/dayflow/setup/migrate`, the 21st host Fetch route** (the set moves
+> **20 → 21**, 9 `GET` + 12 `POST`) runs the shipped read-only,
+> additive/idempotent importer over the app's database, then writes
+> `source: owned` + `capture.enabled: true` in one `configEditor` edit; the
+> import is **synchronous — about 8 s on that database** (measured 8354 ms; an
+> earlier run 8118 ms) — and a failure writes **no** configuration and creates
+> no journal. Three additive capture-status fields (`owned_journal_present`,
+> `owned_activity_count`, `migration_needed`) drive the card — **Replace the
+> Dayflow app** / **Import Dayflow history and switch** — and after the restart
+> the **same card** switches to its existing **Finish enabling analysis** state,
+> because the migration writes no analysis key; the panel also opens on the
+> card's view for a pending migration, the same mount-time redirect fix 2 added
+> for a first run. No new entry, view, schema, default, command, tool, or skill
+> moves; the feature tree measures **631/631** (the two-fix 618 plus 13) with
+> typecheck, build, and `check:package` green. **It is untagged like the two
+> fixes:** package **0.11.0**, `v0.11.0` stays Latest, the tagged tree keeps its
+> 20 routes and no migration card, and the recommendation is the same — **no
+> separate tag**, fold fixes 1–2 **and feature 3** into 0.11.1
+> ([`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §0.11.0 post-tag feature 3).
+>
 > **What is next, in order.** **0.11.1 — real-capture validation**: the owner's
 > real week on a throwaway profile with the Dayflow database absent from that
 > profile's view, the first-run walkthrough recorded, and zero data loss across
@@ -142,7 +170,13 @@
 > the card without guessing the view; the two-fix tree measures **618/618**.
 > `v0.11.0` stays Latest and the package stays 0.11.0; the lead decides whether
 > they get a tag, with the recommendation to fold both into 0.11.1 (§1.0.x,
-> [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §0.11.0 post-tag fixes 1–2).
+> [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §0.11.0 post-tag fixes 1–2). The
+> **post-tag migration onboarding (feature 3)** is recorded after them — the
+> existing-Dayflow one-click import onto the owned journal, the **21st** route
+> `POST /api/dayflow/setup/migrate`, the three additive capture-status fields,
+> the card's migration state, the **631/631** feature tree, and the same
+> untagged-on-`main` / fold-into-0.11.1 disposition (§1.0.x,
+> [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §0.11.0 post-tag feature 3).
 
 ## Where this starts
 
@@ -1425,9 +1459,38 @@ real week and fold them into 0.11.1 (a hotfix on the 0.11.0 line would still
 become the 24th tag and shift `v0.11.1`/`v1.0.0` in §7). Recorded in
 [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §0.11.0 post-tag fix 2.
 
+**A third post-tag change, a feature (feature 3), adds the existing-Dayflow
+start — it is untagged too.** 0.11.0's rule keeps a profile on `source: dayflow`
+while the app's database exists (correct: no silent conversion), which also
+meant the setup card never appeared for the one user with history to move — on
+this Mac the app's database is **190.4 MB** while the owned journal holds no
+activity. The panel now owns that path as one click: the existing capture status
+gains three additive fields (`owned_journal_present`, `owned_activity_count`,
+`migration_needed`, the last exactly "database present and owned activity count
+0"), the same **Journal insights** setup card gains a migration state —
+**Replace the Dayflow app** / **迁移并取代 Dayflow app**, with **Import Dayflow
+history and switch** / **导入 Dayflow 历史并切换** — and
+**`POST /api/dayflow/setup/migrate` (the 21st host route, 20 → 21, 9 `GET` + 12
+`POST`)** runs the shipped read-only, additive/idempotent importer over the app's
+database, then writes `source: owned` + `capture.enabled: true` in one
+composition `configEditor` edit. The import is **synchronous — about 8 s on that
+190.4 MB database** (measured 8354 ms; an earlier run 8118 ms); a failure writes
+no configuration and creates no journal, and a retry is safe. After the restart
+`migration_needed` is false and the **same card** switches to its existing
+**Finish enabling analysis** state, because the migration writes no analysis
+keys; the panel's mount-time opening rule is extended to
+`first_run || migration_needed`, so an existing-Dayflow profile is taken to the
+card's view as well (only the opening view — the reader's own switch wins, no
+persistence). It is **client + one route**, with no schema, default, command,
+tool, skill, or entry point moved; the feature tree measures **631/631** (the
+two-fix 618 plus 13) with typecheck, build, and `check:package` green. **No tag
+is cut for it either:** it lands with fixes 1–2 and folds into 0.11.1 (a tag on
+the 0.11.0 line would become the 24th and shift `v0.11.1`/`v1.0.0`); recorded in
+[`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §0.11.0 post-tag feature 3.
+
 | Patch | Theme | Roadmap item | Status |
 | --- | --- | --- | --- |
-| 0.11.0 | Cutover mechanics: `source: owned` auto-selected for a capture-enabled profile with no Dayflow database (an explicit `source` still wins, a present database keeps `dayflow`, a non-capturing profile is unchanged), the three additive capture-status fields (`source`, `dayflow_database_present`, `first_run`), the panel's source segment, the first-run guide **and its two setup actions** (`POST /api/dayflow/capture/enable`, the 19th route, and `POST /api/dayflow/analysis/setup`, the 20th), docs and tests; schema **v10**, commands/tools/skills unchanged, capture/consent defaults unchanged, route set **18 → 20** (two `POST`s) | Native port Phase 4 mechanics | **landed — cut at `v0.11.0` in this release round (the 23rd tag and Release).** It includes the folded 0.10.0 scope (cloud analysis + multi-model selection, option A, provider setup) as well as the cutover mechanics; the tree measures **610** tests / **20** routes / schema v10, and the recorded provider-level real-cloud smoke PASS meets the release gate; no npm publish (separate owner-confirmed step). **Two post-tag client-only first-run fixes now sit on `main`, untagged** (no route/schema/default change; the tagged tree keeps both bugs — see [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §0.11.0 post-tag fixes 1–2): fix 1 keeps the card after its own capture action, and fix 2 opens the panel on **insights** on a first run so the card is on screen |
+| 0.11.0 | Cutover mechanics: `source: owned` auto-selected for a capture-enabled profile with no Dayflow database (an explicit `source` still wins, a present database keeps `dayflow`, a non-capturing profile is unchanged), the three additive capture-status fields (`source`, `dayflow_database_present`, `first_run`), the panel's source segment, the first-run guide **and its two setup actions** (`POST /api/dayflow/capture/enable`, the 19th route, and `POST /api/dayflow/analysis/setup`, the 20th), docs and tests; schema **v10**, commands/tools/skills unchanged, capture/consent defaults unchanged, route set **18 → 20** (two `POST`s) | Native port Phase 4 mechanics | **landed — cut at `v0.11.0` in this release round (the 23rd tag and Release).** It includes the folded 0.10.0 scope (cloud analysis + multi-model selection, option A, provider setup) as well as the cutover mechanics; the tree measures **610** tests / **20** routes / schema v10, and the recorded provider-level real-cloud smoke PASS meets the release gate; no npm publish (separate owner-confirmed step). **Two post-tag client-only first-run fixes now sit on `main`, untagged** (no route/schema/default change; the tagged tree keeps both bugs — see [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §0.11.0 post-tag fixes 1–2): fix 1 keeps the card after its own capture action, and fix 2 opens the panel on **insights** on a first run so the card is on screen. **A post-tag feature (feature 3) also sits on `main`, untagged:** existing-Dayflow migration onboarding, the **21st** route `POST /api/dayflow/setup/migrate` (9 `GET` + 12 `POST`; tagged tree still 20), the three additive capture-status fields, the migration card and the **631/631** feature tree, recommended to fold with the two fixes into 0.11.1 — see [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §0.11.0 post-tag feature 3 |
 | 0.11.1 | Real-capture validation: the owner's real week on a throwaway profile with the Dayflow database absent (`databasePath` pointed at a nonexistent path, or the app's support directory moved aside with a backup — never deleted), zero data loss across restarts, the first-run walkthrough recorded, the `journal_import` migration path exercised, docs; code frozen through the week, blocking fixes before PASS | Native port Phase 4 acceptance / 1.0.0 prerequisite | **planned** — after 0.11.0 |
 | 1.0.0 | Replacement release: the first release whose fresh-install story is "the plugin owns the journal", with honest text-only / capture-opt-in / explicit-migration copy; a release commit only (no functional diff from 0.11.1), npm publication only as a separate owner-confirmed step | The owner's 2026-11-30 replacement goal | **planned** — after 0.11.1's week PASS; not cut |
 
@@ -1447,8 +1510,10 @@ tags are `v0.11.0` (23rd), `v0.11.1` (24th), and `v1.0.0` (25th).
 `v0.9.2` Latest; after the cut it is **23 tags / 23 GitHub Releases** with
 `v0.11.0` Latest. `v0.11.1` would be the 24th and `v1.0.0` the 25th; npm still
 answers **404** (D7 answered, publish not executed). **The post-tag first-run
-fixes add no tag**, so the trail stays **23 tags / 23 Releases** and `v0.11.0`
-remains Latest unless the lead decides on a hotfix (§ above).
+fixes and the migration feature add no tag**, so the trail stays **23 tags / 23
+Releases** and `v0.11.0` remains Latest unless the lead decides on a
+hotfix/feature tag (§ above); both fixes and feature 3 are recommended to fold
+into `v0.11.1`.
 
 **What 1.0.0 can and cannot claim** — the release copy's source: it can claim a
 fresh capture-enabled profile records, analyses (text-only), and reads the

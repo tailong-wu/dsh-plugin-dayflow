@@ -25,7 +25,7 @@ cloud analysis.
 > cutover mechanics: a capture-enabled profile with no Dayflow database resolves
 > `source: owned`, the capture-status line names the backend and first-run state,
 > and the first-run card can enable native capture and cloud analysis with the
-> host's default model — 20 host Fetch routes, text-only, with capture and
+> host's default model — 21 host Fetch routes, text-only, with capture and
 > consent still off until the user clicks. Image admission (D11) remains open;
 > the real-week validation and `1.0.0` follow. Install from a checkout; see
 > [CHANGELOG.md](CHANGELOG.md) andInstall from a checkout; see [CHANGELOG.md](CHANGELOG.md) and
@@ -53,7 +53,7 @@ stayed. That is the whole dataset.
 - **8 skills**: `dayflow`, `onboarding`, `standup`, `weekly-review`, `review-queue`, `long-task`, `memory`,
   and `reflection`.
 - **An optional Web panel**: month segmented rings, week swim lanes, a day view, and a **Journal insights**
-  view — one header button, one tab, and 20 host Fetch routes. The month and week views also mark the user's
+  view — one header button, one tab, and 21 host Fetch routes. The month and week views also mark the user's
   own day goal and review ratings, read-only and drawn from the same records the day view shows, with no
   extra request or route. Review items are decided and task sessions linked or unlinked in the panel, with no
   agent turn. Details → [docs/PANEL.md](docs/PANEL.md).
@@ -171,7 +171,7 @@ entry point off entirely.
 
 - Open it from the **Dayflow** button in the conversation header; it collapses to an icon
   when the header runs out of room. Everything is views inside one panel tab.
-- **20 host Fetch routes** back the views: month, week, day, insights, the enablement
+- **21 host Fetch routes** back the views: month, week, day, insights, the enablement
   probe, and icons, plus the three inline adds, the history scan and link, the review
   decision and task-session attach/detach, capture status, pause and the first-run enable, and the analysis and
   automation status lines. The panel never touches the database itself.
@@ -186,7 +186,7 @@ entry point off entirely.
   and week **briefs** — collapsed rows you expand, with the weekly brief's memory-health
   digest inside the body — and the recent **close history** of the scheduled day close,
   week close, and weekly lint, each with its status, attempts, and error: all read-only,
-  and still one tab, one header button, and 20 host Fetch routes.
+  and still one tab, one header button, and 21 host Fetch routes.
 
 ![One day open in the panel](docs/day.en.png)
 
@@ -353,7 +353,7 @@ route and credential setup is in [docs/PROVIDERS.md](docs/PROVIDERS.md).
 ```sh
 npm install
 npm run build                # TypeScript → lib/, plus the client bundle
-npm test                     # build, type-check, and run the 618-test suite
+npm test                     # build, type-check, and run the 631-test suite
 npm run typecheck            # type-check sources and tests together
 npm run smoke                # read this Mac's real Dayflow database
 npm run native:smoke         # capture provider only; writes nothing
