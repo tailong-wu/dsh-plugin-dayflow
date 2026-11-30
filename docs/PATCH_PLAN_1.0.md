@@ -916,6 +916,43 @@ to be honest about, so it ships in the installable tag rather than waiting for
 1.0.0; **no separate feature tag** is cut and the tag order (`v0.11.0` 23rd →
 `v0.11.1` 24th → `v1.0.0` 25th) is unchanged (§7, §3's 0.11.1 section).
 
+**Operator validation — `scripts/migration-smoke.mjs` + `docs/MIGRATION.md` (on
+`main`, untagged, after the `v0.11.1` cut).** The card's import is one click, but
+an operator should be able to prove the import path on this machine's database
+before trusting it — without touching the profile or the plugin's real journal.
+The two additions make that a repeatable step:
+[`scripts/migration-smoke.mjs`](../scripts/migration-smoke.mjs) (ESM, no new
+dependency; `--source <path>`, `--month YYYY-MM`, `--record <path>`, `--help`,
+defaulting to `DAYFLOW_DB` or the app's database) imports the Dayflow database
+**read-only into a temporary journal** created under `mkdtemp` and removed in
+`finally`, then reads that journal back through the owned backend
+(`buildPanelMonth` / `buildPanelDay`) and prints the import timing, the
+per-entity imported counts, the days with data, the card count, and the latest
+day's sample, ending in a `MIGRATION SMOKE PASS` or `MIGRATION SMOKE FAIL`
+verdict (exit `1` on a failed check, `2` on bad input, a missing source, or a
+missing built `lib/`). It **never writes the real owned journal or the profile**,
+opens the source read-only, prints no secrets, and its optional `--record` JSON
+keeps only counts, timing, version, and the source path — no card titles or
+other content.
+[`docs/MIGRATION.md`](MIGRATION.md) is the operator guide around it: the
+existing-Dayflow replacement order (**run the smoke, then the card's Import
+Dayflow history and switch, then Enable cloud analysis; the app can be closed
+afterwards**), what the import preserves and skips (read-only source,
+additive/idempotent retry, local metadata, text-only analysis), backup and
+rollback (owned-journal restore, `source: dayflow` + `capture.enabled: false`),
+and troubleshooting (missing source, permissions, disk, long run,
+`migration_needed: false` once the owned journal holds activity). Measured by the
+lead on the real **190.4 MB** database: **8.5 s** for the import, and the owned
+read-back covered **28 days / 418 cards** in the throwaway journal — consistent
+with the route's measured 8354 ms and the card's "about 8 seconds".
+**Recommended manual check:** before `v0.11.2` or
+`1.0.0`, after `npm run build`, run `node scripts/migration-smoke.mjs` against
+the machine's Dayflow database and confirm `MIGRATION SMOKE PASS` with the
+expected days/cards before trusting the one-click import on the shipped profile.
+The tooling changes no application code path, route, schema, default, command,
+tool, skill, or count, and is **untagged** with fix 4/4a: it rides whatever cut
+those ride and leaves the recorded `0.11.2`/`1.0.0` plan as written.
+
 **Acceptance (assertions, not intentions).**
 
 - [ ] The three capture-status fields are additive and side-effect free: a fresh

@@ -171,6 +171,30 @@
 > single client case brings the later tree to **635/635**; recorded in
 > [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §0.11.1 post-tag fixes 4 and 4a.
 >
+> **Migration validation tooling is on `main` after the `v0.11.1` cut, untagged,
+> and is not a tag of its own.** Two files let an operator check
+> the existing-Dayflow import before trusting the card's one click:
+> [`scripts/migration-smoke.mjs`](../scripts/migration-smoke.mjs) imports the
+> Dayflow database **read-only into a temporary journal** (created with
+> `mkdtemp` and removed afterwards) and reads it back through the owned panel
+> builder — elapsed time, imported rows, days with data, card count, and a
+> latest-day sample, then a `MIGRATION SMOKE PASS` or `MIGRATION SMOKE FAIL`
+> verdict — **without writing the real owned journal or the profile**;
+> [`docs/MIGRATION.md`](MIGRATION.md) is the operator page around the
+> replacement path (smoke first, then the card's import, then analysis) with its
+> read-only source, backup/rollback, idempotent retry, and troubleshooting story.
+> On this Mac's real **190.4 MB** Dayflow database
+> the lead measured **8.5 s** for the import, and the owned read-back covered
+> **28 days / 418 cards** in the throwaway journal. It adds no application code
+> path (no route, schema, default, command, tool, skill, or count), is **not in
+> the `v0.11.1` tag**, and is **not tagged separately**: it rides the same
+> untagged band as fix 4/4a (a later cut if the real week produces one, otherwise
+> the lead decides at the next cut) and leaves the recorded 0.11.2/1.0.0 plan
+> unchanged; it is recommended as the operator check to run before `v0.11.2` or
+> the `1.0.0` cut. Recorded in
+> [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §0.11.0 post-tag feature 3 (operator
+> validation).
+>
 > **What is next, in order.** **The owner's real week on the tagged `v0.11.1`
 > install-ready tree** — a throwaway profile with the Dayflow database absent
 > from that profile's view, the first-run walkthrough recorded, and zero data
@@ -253,6 +277,14 @@
 > link's single case), no route or default changes, on `main` untagged, and no
 > separate tag (§1.0.x,
 > [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §0.11.1 post-tag fixes 4 and 4a).
+> **The same untagged band also carries the migration validation tooling** —
+> [`scripts/migration-smoke.mjs`](../scripts/migration-smoke.mjs) and
+> [`docs/MIGRATION.md`](MIGRATION.md): the script imports the Dayflow database
+> read-only into a temporary journal and reads it back through the owned panel
+> builder (the lead's real **190.4 MB** run measured **8.5 s**, and the read-back
+> covered **28 days / 418 cards**), writing neither the real owned journal nor
+> the profile; script and docs only, no application code, route, schema, default,
+> or count change, so the 0.11.2/1.0.0 plan recorded above is untouched.
 
 ## Where this starts
 
@@ -1654,6 +1686,33 @@ bilingual label), so the current tree measures **635/635**. **It is not in the
 cut), so the recorded 0.11.2/1.0.0 plan is unchanged; recorded in
 [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §0.11.1 post-tag fix 4a.
 
+**Migration validation tooling on `main` after the `v0.11.1` cut (untagged) makes
+the smoke repeatable.** [`scripts/migration-smoke.mjs`](../scripts/migration-smoke.mjs)
+(ESM, no new dependency; `--source`, `--month`, `--record`, `--help`) imports the
+Dayflow database **read-only into a temporary journal** (`mkdtemp`, removed in
+`finally`) and reads that journal back through the owned backend
+(`buildPanelMonth` / `buildPanelDay`), printing the import timing, the
+per-entity imported counts, the days with data, the card count, and the latest
+day's sample before ending in a `MIGRATION SMOKE PASS` or `MIGRATION SMOKE FAIL`
+verdict; it never touches the real owned journal or the profile, writes no
+secrets, and its optional `--record` JSON holds only counts, timing, version, and
+source path — not card titles. [`docs/MIGRATION.md`](MIGRATION.md) is the
+operator guide: the existing-Dayflow order (**run the smoke, then the card's
+Import Dayflow history and switch, then Enable cloud analysis; the app can be
+closed afterwards**), safety and rollback (read-only source, owned-journal
+backup, `source: dayflow` + `capture.enabled: false`, idempotent retry, local
+metadata and text-only analysis), and troubleshooting (missing source,
+permissions, disk, long run, `migration_needed: false` once the owned journal has
+activity). On the real **190.4 MB** database the lead measured **8.5 s**, and the
+owned read-back covered **28 days / 418 cards** in the throwaway journal — the
+same order as the card's "about 8 seconds". **It is not in the `v0.11.1` tag and
+not tagged separately:** it rides the same untagged band as fix 4/4a, changes no
+application code path, route, schema, default, command, tool, skill, or count,
+and leaves the recorded 0.11.2/1.0.0 plan as written; it is recommended as the
+manual check before `v0.11.2` or the `1.0.0` cut. Recorded in
+[`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §0.11.0 post-tag feature 3 (operator
+validation).
+
 | Patch | Theme | Roadmap item | Status |
 | --- | --- | --- | --- |
 | 0.11.0 | Cutover mechanics: `source: owned` auto-selected for a capture-enabled profile with no Dayflow database (an explicit `source` still wins, a present database keeps `dayflow`, a non-capturing profile is unchanged), the three additive capture-status fields (`source`, `dayflow_database_present`, `first_run`), the panel's source segment, the first-run guide **and its two setup actions** (`POST /api/dayflow/capture/enable`, the 19th route, and `POST /api/dayflow/analysis/setup`, the 20th), docs and tests; schema **v10**, commands/tools/skills unchanged, capture/consent defaults unchanged, route set **18 → 20** (two `POST`s) | Native port Phase 4 mechanics | **landed — cut at `v0.11.0` in this release round (the 23rd tag and Release).** It includes the folded 0.10.0 scope (cloud analysis + multi-model selection, option A, provider setup) as well as the cutover mechanics; the tree measures **610** tests / **20** routes / schema v10, and the recorded provider-level real-cloud smoke PASS meets the release gate; no npm publish (separate owner-confirmed step). **The two post-tag client-only first-run fixes and the post-tag feature (feature 3) are not in this tag** (no route/schema/default change; the tagged `v0.11.0` tree keeps both bugs and its 20 routes — [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §0.11.0 post-tag fixes 1–2 and post-tag feature 3): fix 1 keeps the card after its own capture action, fix 2 opens the panel on **insights** on a first run so the card is on screen, and feature 3 is the existing-Dayflow migration onboarding (the **21st** route `POST /api/dayflow/setup/migrate`, 9 `GET` + 12 `POST`, the three additive capture-status fields, and the migration card). All three are **cut in the `v0.11.1` row below** |
@@ -1687,7 +1746,11 @@ so the installable tree is the one the owner's real week validates. **The later
 permission-aware fix (fix 4, with its fix 4a deep link) is not part of that
 cut:** it is on `main` after `v0.11.1`, untagged, and not tagged separately
 (§ above; [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §0.11.1 post-tag fixes 4 and
-4a).
+4a). **The operator migration tooling
+([`scripts/migration-smoke.mjs`](../scripts/migration-smoke.mjs) +
+[`docs/MIGRATION.md`](MIGRATION.md)) sits in that same untagged band** and is
+recorded above — script and docs only, no application code, route, schema, or
+default change.
 
 **What 1.0.0 can and cannot claim** — the release copy's source: it can claim a
 fresh capture-enabled profile records, analyses (text-only), and reads the
