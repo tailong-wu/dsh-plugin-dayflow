@@ -59,6 +59,7 @@ import {
   PANEL_MONTH_PATH,
   PANEL_REFLECTION_ADD_PATH,
   PANEL_REVIEW_DECIDE_PATH,
+  PANEL_SETTINGS_PATH,
   PANEL_SETUP_MIGRATE_PATH,
   PANEL_TASK_ADD_PATH,
   PANEL_TASK_ATTACH_PATH,
@@ -102,6 +103,8 @@ import type {
   PanelReviewDecisionRequest,
   PanelReviewDecisionResponse,
   PanelReviewItem,
+  PanelSettingsResponse,
+  PanelSettingsSaveResponse,
   PanelTaskAddRequest,
   PanelTaskAddResponse,
   PanelTaskAttachRequest,
@@ -129,6 +132,8 @@ import {
   reviewRatingsForDay,
 } from './queries.js';
 import type { DayGoalPayload } from './queries.js';
+import { SETTINGS_UNAVAILABLE_TEXT, buildPanelSettings, parsePanelSettingsPatch } from './settings.js';
+import type { PanelSettingsBridge } from './settings.js';
 import type { ToolRuntime } from './tools/shared.js';
 import { dayArgument } from './tools/shared.js';
 
@@ -943,6 +948,15 @@ export interface PanelRouteOptions {
    * import instruction instead of pretending the migration ran.
    */
   migrateToNative?: () => Promise<PanelMigrationResult>;
+  /**
+   * The Settings view's bridge: reads the resolved configuration snapshot,
+   * reports whether this profile can save it, and persists one validated patch
+   * through the host's profile config editor. Only the composition can see the
+   * editor and this plugin's loader entry, so this stays injected; without it
+   * the route still answers the resolved values, reports `editable: false`, and
+   * a write answers a `bridge_error` instead of pretending the profile changed.
+   */
+  settings?: PanelSettingsBridge;
 }
 
 /**
@@ -1245,6 +1259,36 @@ export function registerPanelRoutes(ctx: Context, runtime: ToolRuntime, options:
       methods: ['GET'],
       requestBody: 'buffered',
       fetch: async () => jsonResponse({ enabled: runtime.config.panel } satisfies PanelConfig),
+    });
+    // The Settings view's one exact route: a GET serves the resolved
+    // configuration snapshot plus whether this profile can save it, and a POST
+    // saves one partial patch. The read projects `runtime.config`, so it never
+    // opens a database or the profile file; the write validates the patch's
+    // whitelist, types, ranges, and enums first, then hands it to the
+    // composition's bridge, which owns the single `configEditor.edit` call. The
+    // route itself never reads or writes the profile patch.
+    connection.fetch.register({
+      path: PANEL_SETTINGS_PATH,
+      methods: ['GET', 'POST'],
+      requestBody: 'buffered',
+      fetch: async (request) => {
+        try {
+          if (request.method === 'POST') {
+            const body = await readJsonBody(request);
+            if (options.settings?.write === undefined) {
+              throw new DayflowError(SETTINGS_UNAVAILABLE_TEXT, 'bridge_error');
+            }
+            await options.settings.write(parsePanelSettingsPatch(body.patch));
+            return jsonResponse({ saved: true, restart: true } satisfies PanelSettingsSaveResponse);
+          }
+          return jsonResponse({
+            settings: options.settings?.read() ?? buildPanelSettings(runtime),
+            editable: options.settings?.editable() ?? false,
+          } satisfies PanelSettingsResponse);
+        } catch (error) {
+          return failureResponse(error);
+        }
+      },
     });
     // The native capture line: Phase 0 has no recorder yet, so the panel shows
     // the configured state, the system permission, and the persisted pause flag

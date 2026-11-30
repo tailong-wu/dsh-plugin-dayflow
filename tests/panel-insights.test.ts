@@ -34,6 +34,7 @@ import {
   PANEL_MONTH_PATH,
   PANEL_REFLECTION_ADD_PATH,
   PANEL_REVIEW_DECIDE_PATH,
+  PANEL_SETTINGS_PATH,
   PANEL_SETUP_MIGRATE_PATH,
   PANEL_TASK_ADD_PATH,
   PANEL_TASK_ATTACH_PATH,
@@ -610,12 +611,14 @@ test('the insights route coexists with the other panel routes and answers JSON',
   const runtime = makeRuntime('/nonexistent/dayflow/chunks.sqlite', { journalPath });
   const routes = fakeHost(runtime);
 
-  // The twenty-two exact Fetch routes share the registry without replacing each
-  // other: nine reads plus the thirteen writes that back the inline add rows,
-  // the post-add history scan/link pair, the native capture enable and pause
-  // routes, the first-run analysis setup, the existing-Dayflow migration, the
-  // interactive-insights writes (review decision, attach, detach), and the
-  // native day-goal set.
+  // The twenty-four exact Fetch routes share the registry without replacing
+  // each other: ten reads plus the fourteen writes that back the inline add
+  // rows, the post-add history scan/link pair, the native capture enable and
+  // pause routes, the first-run analysis setup, the existing-Dayflow migration,
+  // the interactive-insights writes (review decision, attach, detach), and the
+  // native day-goal set. The Settings route is the one path that owns both
+  // methods: its GET serves the resolved configuration and its POST saves one
+  // partial patch.
   const readPaths = [
     PANEL_DAY_PATH,
     PANEL_MONTH_PATH,
@@ -642,7 +645,8 @@ test('the insights route coexists with the other panel routes and answers JSON',
     PANEL_TASK_DETACH_PATH,
     PANEL_GOAL_SET_PATH,
   ];
-  assert.deepEqual([...routes.keys()].sort(), [...readPaths, ...writePaths].sort());
+  const readWritePaths = [PANEL_SETTINGS_PATH];
+  assert.deepEqual([...routes.keys()].sort(), [...readPaths, ...writePaths, ...readWritePaths].sort());
   for (const path of readPaths) {
     const route = routes.get(path);
     assert.ok(route);
@@ -653,6 +657,12 @@ test('the insights route coexists with the other panel routes and answers JSON',
     const route = routes.get(path);
     assert.ok(route);
     assert.deepEqual([...(route.methods ?? [])], ['POST'], `${path} only answers POST`);
+    assert.equal(route.requestBody, 'buffered', `${path} buffers its request body`);
+  }
+  for (const path of readWritePaths) {
+    const route = routes.get(path);
+    assert.ok(route);
+    assert.deepEqual([...(route.methods ?? [])], ['GET', 'POST'], `${path} answers reads and writes`);
     assert.equal(route.requestBody, 'buffered', `${path} buffers its request body`);
   }
 

@@ -4,12 +4,22 @@
  * Registers one optional, closed-by-default timeline panel in the right
  * Sidebar plus the single conversation-header button that opens it. The panel
  * is a page-type tab, so it never appears until the user asks for it, and
- * closing the tab restores the layout they had. The journal insights are a
- * view inside that panel, not a second entry.
+ * closing the tab restores the layout they had. The journal insights and the
+ * settings form are views inside that panel, not a second entry.
  * @module dsh-plugin-dayflow/client
  */
 
-import { fetchCaptureStatus, fetchDay, fetchInsights, fetchMonth, fetchPanelConfig, fetchWeek } from './data.js';
+import {
+  fetchCaptureStatus,
+  fetchDay,
+  fetchInsights,
+  fetchMonth,
+  fetchPanelConfig,
+  fetchSettings,
+  fetchWeek,
+  saveSettings,
+} from './data.js';
+import type { SettingsPatch } from './data.js';
 import { EN, NAMESPACE, ZH } from './locale.js';
 import { DayflowPanel } from './app.js';
 import { installStyles } from './styles.js';
@@ -84,6 +94,10 @@ export function registerPanelUi(ctx: ClientContext): void {
               // The panel reads this once at mount to pick its opening view; the
               // insights view keeps its own read for the capture line.
               loadCaptureStatus: (signal?: AbortSignal) => fetchCaptureStatus(signal).then((answer) => answer.capture),
+              // The settings view reads only when it is first opened, and writes
+              // through the host's own config editor — never the profile itself.
+              loadSettings: (signal?: AbortSignal) => fetchSettings(signal),
+              saveSettings: (patch: SettingsPatch, signal?: AbortSignal) => saveSettings(patch, signal),
             }),
           },
           DayflowPanel,

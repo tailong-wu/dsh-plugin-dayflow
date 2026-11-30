@@ -27,6 +27,7 @@ import {
   PANEL_MONTH_PATH,
   PANEL_REFLECTION_ADD_PATH,
   PANEL_REVIEW_DECIDE_PATH,
+  PANEL_SETTINGS_PATH,
   PANEL_SETUP_MIGRATE_PATH,
   PANEL_TASK_ADD_PATH,
   PANEL_TASK_ATTACH_PATH,
@@ -317,8 +318,25 @@ test('the day route answers JSON and rejects an impossible date', async () => {
       PANEL_TASK_ATTACH_PATH,
       PANEL_TASK_DETACH_PATH,
       PANEL_SETUP_MIGRATE_PATH,
+      PANEL_SETTINGS_PATH,
     ].sort(),
   );
+
+  // Twenty-three exact paths carry the twenty-four routes of this patch: the
+  // settings path owns both a GET and a POST, and every other path owns one
+  // method. The split stays at ten reads and fourteen writes.
+  const methodRoutes = [...routes.values()].flatMap((route) =>
+    route.methods.map((method) => `${method} ${route.path}`),
+  );
+  assert.equal(routes.size, 23);
+  assert.equal(methodRoutes.length, 24);
+  assert.equal(methodRoutes.filter((entry) => entry.startsWith('GET ')).length, 10);
+  assert.equal(methodRoutes.filter((entry) => entry.startsWith('POST ')).length, 14);
+
+  const settings = routes.get(PANEL_SETTINGS_PATH);
+  assert.ok(settings);
+  assert.deepEqual([...settings.methods], ['GET', 'POST']);
+  assert.equal(settings.requestBody, 'buffered');
 
   const day = routes.get(PANEL_DAY_PATH);
   assert.ok(day);

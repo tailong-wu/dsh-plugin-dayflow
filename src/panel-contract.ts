@@ -530,6 +530,175 @@ export interface PanelConfig {
   enabled: boolean;
 }
 
+/** Where the panel's settings view reads the timeline from. */
+export type PanelSettingsSource = 'dayflow' | 'owned';
+
+/** Which display the native capture loop records. */
+export type PanelSettingsDisplays = 'main' | 'all';
+
+/** Where the analysis step may send captured frames. */
+export type PanelSettingsConsent = 'none' | 'cloud' | 'local';
+
+/** One weekday name, lowercase English, as the weekly close names it. */
+export type PanelSettingsWeekday =
+  | 'monday'
+  | 'tuesday'
+  | 'wednesday'
+  | 'thursday'
+  | 'friday'
+  | 'saturday'
+  | 'sunday';
+
+/** One named analysis model, as the settings view lists it. */
+export interface PanelSettingsModelChoice {
+  /** The selector `analysis.model` names; unique across the list. */
+  id: string;
+  /** The provider the entry calls. */
+  provider: string;
+  /** The model id the entry calls. */
+  model: string;
+  /** Optional human label shown in place of the ids. */
+  label?: string;
+}
+
+/** The native capture group of the settings view. */
+export interface PanelCaptureSettings {
+  enabled: boolean;
+  intervalSeconds: number;
+  idleSeconds: number;
+  maxFramesPerDay: number;
+  keepFramesDays: number;
+  pauseApps: string[];
+  displays: PanelSettingsDisplays;
+}
+
+/** The frame analysis group of the settings view. */
+export interface PanelAnalysisSettings {
+  enabled: boolean;
+  consent: PanelSettingsConsent;
+  provider: string;
+  model: string;
+  models: PanelSettingsModelChoice[];
+  windowMinutes: number;
+  framesPerWindow: number;
+  maxCallsPerDay: number;
+  dailyTokenBudget: number;
+  localProviders: string[];
+}
+
+/** The scheduled day/week close group of the settings view. */
+export interface PanelAutomationSettings {
+  enabled: boolean;
+  dailyAt: string;
+  weeklyOn: PanelSettingsWeekday;
+  catchUpOnStart: boolean;
+  catchUpDays: number;
+}
+
+/** The entry switches the settings view groups together. */
+export interface PanelEntrySettings {
+  panel: boolean;
+  edits: boolean;
+  skills: boolean;
+  icons: boolean;
+  memoryContext: boolean;
+}
+
+/**
+ * The resolved configuration snapshot the settings view renders.
+ *
+ * Every value is the current resolved setting, read-only: the view fills its
+ * form from this model and sends only the fields the user changed back as a
+ * {@link PanelSettingsPatch}. Secrets never appear here — the provider and model
+ * fields are plain ids.
+ */
+export interface PanelSettingsModel {
+  source: PanelSettingsSource;
+  capture: PanelCaptureSettings;
+  analysis: PanelAnalysisSettings;
+  automation: PanelAutomationSettings;
+  panel: PanelEntrySettings;
+}
+
+/** A partial capture group: only the fields the user changed are present. */
+export interface PanelCaptureSettingsPatch {
+  enabled?: boolean;
+  intervalSeconds?: number;
+  idleSeconds?: number;
+  maxFramesPerDay?: number;
+  keepFramesDays?: number;
+  pauseApps?: string[];
+  displays?: PanelSettingsDisplays;
+}
+
+/** A partial analysis group: only the fields the user changed are present. */
+export interface PanelAnalysisSettingsPatch {
+  enabled?: boolean;
+  consent?: PanelSettingsConsent;
+  provider?: string;
+  model?: string;
+  models?: PanelSettingsModelChoice[];
+  windowMinutes?: number;
+  framesPerWindow?: number;
+  maxCallsPerDay?: number;
+  dailyTokenBudget?: number;
+  localProviders?: string[];
+}
+
+/** A partial automation group: only the fields the user changed are present. */
+export interface PanelAutomationSettingsPatch {
+  enabled?: boolean;
+  dailyAt?: string;
+  weeklyOn?: PanelSettingsWeekday;
+  catchUpOnStart?: boolean;
+  catchUpDays?: number;
+}
+
+/** A partial entry-switch group: only the switches the user changed are present. */
+export interface PanelEntrySettingsPatch {
+  panel?: boolean;
+  edits?: boolean;
+  skills?: boolean;
+  icons?: boolean;
+  memoryContext?: boolean;
+}
+
+/**
+ * Body the panel sends to save settings.
+ *
+ * Every field is optional and nested groups merge into the profile's current
+ * values, so the view may send one changed field without resending the rest.
+ */
+export interface PanelSettingsPatch {
+  source?: PanelSettingsSource;
+  capture?: PanelCaptureSettingsPatch;
+  analysis?: PanelAnalysisSettingsPatch;
+  automation?: PanelAutomationSettingsPatch;
+  panel?: PanelEntrySettingsPatch;
+}
+
+/**
+ * Answer to a settings read: the resolved snapshot and whether this profile can
+ * save it. `editable: false` means the composition has no profile config editor,
+ * so the view renders the values read-only instead of offering a save.
+ */
+export interface PanelSettingsResponse {
+  settings: PanelSettingsModel;
+  editable: boolean;
+}
+
+/**
+ * Answer to a successful settings save.
+ *
+ * The write changes the profile configuration, so the plugin restarts to apply
+ * it; the panel must reload after this answer instead of polling the old
+ * instance.
+ */
+export interface PanelSettingsSaveResponse {
+  saved: true;
+  restart: true;
+}
+
 /** Failure body the routes return. */
 export interface PanelError {
   error: string;
@@ -549,6 +718,9 @@ export const PANEL_ICON_PATH = '/api/dayflow/icon';
 
 /** Exact Fetch route for the panel's enablement. */
 export const PANEL_CONFIG_PATH = '/api/dayflow/panel';
+
+/** Exact Fetch route for the panel's settings snapshot (GET) and its partial save (POST). */
+export const PANEL_SETTINGS_PATH = '/api/dayflow/settings';
 
 /** Exact Fetch route for the native capture status line. */
 export const PANEL_CAPTURE_STATUS_PATH = '/api/dayflow/capture/status';

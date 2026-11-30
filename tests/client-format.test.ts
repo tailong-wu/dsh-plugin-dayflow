@@ -1071,3 +1071,143 @@ test('the permission warning links straight to the Screen Recording pane', () =>
   assert.notEqual(EN['firstRunOpenSettings'], EN['firstRunPermissionTitle']);
   assert.notEqual(ZH['firstRunOpenSettings'], ZH['firstRunPermissionTitle']);
 });
+
+test('the settings view copy exists in both dictionaries', () => {
+  // The fourth view's labels: the switch tab, the page heading, the read-only
+  // notice, every section and control, the save flow, and the model-row editor.
+  // None of them interpolates a value, because the view passes none.
+  const plainKeys = [
+    'settingsTabTitle',
+    'settingsTitle',
+    'settingsSubtitle',
+    'settingsReadOnly',
+    'settingsReadOnlyHint',
+    'settingsLoadFailed',
+    'settingsSave',
+    'settingsSaving',
+    'settingsSaved',
+    'settingsSaveFailed',
+    'settingsUnavailable',
+    'settingsReset',
+    'settingsNoChanges',
+    'settingsSourceTitle',
+    'settingsSource',
+    'settingsSourceDayflow',
+    'settingsSourceOwned',
+    'settingsSourceHint',
+    'settingsCaptureTitle',
+    'settingsCaptureEnabled',
+    'settingsIntervalSeconds',
+    'settingsIdleSeconds',
+    'settingsMaxFramesPerDay',
+    'settingsKeepFramesDays',
+    'settingsPauseApps',
+    'settingsPauseAppsHint',
+    'settingsDisplays',
+    'settingsDisplaysMain',
+    'settingsDisplaysAll',
+    'settingsAnalysisTitle',
+    'settingsAnalysisEnabled',
+    'settingsConsent',
+    'settingsConsentNone',
+    'settingsConsentCloud',
+    'settingsConsentLocal',
+    'settingsProvider',
+    'settingsModel',
+    'settingsProviderDerived',
+    'settingsModels',
+    'settingsModelsHint',
+    'settingsModelId',
+    'settingsModelProvider',
+    'settingsModelModel',
+    'settingsModelLabel',
+    'settingsAddModel',
+    'settingsRemoveModel',
+    'settingsNoModels',
+    'settingsWindowMinutes',
+    'settingsFramesPerWindow',
+    'settingsMaxCallsPerDay',
+    'settingsDailyTokenBudget',
+    'settingsLocalProviders',
+    'settingsLocalProvidersHint',
+    'settingsAutomationTitle',
+    'settingsAutomationEnabled',
+    'settingsDailyAt',
+    'settingsWeeklyOn',
+    'settingsCatchUpOnStart',
+    'settingsCatchUpDays',
+    'settingsPanelTitle',
+    'settingsPanelEnabled',
+    'settingsPanelEnabledHint',
+    'settingsEditsEnabled',
+    'settingsEditsHint',
+    'settingsSkillsEnabled',
+    'settingsSkillsHint',
+    'settingsIconsEnabled',
+    'settingsIconsHint',
+    'settingsMemoryContextEnabled',
+    'settingsMemoryContextHint',
+    'settingsPanelHint',
+  ];
+  for (const key of plainKeys) {
+    assert.ok((EN[key] ?? '').length > 0, `English copy for ${key} is not empty`);
+    assert.ok((ZH[key] ?? '').length > 0, `Chinese copy for ${key} is not empty`);
+    assert.doesNotMatch(EN[key] ?? '', /\{\w+\}/, `English copy for ${key} has no placeholder`);
+    assert.doesNotMatch(ZH[key] ?? '', /\{\w+\}/, `Chinese copy for ${key} has no placeholder`);
+  }
+
+  // The tab label is the view's name and stays distinct from the insights tab
+  // it sits beside, so the switch reads as four different views.
+  assert.equal(enT('settingsTabTitle'), 'Settings');
+  assert.equal(zhT('settingsTabTitle'), '设置');
+  assert.notEqual(EN['settingsTabTitle'], EN['insightsTabTitle']);
+  assert.notEqual(ZH['settingsTabTitle'], ZH['insightsTabTitle']);
+
+  // The success line is the only restart instruction and names both the restart
+  // and the panel coming back before the new values can be read.
+  assert.equal(EN['settingsSaved'], 'Saved — the plugin restarts; reload the panel.');
+  assert.match(ZH['settingsSaved'] ?? '', /重启/);
+  assert.match(ZH['settingsSaved'] ?? '', /面板/);
+
+  // Each weekday label exists under its own key and names that day; the view
+  // builds the key from the stored weekday value.
+  const weekdays = [
+    'Monday',
+    'Tuesday',
+    'Wednesday',
+    'Thursday',
+    'Friday',
+    'Saturday',
+    'Sunday',
+  ] as const;
+  for (const day of weekdays) {
+    const key = `settingsWeekday${day}`;
+    assert.equal(EN[key], day);
+    assert.ok((ZH[key] ?? '').length > 0, `Chinese copy for ${key} is not empty`);
+    assert.doesNotMatch(ZH[key] ?? '', /\{\w+\}/, `Chinese copy for ${key} has no placeholder`);
+  }
+
+  // The error copy fills the same placeholders the helper hands the translator.
+  const errorKeys: readonly [key: string, placeholders: readonly string[]][] = [
+    ['settingsInvalidNumber', ['{field}', '{min}', '{max}']],
+    ['settingsInvalidTime', ['{field}']],
+    ['settingsModelRequired', ['{index}']],
+    ['settingsModelDuplicate', ['{index}', '{id}']],
+  ];
+  for (const [key, placeholders] of errorKeys) {
+    for (const dictionary of [EN, ZH]) {
+      for (const placeholder of placeholders) {
+        assert.ok(
+          (dictionary[key] ?? '').includes(placeholder),
+          `${key} carries ${placeholder}`,
+        );
+      }
+    }
+  }
+  assert.equal(
+    enT('settingsInvalidNumber', { field: 'Interval (seconds)', min: 5, max: 600 }),
+    'Interval (seconds) must be a whole number from 5 to 600.',
+  );
+  assert.equal(enT('settingsModelDuplicate', { index: 1, id: 'fast' }), 'Model row 1: id "fast" is already used.');
+  assert.equal(zhT('settingsModelDuplicate', { index: 1, id: 'fast' }), '模型第 1 行：id“fast”重复。');
+});

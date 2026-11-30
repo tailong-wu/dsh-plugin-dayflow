@@ -1,13 +1,14 @@
 /**
- * The panel body: a month calendar, a week swim-lane, or the journal insights.
- * The calendar and the week each drill into one day.
+ * The panel body: a month calendar, a week swim-lane, the journal insights, or
+ * the settings form. The calendar and the week each drill into one day.
  *
  * The views share one selection: picking a day opens the detail from either
  * calendar surface, and returning keeps the day marked in whichever view the
  * user came from. Escape closes the detail. The insights view is a read-only
- * summary inside the same panel, so the plugin keeps one entry point. A first
- * run opens on the insights view, where the setup card is, instead of on an
- * empty calendar.
+ * summary and the settings view writes the plugin's own configuration, both
+ * inside the same panel, so the plugin keeps one entry point. A first run opens
+ * on the insights view, where the setup card is, instead of on an empty
+ * calendar.
  * @module dsh-plugin-dayflow/client/app
  */
 
@@ -17,17 +18,23 @@ import { SegmentedControl } from '@deepseek-ai/dsh-client-ui-primitives';
 
 import { shiftDayKey, shiftMonthKey } from '../panel-contract.js';
 import type { PanelCaptureStatus, PanelDay, PanelInsights, PanelMonth, PanelWeek } from '../panel-contract.js';
+import type { SettingsPatch, SettingsResponse, SettingsSaveResponse } from './data.js';
 import { DayView } from './day.js';
 import { InsightsPanel } from './insights.js';
 import { monthOfDay, monthKeyOf, shiftWeekKey, todayKey } from './format.js';
 import type { Translate } from './format.js';
 import { MonthView } from './month.js';
 import { shouldOpenSetup } from './setup.js';
+import { SettingsView } from './settings.js';
 import type { Phase } from './types.js';
 import { WeekView } from './week.js';
 
-/** The panel's three views; the calendar has two, insights is the journal summary. */
-type PanelView = 'month' | 'week' | 'insights';
+/**
+ * The panel's four views: the calendar's two, the journal summary, and the
+ * settings form. All four live behind the one switch inside the one tab, so the
+ * plugin still has a single entry point.
+ */
+type PanelView = 'month' | 'week' | 'insights' | 'settings';
 
 /**
  * The capture status as the panel body reads it when it mounts.
@@ -54,6 +61,10 @@ export interface PanelProps {
   loadInsights: (signal?: AbortSignal) => Promise<PanelInsights>;
   /** Reads the capture status once at mount to pick the opening view. */
   loadCaptureStatus: (signal?: AbortSignal) => Promise<PanelCaptureStatusView>;
+  /** Reads the resolved settings model and whether the profile is writable. */
+  loadSettings: (signal?: AbortSignal) => Promise<SettingsResponse>;
+  /** Writes one partial settings patch to the profile through the host. */
+  saveSettings: (patch: SettingsPatch, signal?: AbortSignal) => Promise<SettingsSaveResponse>;
   /** Namespace-bound translation. */
   t: Translate;
 }
@@ -75,9 +86,19 @@ function humanize(message: string, t: Translate): string {
 /**
  * Render the panel.
  * @param props - the injected readers and translator.
- * @returns the calendar, the week, or one day.
+ * @returns the calendar, the week, the journal summary, the settings form, or
+ * one day.
  */
-export function DayflowPanel({ loadDay, loadMonth, loadWeek, loadInsights, loadCaptureStatus, t }: PanelProps): ReactNode {
+export function DayflowPanel({
+  loadDay,
+  loadMonth,
+  loadWeek,
+  loadInsights,
+  loadCaptureStatus,
+  loadSettings,
+  saveSettings,
+  t,
+}: PanelProps): ReactNode {
   const [view, setView] = useState<PanelView>('month');
   // The setup redirect is a mount-time hint, not a preference: once the user
   // picks a view, or the status read has settled, it never moves them again.
@@ -261,6 +282,7 @@ export function DayflowPanel({ loadDay, loadMonth, loadWeek, loadInsights, loadC
           { value: 'month', label: t('viewMonth') },
           { value: 'week', label: t('viewWeek') },
           { value: 'insights', label: t('insightsTabTitle') },
+          { value: 'settings', label: t('settingsTabTitle') },
         ]}
         onChange={switchView}
       />
@@ -268,7 +290,7 @@ export function DayflowPanel({ loadDay, loadMonth, loadWeek, loadInsights, loadC
   );
 
   // The view switch lives on its own row so the panel keeps exactly one
-  // entry while the three views stay reachable at any sidebar width.
+  // entry while the four views stay reachable at any sidebar width.
   const switchBar = <div className="dfp-subhead">{toolbar}</div>;
 
   if (view === 'insights') {
@@ -276,6 +298,17 @@ export function DayflowPanel({ loadDay, loadMonth, loadWeek, loadInsights, loadC
       <div className="dfp-root">
         {switchBar}
         <InsightsPanel loadInsights={loadInsights} t={t} />
+      </div>
+    );
+  }
+
+  // The settings view shares the switch with the other three: it is a fourth
+  // view of the same tab, not a second panel or a new header button.
+  if (view === 'settings') {
+    return (
+      <div className="dfp-root">
+        {switchBar}
+        <SettingsView loadSettings={loadSettings} saveSettings={saveSettings} t={t} />
       </div>
     );
   }

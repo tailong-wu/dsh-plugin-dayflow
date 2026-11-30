@@ -33,8 +33,10 @@ interface BundleModule {
 function loadBundle(fetchImpl: (input: string, init?: RequestInit) => Promise<Response>): {
   module: BundleModule;
   requests: string[];
+  posts: { url: string; body: string }[];
 } {
   const requests: string[] = [];
+  const posts: { url: string; body: string }[] = [];
   let captured: { id: string; factory: (require: (id: string) => unknown) => BundleModule } | undefined;
 
   const document = {
@@ -48,6 +50,9 @@ function loadBundle(fetchImpl: (input: string, init?: RequestInit) => Promise<Re
     document,
     fetch: (input: string, init?: RequestInit) => {
       requests.push(String(input));
+      if (init?.method === 'POST' && typeof init.body === 'string') {
+        posts.push({ url: String(input), body: init.body });
+      }
       return fetchImpl(String(input), init);
     },
     console,
@@ -86,7 +91,7 @@ function loadBundle(fetchImpl: (input: string, init?: RequestInit) => Promise<Re
     }
   };
 
-  return { module: captured.factory(requireStub), requests };
+  return { module: captured.factory(requireStub), requests, posts };
 }
 
 function fakeClientContext(): { ctx: unknown; calls: ClientCalls; disposed: () => boolean } {
@@ -171,6 +176,43 @@ const INSIGHTS = {
   reflections: [{ id: 4, kind: 'day', period_key: '2026-10-19', body: 'Shipped the panel.', updated_at: '2026-10-20 01:00:00' }],
 };
 
+/** The settings model the injected reader must hand the settings view. */
+const SETTINGS = {
+  settings: {
+    source: 'dayflow',
+    capture: {
+      enabled: false,
+      intervalSeconds: 45,
+      idleSeconds: 120,
+      maxFramesPerDay: 1200,
+      keepFramesDays: 0,
+      pauseApps: [],
+      displays: 'main',
+    },
+    analysis: {
+      enabled: true,
+      consent: 'none',
+      provider: '',
+      model: '',
+      models: [],
+      windowMinutes: 10,
+      framesPerWindow: 3,
+      maxCallsPerDay: 120,
+      dailyTokenBudget: 200_000,
+      localProviders: [],
+    },
+    automation: {
+      enabled: true,
+      dailyAt: '04:00',
+      weeklyOn: 'monday',
+      catchUpOnStart: true,
+      catchUpDays: 2,
+    },
+    panel: { panel: true, edits: true, skills: true, icons: true, memoryContext: true },
+  },
+  editable: true,
+};
+
 /** The capture status the injected reader must hand the panel body. */
 const CAPTURE = {
   capture: {
@@ -194,9 +236,12 @@ test('the bundle declares the client plugin contract', () => {
 });
 
 test('an enabled panel registers one tab, one body, and one header toggle', async () => {
-  const { module, requests } = loadBundle(async (input) => {
+  const { module, requests, posts } = loadBundle(async (input, init) => {
     if (input === '/api/dayflow/insights') return jsonResponse(INSIGHTS);
     if (input === '/api/dayflow/capture/status') return jsonResponse(CAPTURE);
+    if (input === '/api/dayflow/settings') {
+      return jsonResponse(init?.method === 'POST' ? { saved: true, restart: true } : SETTINGS);
+    }
     return jsonResponse({ enabled: true });
   });
   const { ctx, calls } = fakeClientContext();
@@ -243,6 +288,8 @@ test('an enabled panel registers one tab, one body, and one header toggle', asyn
     loadWeek: (date?: string) => Promise<unknown>;
     loadInsights: (signal?: AbortSignal) => Promise<unknown>;
     loadCaptureStatus: (signal?: AbortSignal) => Promise<unknown>;
+    loadSettings: (signal?: AbortSignal) => Promise<unknown>;
+    saveSettings: (patch: unknown, signal?: AbortSignal) => Promise<unknown>;
   })();
   assert.equal(typeof bodyInject.loadMonth, 'function');
   assert.equal(typeof bodyInject.loadWeek, 'function');
@@ -253,11 +300,21 @@ test('an enabled panel registers one tab, one body, and one header toggle', asyn
   await bodyInject.loadWeek('2026-10-19');
   assert.deepEqual(await bodyInject.loadInsights(), INSIGHTS);
   assert.deepEqual(await bodyInject.loadCaptureStatus(), CAPTURE.capture);
+  // The settings view's two readers are injected into the same one panel body:
+  // the fourth view still has no route or tab of its own on the host.
+  assert.equal(typeof bodyInject.loadSettings, 'function');
+  assert.equal(typeof bodyInject.saveSettings, 'function');
+  assert.deepEqual(await bodyInject.loadSettings(), SETTINGS);
+  assert.deepEqual(await bodyInject.saveSettings({ source: 'owned' }), { saved: true, restart: true });
+  const settingsPost = posts.find((entry) => entry.url === '/api/dayflow/settings');
+  assert.ok(settingsPost !== undefined, 'the save posts the settings route');
+  assert.deepEqual(JSON.parse(settingsPost.body), { patch: { source: 'owned' } });
   assert.ok(requests.some((url) => url === '/api/dayflow/day?date=2026-10-19'));
   assert.ok(requests.some((url) => url === '/api/dayflow/month?month=2026-10'));
   assert.ok(requests.some((url) => url === '/api/dayflow/week?date=2026-10-19'));
   assert.ok(requests.some((url) => url === '/api/dayflow/insights'));
   assert.ok(requests.some((url) => url === '/api/dayflow/capture/status'));
+  assert.ok(requests.some((url) => url === '/api/dayflow/settings'));
 
   // ── header actions ───────────────────────────────────────────────────
   const actions = calls.slots.filter((entry) => entry.spec.name === 'conversation.session.header.actions');

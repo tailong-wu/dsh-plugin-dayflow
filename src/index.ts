@@ -74,6 +74,7 @@ import { CaptureEngine } from './capture/engine.js';
 import { createNativeCaptureProvider } from './capture/provider.js';
 import type { NativeCaptureProvider } from './capture/provider.js';
 import { registerPrompt } from './prompt.js';
+import { buildPanelSettings, settingsWritable, writePanelSettings } from './settings.js';
 import { detectDayflow } from './setup.js';
 import { registerSkills } from './skills.js';
 import type { ToolRuntime } from './tools/shared.js';
@@ -486,6 +487,17 @@ export function apply(ctx: Context, config: DayflowConfig = {}): void {
       // `bridge_error` JSON; a failed import writes nothing, so the user can
       // retry without the plugin having moved the read backend.
       migrateToNative: async () => migrateToNative(ctx, runtime),
+      // The Settings view: the read projects the resolved configuration, the
+      // editable probe answers whether this profile owns the config editor and
+      // this plugin's loader entry, and the write deep-merges one validated
+      // patch into the current raw config through a single editor call. Only the
+      // composition owns configuration, so the route never reads or writes the
+      // profile patch itself; every unnamed key survives the merge.
+      settings: {
+        read: () => buildPanelSettings(runtime),
+        editable: () => settingsWritable(ctx as unknown as ConfigurableContext),
+        write: (patch) => writePanelSettings(ctx as unknown as ConfigurableContext, patch),
+      },
     });
   }
 

@@ -1,0 +1,1380 @@
+/**
+ * The settings view: the plugin's own switches in one form inside the existing
+ * Dayflow panel.
+ *
+ * The host projects its resolved configuration into one model and owns the
+ * profile write, so the view never touches a file: it reads the model, seeds a
+ * form from it, validates the edited values against the same ranges the profile
+ * schema enforces, and sends only the fields the user actually changed as one
+ * patch. A saved patch restarts the plugin, which the success line says plainly.
+ *
+ * The form is grouped by the configuration blocks the profile already has —
+ * source, capture, analysis, automation, and the panel switches — and nothing
+ * here is a secret: the profile's credentials live in the host's own model
+ * providers, not in this plugin's configuration, so no field can leak one.
+ *
+ * The view adds no tab and no header entry. It is the panel's fourth view,
+ * reached from the same switch the calendar, week, and insights use, and it
+ * reads its settings once when first opened instead of on every panel mount.
+ *
+ * The pure helpers at the top are exported so the suite can check the form
+ * seeding, the range and enum validation, the model-row editing, and the
+ * patch construction without a browser or a DOM.
+ * @module dsh-plugin-dayflow/client/settings
+ */
+
+import { useEffect, useState } from 'react';
+import type { FormEvent, ReactNode } from 'react';
+
+import type { SettingsModel, SettingsPatch, SettingsResponse, SettingsSaveResponse } from './data.js';
+import type { Translate } from './format.js';
+
+/** The two read backends a profile can select. */
+export type SettingsSourceValue = 'dayflow' | 'owned';
+
+/** Which displays native capture records. */
+export type SettingsDisplaysValue = 'main' | 'all';
+
+/** Where analysis may send frames. */
+export type SettingsConsentValue = 'none' | 'cloud' | 'local';
+
+/** A weekday the weekly close runs on. */
+export type SettingsWeekdayValue =
+  | 'monday'
+  | 'tuesday'
+  | 'wednesday'
+  | 'thursday'
+  | 'friday'
+  | 'saturday'
+  | 'sunday';
+
+/** The accepted values behind the form's selects, in display order. */
+export const SETTINGS_SOURCES: readonly SettingsSourceValue[] = ['dayflow', 'owned'];
+export const SETTINGS_DISPLAYS: readonly SettingsDisplaysValue[] = ['main', 'all'];
+export const SETTINGS_CONSENTS: readonly SettingsConsentValue[] = ['none', 'cloud', 'local'];
+export const SETTINGS_WEEKDAYS: readonly SettingsWeekdayValue[] = [
+  'monday',
+  'tuesday',
+  'wednesday',
+  'thursday',
+  'friday',
+  'saturday',
+  'sunday',
+];
+
+/**
+ * One named analysis model as the form holds it.
+ *
+ * Every field is a string because the row is edited through plain inputs; the
+ * id, provider, and model are required, the label is optional, and a row whose
+ * four fields are all blank is dropped instead of reported as invalid.
+ */
+export interface SettingsModelRow {
+  id: string;
+  provider: string;
+  model: string;
+  label: string;
+}
+
+/** The capture block's form values; numbers stay strings while being edited. */
+export interface SettingsCaptureValues {
+  enabled: boolean;
+  intervalSeconds: string;
+  idleSeconds: string;
+  maxFramesPerDay: string;
+  keepFramesDays: string;
+  pauseApps: string;
+  displays: SettingsDisplaysValue;
+}
+
+/** The analysis block's form values. */
+export interface SettingsAnalysisValues {
+  enabled: boolean;
+  consent: SettingsConsentValue;
+  provider: string;
+  model: string;
+  models: SettingsModelRow[];
+  windowMinutes: string;
+  framesPerWindow: string;
+  maxCallsPerDay: string;
+  dailyTokenBudget: string;
+  localProviders: string;
+}
+
+/** The automation block's form values. */
+export interface SettingsAutomationValues {
+  enabled: boolean;
+  dailyAt: string;
+  weeklyOn: SettingsWeekdayValue;
+  catchUpOnStart: boolean;
+  catchUpDays: string;
+}
+
+/** The top-level panel switches. */
+export interface SettingsPanelValues {
+  panel: boolean;
+  edits: boolean;
+  skills: boolean;
+  icons: boolean;
+  memoryContext: boolean;
+}
+
+/** Everything the form edits, as the inputs hold it. */
+export interface SettingsFormValues {
+  source: SettingsSourceValue;
+  capture: SettingsCaptureValues;
+  analysis: SettingsAnalysisValues;
+  automation: SettingsAutomationValues;
+  panel: SettingsPanelValues;
+}
+
+/**
+ * The whole-number fields with the range the profile schema enforces.
+ *
+ * The ranges mirror `src/config.ts`; the host re-checks them, but validating
+ * here keeps a bad value from costing a round trip and names the field.
+ */
+export const SETTINGS_NUMBER_RANGES = {
+  'capture.intervalSeconds': { min: 5, max: 600 },
+  'capture.idleSeconds': { min: 0, max: 3600 },
+  'capture.maxFramesPerDay': { min: 1, max: 10_000 },
+  'capture.keepFramesDays': { min: 0, max: 30 },
+  'analysis.windowMinutes': { min: 1, max: 60 },
+  'analysis.framesPerWindow': { min: 1, max: 5 },
+  'analysis.maxCallsPerDay': { min: 1, max: 1000 },
+  'analysis.dailyTokenBudget': { min: 1000, max: 2_000_000 },
+  'automation.catchUpDays': { min: 1, max: 30 },
+} as const;
+
+/** One whole-number field of the form. */
+export type SettingsNumberField = keyof typeof SETTINGS_NUMBER_RANGES;
+
+/** The locale key naming each whole-number field, for the range error. */
+const SETTINGS_NUMBER_LABEL_KEYS: Record<SettingsNumberField, string> = {
+  'capture.intervalSeconds': 'settingsIntervalSeconds',
+  'capture.idleSeconds': 'settingsIdleSeconds',
+  'capture.maxFramesPerDay': 'settingsMaxFramesPerDay',
+  'capture.keepFramesDays': 'settingsKeepFramesDays',
+  'analysis.windowMinutes': 'settingsWindowMinutes',
+  'analysis.framesPerWindow': 'settingsFramesPerWindow',
+  'analysis.maxCallsPerDay': 'settingsMaxCallsPerDay',
+  'analysis.dailyTokenBudget': 'settingsDailyTokenBudget',
+  'automation.catchUpDays': 'settingsCatchUpDays',
+};
+
+/** The capture fields, in form order. */
+const CAPTURE_NUMBER_FIELDS: readonly SettingsNumberField[] = [
+  'capture.intervalSeconds',
+  'capture.idleSeconds',
+  'capture.maxFramesPerDay',
+  'capture.keepFramesDays',
+];
+
+/** The analysis fields, in form order. */
+const ANALYSIS_NUMBER_FIELDS: readonly SettingsNumberField[] = [
+  'analysis.windowMinutes',
+  'analysis.framesPerWindow',
+  'analysis.maxCallsPerDay',
+  'analysis.dailyTokenBudget',
+];
+
+/** A local `HH:MM` close time, the same shape the profile schema accepts. */
+const DAILY_AT_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/** The most named models one profile may carry, matching the loader's bound. */
+const SETTINGS_MAX_MODELS = 8;
+
+/** Why the form refused to build a patch; the view renders the copy for it. */
+export type SettingsFormError =
+  | { kind: 'number'; field: SettingsNumberField; min: number; max: number }
+  | { kind: 'time'; field: 'automation.dailyAt' }
+  | { kind: 'modelRequired'; index: number }
+  | { kind: 'modelDuplicate'; index: number; id: string };
+
+/** The outcome of {@link buildSettingsPatch}: a write, or the field that is wrong. */
+export type SettingsBuildResult =
+  | { readonly ok: true; readonly patch: SettingsPatch }
+  | { readonly ok: false; readonly error: SettingsFormError };
+
+/** One cleaned model row ready for the patch; the label disappears when blank. */
+export interface SettingsModelWriteRow {
+  id: string;
+  provider: string;
+  model: string;
+  label?: string;
+}
+
+/** The outcome of {@link cleanSettingsModelRows}. */
+export type SettingsModelCleanResult =
+  | { readonly ok: true; readonly models: SettingsModelWriteRow[] }
+  | { readonly ok: false; readonly error: SettingsFormError };
+
+/** How much of a host failure the view shows before it cuts it short. */
+export const SETTINGS_ERROR_MAX_LENGTH = 200;
+
+/**
+ * Fit a host failure into the view's one error line: trim the edges and cut a
+ * long message with an ellipsis, so a verbose failure cannot grow the panel or
+ * push the Save button out of view. The goal card uses the same treatment.
+ * @param message - the host's error message.
+ * @param limit - the maximum characters to keep.
+ * @returns the message, shortened when it is longer than `limit`.
+ */
+export function truncateSettingsError(message: string, limit = SETTINGS_ERROR_MAX_LENGTH): string {
+  const trimmed = message.trim();
+  const max = Math.max(0, Math.floor(limit));
+  if (trimmed.length <= max) return trimmed;
+  return `${trimmed.slice(0, max)}…`;
+}
+
+/**
+ * Split one comma- or newline-separated field into its values.
+ *
+ * Trims, drops blanks, and de-duplicates while keeping the written order, which
+ * is exactly how the host normalises `pauseApps` and `localProviders`.
+ * @param text - the raw field text.
+ * @returns the clean value list.
+ */
+export function parseSettingsList(text: string): string[] {
+  const values: string[] = [];
+  for (const part of text.split(/[\n,]/)) {
+    const trimmed = part.trim();
+    if (trimmed === '' || values.includes(trimmed)) continue;
+    values.push(trimmed);
+  }
+  return values;
+}
+
+/**
+ * Render one value list back into its editable field text.
+ * @param values - the stored value list.
+ * @returns the comma-separated field text.
+ */
+export function formatSettingsList(values: readonly string[]): string {
+  return values.join(', ');
+}
+
+/** A non-negative whole number, or `undefined` when the text is not one. */
+function settingsInteger(raw: string): number | undefined {
+  const trimmed = raw.trim();
+  if (!/^\d+$/.test(trimmed)) return undefined;
+  const value = Number(trimmed);
+  return Number.isSafeInteger(value) ? value : undefined;
+}
+
+/** One number field's raw form text. */
+function settingsNumberRaw(values: SettingsFormValues, field: SettingsNumberField): string {
+  switch (field) {
+    case 'capture.intervalSeconds':
+      return values.capture.intervalSeconds;
+    case 'capture.idleSeconds':
+      return values.capture.idleSeconds;
+    case 'capture.maxFramesPerDay':
+      return values.capture.maxFramesPerDay;
+    case 'capture.keepFramesDays':
+      return values.capture.keepFramesDays;
+    case 'analysis.windowMinutes':
+      return values.analysis.windowMinutes;
+    case 'analysis.framesPerWindow':
+      return values.analysis.framesPerWindow;
+    case 'analysis.maxCallsPerDay':
+      return values.analysis.maxCallsPerDay;
+    case 'analysis.dailyTokenBudget':
+      return values.analysis.dailyTokenBudget;
+    case 'automation.catchUpDays':
+      return values.automation.catchUpDays;
+  }
+}
+
+/** Read one number field, or the range error the form shows. */
+function readSettingsNumber(
+  values: SettingsFormValues,
+  field: SettingsNumberField,
+): { ok: true; value: number } | { ok: false; error: SettingsFormError } {
+  const range = SETTINGS_NUMBER_RANGES[field];
+  const parsed = settingsInteger(settingsNumberRaw(values, field));
+  if (parsed === undefined || parsed < range.min || parsed > range.max) {
+    return { ok: false, error: { kind: 'number', field, min: range.min, max: range.max } };
+  }
+  return { ok: true, value: parsed };
+}
+
+/** The locale key naming one whole-number field. */
+export function settingsFieldLabelKey(field: SettingsNumberField): string {
+  return SETTINGS_NUMBER_LABEL_KEYS[field];
+}
+
+/**
+ * The copy for one form error, in the panel's language.
+ * @param error - the refusal from {@link buildSettingsPatch}.
+ * @param t - the bound translator.
+ * @returns the message to show beside the form actions.
+ */
+export function settingsErrorMessage(error: SettingsFormError, t: Translate): string {
+  switch (error.kind) {
+    case 'number':
+      return t('settingsInvalidNumber', {
+        field: t(settingsFieldLabelKey(error.field)),
+        min: error.min,
+        max: error.max,
+      });
+    case 'time':
+      return t('settingsInvalidTime', { field: t('settingsDailyAt') });
+    case 'modelRequired':
+      return t('settingsModelRequired', { index: error.index + 1 });
+    case 'modelDuplicate':
+      return t('settingsModelDuplicate', { index: error.index + 1, id: error.id });
+  }
+}
+
+/**
+ * Seed the form from the host's resolved model.
+ *
+ * The model carries resolved values, so the form opens on exactly what the
+ * plugin is running with; nothing is changed until the user saves.
+ * @param model - the host's resolved settings model.
+ * @returns the form's initial values.
+ */
+export function settingsFormValues(model: SettingsModel): SettingsFormValues {
+  const models = (model.analysis.models ?? []).map(
+    (entry): SettingsModelRow => ({
+      id: entry.id,
+      provider: entry.provider,
+      model: entry.model,
+      label: entry.label ?? '',
+    }),
+  );
+  return {
+    source: model.source,
+    capture: {
+      enabled: model.capture.enabled,
+      intervalSeconds: String(model.capture.intervalSeconds),
+      idleSeconds: String(model.capture.idleSeconds),
+      maxFramesPerDay: String(model.capture.maxFramesPerDay),
+      keepFramesDays: String(model.capture.keepFramesDays),
+      pauseApps: formatSettingsList(model.capture.pauseApps),
+      displays: model.capture.displays,
+    },
+    analysis: {
+      enabled: model.analysis.enabled,
+      consent: model.analysis.consent,
+      provider: model.analysis.provider,
+      model: model.analysis.model,
+      models,
+      windowMinutes: String(model.analysis.windowMinutes),
+      framesPerWindow: String(model.analysis.framesPerWindow),
+      maxCallsPerDay: String(model.analysis.maxCallsPerDay),
+      dailyTokenBudget: String(model.analysis.dailyTokenBudget),
+      localProviders: formatSettingsList(model.analysis.localProviders),
+    },
+    automation: {
+      enabled: model.automation.enabled,
+      dailyAt: model.automation.dailyAt,
+      weeklyOn: model.automation.weeklyOn,
+      catchUpOnStart: model.automation.catchUpOnStart,
+      catchUpDays: String(model.automation.catchUpDays),
+    },
+    panel: {
+      panel: model.panel.panel,
+      edits: model.panel.edits,
+      skills: model.panel.skills,
+      icons: model.panel.icons,
+      memoryContext: model.panel.memoryContext,
+    },
+  };
+}
+
+/**
+ * Validate the edited model rows and normalise them for the write.
+ *
+ * A row whose four fields are all blank is dropped (an add row the user opened
+ * and left empty), every other row needs an id, provider, and model, and the
+ * ids must be unique case-insensitively — the same rules the profile loader
+ * applies to a named list.
+ * @param rows - the form's model rows.
+ * @returns the cleaned write rows, or the row that is wrong.
+ */
+export function cleanSettingsModelRows(rows: readonly SettingsModelRow[]): SettingsModelCleanResult {
+  const models: SettingsModelWriteRow[] = [];
+  const seen = new Set<string>();
+  for (let index = 0; index < rows.length; index += 1) {
+    const row = rows[index];
+    if (row === undefined) continue;
+    const id = row.id.trim();
+    const provider = row.provider.trim();
+    const model = row.model.trim();
+    const label = row.label.trim();
+    if (id === '' && provider === '' && model === '' && label === '') continue;
+    if (id === '' || provider === '' || model === '') {
+      return { ok: false, error: { kind: 'modelRequired', index } };
+    }
+    const key = id.toLowerCase();
+    if (seen.has(key)) return { ok: false, error: { kind: 'modelDuplicate', index, id } };
+    seen.add(key);
+    models.push(label === '' ? { id, provider, model } : { id, provider, model, label });
+  }
+  return { ok: true, models };
+}
+
+/** Whether two string lists hold the same values in the same order. */
+function sameSettingsList(left: readonly string[], right: readonly string[]): boolean {
+  return left.length === right.length && left.every((value, index) => value === right[index]);
+}
+
+/** Whether two cleaned model lists are the same write. */
+function sameSettingsModels(left: readonly SettingsModelWriteRow[], right: readonly SettingsModelWriteRow[]): boolean {
+  if (left.length !== right.length) return false;
+  return left.every((row, index) => {
+    const other = right[index];
+    return (
+      other !== undefined &&
+      row.id === other.id &&
+      row.provider === other.provider &&
+      row.model === other.model &&
+      (row.label ?? '') === (other.label ?? '')
+    );
+  });
+}
+
+/** The cleaned form rows of an initial snapshot; validated values never fail. */
+function initialModelRows(rows: readonly SettingsModelRow[]): SettingsModelWriteRow[] {
+  const clean = cleanSettingsModelRows(rows);
+  return clean.ok ? clean.models : [];
+}
+
+/** Whether one whole-number field differs from the initial snapshot. */
+function numberChanged(values: SettingsFormValues, initial: SettingsFormValues, field: SettingsNumberField): boolean {
+  return settingsInteger(settingsNumberRaw(values, field)) !== settingsInteger(settingsNumberRaw(initial, field));
+}
+
+/**
+ * Turn the edited form into the partial settings write the host accepts.
+ *
+ * Every value is validated first, so a bad field is reported without a round
+ * trip. The patch then carries only the fields that differ from the loaded
+ * snapshot, which keeps the profile from pinning a resolved default the user
+ * never touched; a block whose fields are all unchanged is omitted entirely.
+ *
+ * A named-model list owns the provider/model pair, so a profile that keeps its
+ * list only rewrites the list and its selector. Switching between the legacy
+ * pair and a list writes the pair or clears it, because the two shapes cannot
+ * share a stale provider: a list needs `provider` empty while the legacy shape
+ * needs `model` to be the model id, not an entry selector.
+ * @param values - the form's current values.
+ * @param initial - the snapshot the form was seeded from.
+ * @returns the write, or the field that is wrong.
+ */
+export function buildSettingsPatch(
+  values: SettingsFormValues,
+  initial: SettingsFormValues,
+): SettingsBuildResult {
+  const numbers = new Map<SettingsNumberField, number>();
+  for (const field of CAPTURE_NUMBER_FIELDS) {
+    const read = readSettingsNumber(values, field);
+    if (!read.ok) return read;
+    numbers.set(field, read.value);
+  }
+  for (const field of ANALYSIS_NUMBER_FIELDS) {
+    const read = readSettingsNumber(values, field);
+    if (!read.ok) return read;
+    numbers.set(field, read.value);
+  }
+  const models = cleanSettingsModelRows(values.analysis.models);
+  if (!models.ok) return models;
+
+  const dailyAt = values.automation.dailyAt.trim();
+  if (!DAILY_AT_PATTERN.test(dailyAt)) {
+    return { ok: false, error: { kind: 'time', field: 'automation.dailyAt' } };
+  }
+  const catchUp = readSettingsNumber(values, 'automation.catchUpDays');
+  if (!catchUp.ok) return catchUp;
+  numbers.set('automation.catchUpDays', catchUp.value);
+
+  const patch: SettingsPatch = {};
+
+  if (values.source !== initial.source) patch.source = values.source;
+
+  const capture: NonNullable<SettingsPatch['capture']> = {};
+  if (values.capture.enabled !== initial.capture.enabled) capture.enabled = values.capture.enabled;
+  for (const field of CAPTURE_NUMBER_FIELDS) {
+    if (!numberChanged(values, initial, field)) continue;
+    if (field === 'capture.intervalSeconds') capture.intervalSeconds = numbers.get(field);
+    else if (field === 'capture.idleSeconds') capture.idleSeconds = numbers.get(field);
+    else if (field === 'capture.maxFramesPerDay') capture.maxFramesPerDay = numbers.get(field);
+    else capture.keepFramesDays = numbers.get(field);
+  }
+  if (
+    !sameSettingsList(parseSettingsList(values.capture.pauseApps), parseSettingsList(initial.capture.pauseApps))
+  ) {
+    capture.pauseApps = parseSettingsList(values.capture.pauseApps);
+  }
+  if (values.capture.displays !== initial.capture.displays) capture.displays = values.capture.displays;
+  if (Object.keys(capture).length > 0) patch.capture = capture;
+
+  const analysis: NonNullable<SettingsPatch['analysis']> = {};
+  if (values.analysis.enabled !== initial.analysis.enabled) analysis.enabled = values.analysis.enabled;
+  if (values.analysis.consent !== initial.analysis.consent) analysis.consent = values.analysis.consent;
+  for (const field of ANALYSIS_NUMBER_FIELDS) {
+    if (!numberChanged(values, initial, field)) continue;
+    if (field === 'analysis.windowMinutes') analysis.windowMinutes = numbers.get(field);
+    else if (field === 'analysis.framesPerWindow') analysis.framesPerWindow = numbers.get(field);
+    else if (field === 'analysis.maxCallsPerDay') analysis.maxCallsPerDay = numbers.get(field);
+    else analysis.dailyTokenBudget = numbers.get(field);
+  }
+  if (
+    !sameSettingsList(
+      parseSettingsList(values.analysis.localProviders),
+      parseSettingsList(initial.analysis.localProviders),
+    )
+  ) {
+    analysis.localProviders = parseSettingsList(values.analysis.localProviders);
+  }
+  const initialModels = initialModelRows(initial.analysis.models);
+  const modelsChanged = !sameSettingsModels(models.models, initialModels);
+  if (modelsChanged) analysis.models = models.models;
+  if (models.models.length > 0) {
+    // A named list owns the pair; a profile that switches to one must clear the
+    // legacy provider and the legacy model id, which is now an entry selector.
+    if (initialModels.length === 0) {
+      analysis.provider = '';
+      analysis.model = '';
+    } else if (modelsChanged) {
+      // The list still owns the pair, so only the selector can break: it must
+      // keep naming an existing entry. The resolved pair names the active entry,
+      // so preserve that entry's id when it survived the edit, and fall back to
+      // the first entry (an empty selector) when the user removed the active one.
+      const active = initialModels.find(
+        (entry) =>
+          entry.provider === initial.analysis.provider.trim() && entry.model === initial.analysis.model.trim(),
+      );
+      const kept =
+        active === undefined
+          ? undefined
+          : models.models.find((entry) => entry.id.toLowerCase() === active.id.toLowerCase());
+      analysis.model = kept?.id ?? '';
+    }
+  } else if (initialModels.length > 0) {
+    // Deleting the last entry returns the profile to the legacy pair it shows.
+    analysis.provider = values.analysis.provider.trim();
+    analysis.model = values.analysis.model.trim();
+  } else {
+    const provider = values.analysis.provider.trim();
+    const model = values.analysis.model.trim();
+    if (provider !== initial.analysis.provider.trim()) analysis.provider = provider;
+    if (model !== initial.analysis.model.trim()) analysis.model = model;
+  }
+  if (Object.keys(analysis).length > 0) patch.analysis = analysis;
+
+  const automation: NonNullable<SettingsPatch['automation']> = {};
+  if (values.automation.enabled !== initial.automation.enabled) automation.enabled = values.automation.enabled;
+  if (dailyAt !== initial.automation.dailyAt) automation.dailyAt = dailyAt;
+  if (values.automation.weeklyOn !== initial.automation.weeklyOn) automation.weeklyOn = values.automation.weeklyOn;
+  if (values.automation.catchUpOnStart !== initial.automation.catchUpOnStart) {
+    automation.catchUpOnStart = values.automation.catchUpOnStart;
+  }
+  if (numberChanged(values, initial, 'automation.catchUpDays')) {
+    automation.catchUpDays = numbers.get('automation.catchUpDays');
+  }
+  if (Object.keys(automation).length > 0) patch.automation = automation;
+
+  const panel: NonNullable<SettingsPatch['panel']> = {};
+  if (values.panel.panel !== initial.panel.panel) panel.panel = values.panel.panel;
+  if (values.panel.edits !== initial.panel.edits) panel.edits = values.panel.edits;
+  if (values.panel.skills !== initial.panel.skills) panel.skills = values.panel.skills;
+  if (values.panel.icons !== initial.panel.icons) panel.icons = values.panel.icons;
+  if (values.panel.memoryContext !== initial.panel.memoryContext) {
+    panel.memoryContext = values.panel.memoryContext;
+  }
+  if (Object.keys(panel).length > 0) patch.panel = panel;
+
+  return { ok: true, patch };
+}
+
+/**
+ * Whether a built patch would write anything at all.
+ *
+ * An empty save is skipped: the host would restart the plugin for a profile it
+ * already has, and the view says there is nothing to save instead.
+ * @param patch - the built patch.
+ * @returns whether the patch carries at least one block.
+ */
+export function settingsPatchIsEmpty(patch: SettingsPatch): boolean {
+  return Object.keys(patch).length === 0;
+}
+
+/** Props the panel body passes to the settings view. */
+export interface SettingsViewProps {
+  /** Reads the resolved settings model and whether the profile is writable. */
+  loadSettings: (signal?: AbortSignal) => Promise<SettingsResponse>;
+  /** Writes one partial settings patch to the profile through the host. */
+  saveSettings: (patch: SettingsPatch, signal?: AbortSignal) => Promise<SettingsSaveResponse>;
+  /** Namespace-bound translation. */
+  t: Translate;
+}
+
+function rawMessage(cause: unknown): string {
+  return cause instanceof Error ? cause.message : String(cause);
+}
+
+/**
+ * Make a transport failure readable without hiding a server message.
+ * @param message - the raw failure message.
+ * @param t - the bound translator.
+ * @returns the message to show.
+ */
+function humanize(message: string, t: Translate): string {
+  return /fetch|network|load failed/i.test(message) ? t('network') : message;
+}
+
+/** The draft row the model editor's add controls hold. */
+interface SettingsModelDraft {
+  id: string;
+  provider: string;
+  model: string;
+  label: string;
+}
+
+const EMPTY_MODEL_DRAFT: SettingsModelDraft = { id: '', provider: '', model: '', label: '' };
+
+/** The form phase the view renders; the panel body already owns the load state. */
+type SettingsPhase = 'loading' | 'ready' | 'error';
+
+/** The result line under the actions. */
+type SettingsStatus = 'idle' | 'saved' | 'unchanged';
+
+/** One titled card of the form. */
+function SettingsSection(props: { title: string; hint?: string; children: ReactNode }): ReactNode {
+  const { title, hint, children } = props;
+  return (
+    <section className="dfp-settings-section">
+      <h3 className="dfp-settings-section-title">{title}</h3>
+      {hint !== undefined && <p className="dfp-settings-hint">{hint}</p>}
+      <div className="dfp-settings-fields">{children}</div>
+    </section>
+  );
+}
+
+/** A text/number field with its label, hint, and error state. */
+function SettingsText(props: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  disabled: boolean;
+  type?: 'text' | 'number';
+  placeholder?: string;
+  min?: number;
+  max?: number;
+  hint?: string;
+  invalid?: boolean;
+}): ReactNode {
+  const { id, label, value, onChange, disabled, type = 'text', placeholder, min, max, hint, invalid } = props;
+  return (
+    <div className="dfp-settings-field">
+      <label className="dfp-settings-label" htmlFor={id}>
+        {label}
+      </label>
+      <input
+        id={id}
+        className="dfp-settings-input"
+        type={type}
+        inputMode={type === 'number' ? 'numeric' : undefined}
+        value={value}
+        placeholder={placeholder}
+        min={type === 'number' ? min : undefined}
+        max={type === 'number' ? max : undefined}
+        step={type === 'number' ? 1 : undefined}
+        disabled={disabled}
+        aria-invalid={invalid === true ? 'true' : undefined}
+        onChange={(event) => onChange(event.target.value)}
+      />
+      {hint !== undefined && <p className="dfp-settings-hint">{hint}</p>}
+    </div>
+  );
+}
+
+/** A select with its label. */
+function SettingsSelect<T extends string>(props: {
+  id: string;
+  label: string;
+  value: T;
+  options: readonly { value: T; label: string }[];
+  onChange: (value: T) => void;
+  disabled: boolean;
+  hint?: string;
+}): ReactNode {
+  const { id, label, value, options, onChange, disabled, hint } = props;
+  return (
+    <div className="dfp-settings-field">
+      <label className="dfp-settings-label" htmlFor={id}>
+        {label}
+      </label>
+      <select
+        id={id}
+        className="dfp-settings-input dfp-settings-select"
+        value={value}
+        disabled={disabled}
+        onChange={(event) => onChange(event.target.value as T)}
+      >
+        {options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+      {hint !== undefined && <p className="dfp-settings-hint">{hint}</p>}
+    </div>
+  );
+}
+
+/** One checkbox row; the whole label toggles it. */
+function SettingsCheck(props: {
+  id: string;
+  label: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+  disabled: boolean;
+  hint?: string;
+}): ReactNode {
+  const { id, label, checked, onChange, disabled, hint } = props;
+  return (
+    <div className="dfp-settings-check-field">
+      <label className="dfp-settings-check" htmlFor={id}>
+        <input
+          id={id}
+          type="checkbox"
+          checked={checked}
+          disabled={disabled}
+          onChange={(event) => onChange(event.target.checked)}
+        />
+        <span className="dfp-settings-check-label">{label}</span>
+      </label>
+      {hint !== undefined && <p className="dfp-settings-hint">{hint}</p>}
+    </div>
+  );
+}
+
+/** One existing named model, read-only, with its remove action. */
+function SettingsModelItem(props: {
+  row: SettingsModelRow;
+  disabled: boolean;
+  removeLabel: string;
+  onRemove: () => void;
+}): ReactNode {
+  const { row, disabled, removeLabel, onRemove } = props;
+  return (
+    <div className="dfp-settings-model-row">
+      <span className="dfp-settings-model-id">{row.id}</span>
+      <span className="dfp-settings-model-meta">
+        {row.provider} / {row.model}
+        {row.label === '' ? '' : ` · ${row.label}`}
+      </span>
+      <button
+        type="button"
+        className="dfp-settings-model-remove"
+        disabled={disabled}
+        onClick={onRemove}
+        aria-label={`${removeLabel} ${row.id}`}
+      >
+        {removeLabel}
+      </button>
+    </div>
+  );
+}
+
+/**
+ * Render the settings form.
+ * @param props - the injected readers and translator.
+ * @returns the settings view inside the panel.
+ */
+export function SettingsView({ loadSettings, saveSettings, t }: SettingsViewProps): ReactNode {
+  const [phase, setPhase] = useState<SettingsPhase>('loading');
+  const [loadError, setLoadError] = useState('');
+  const [nonce, setNonce] = useState(0);
+  const [editable, setEditable] = useState(false);
+  const [values, setValues] = useState<SettingsFormValues | undefined>(undefined);
+  const [initial, setInitial] = useState<SettingsFormValues | undefined>(undefined);
+  const [saving, setSaving] = useState(false);
+  const [status, setStatus] = useState<SettingsStatus>('idle');
+  const [saveError, setSaveError] = useState('');
+  const [formError, setFormError] = useState<SettingsFormError | undefined>(undefined);
+  const [modelDraft, setModelDraft] = useState<SettingsModelDraft>(EMPTY_MODEL_DRAFT);
+
+  useEffect(() => {
+    // A host that predates the injection leaves the reader unset; say so instead
+    // of crashing inside the open view, exactly like the insights view does.
+    if (typeof loadSettings !== 'function') {
+      setPhase('error');
+      setLoadError(t('settingsUnavailable'));
+      return;
+    }
+    const controller = new AbortController();
+    setPhase('loading');
+    setLoadError('');
+    loadSettings(controller.signal).then(
+      (answer) => {
+        if (controller.signal.aborted) return;
+        const seed = settingsFormValues(answer.settings);
+        setEditable(answer.editable);
+        setValues(seed);
+        setInitial(seed);
+        setModelDraft(EMPTY_MODEL_DRAFT);
+        setStatus('idle');
+        setSaveError('');
+        setFormError(undefined);
+        setPhase('ready');
+      },
+      (cause: unknown) => {
+        if (controller.signal.aborted) return;
+        setLoadError(truncateSettingsError(humanize(rawMessage(cause), t)));
+        setPhase('error');
+      },
+    );
+    return () => {
+      controller.abort();
+    };
+    // `t` only renders the failure copy; a locale change remounts the view.
+  }, [loadSettings, nonce]);
+
+  /** Apply one form edit and clear the previous result line. */
+  const edit = (update: (current: SettingsFormValues) => SettingsFormValues): void => {
+    setValues((current) => (current === undefined ? current : update(current)));
+    setStatus('idle');
+    setSaveError('');
+    setFormError(undefined);
+  };
+
+  const submit = (event: FormEvent<HTMLFormElement>): void => {
+    event.preventDefault();
+    if (!editable || saving || values === undefined || initial === undefined) return;
+    if (typeof saveSettings !== 'function') {
+      setSaveError(t('settingsUnavailable'));
+      return;
+    }
+    const result = buildSettingsPatch(values, initial);
+    if (!result.ok) {
+      setFormError(result.error);
+      setSaveError('');
+      setStatus('idle');
+      return;
+    }
+    if (settingsPatchIsEmpty(result.patch)) {
+      setFormError(undefined);
+      setSaveError('');
+      setStatus('unchanged');
+      return;
+    }
+    setFormError(undefined);
+    setSaveError('');
+    setSaving(true);
+    saveSettings(result.patch).then(
+      () => {
+        setSaving(false);
+        setStatus('saved');
+      },
+      (cause: unknown) => {
+        setSaving(false);
+        const detail = truncateSettingsError(humanize(rawMessage(cause), t));
+        setSaveError(detail === '' ? t('settingsSaveFailed') : detail);
+      },
+    );
+  };
+
+  const reset = (): void => {
+    if (saving || initial === undefined) return;
+    setValues(initial);
+    setModelDraft(EMPTY_MODEL_DRAFT);
+    setStatus('idle');
+    setSaveError('');
+    setFormError(undefined);
+  };
+
+  if (phase === 'loading') {
+    return (
+      <div className="dfp-view dfp-settings">
+        <p className="dfp-settings-state">{t('loading')}</p>
+      </div>
+    );
+  }
+
+  if (phase === 'error' || values === undefined || initial === undefined) {
+    return (
+      <div className="dfp-view dfp-settings">
+        <div className="dfp-settings-error" role="alert">
+          <span className="dfp-settings-error-title">{t('settingsLoadFailed')}</span>
+          {loadError !== '' && <span className="dfp-settings-error-detail">{loadError}</span>}
+        </div>
+        <button type="button" className="dfp-settings-button" onClick={() => setNonce((current) => current + 1)}>
+          {t('retry')}
+        </button>
+      </div>
+    );
+  }
+
+  const locked = !editable || saving;
+  const listMode = values.analysis.models.length > 0;
+  const invalidNumber = formError?.kind === 'number' ? formError.field : undefined;
+  const invalidTime = formError?.kind === 'time';
+  const draftReady =
+    modelDraft.id.trim() !== '' && modelDraft.provider.trim() !== '' && modelDraft.model.trim() !== '';
+
+  const addModelRow = (): void => {
+    if (locked || !draftReady || values.analysis.models.length >= SETTINGS_MAX_MODELS) return;
+    const row: SettingsModelRow = {
+      id: modelDraft.id.trim(),
+      provider: modelDraft.provider.trim(),
+      model: modelDraft.model.trim(),
+      label: modelDraft.label.trim(),
+    };
+    edit((current) => {
+      // The first named entry replaces the legacy pair, so clear the pair the
+      // disabled fields show; the patch writes it empty anyway.
+      const listMode = current.analysis.models.length > 0;
+      return {
+        ...current,
+        analysis: {
+          ...current.analysis,
+          ...(listMode ? {} : { provider: '', model: '' }),
+          models: [...current.analysis.models, row],
+        },
+      };
+    });
+    setModelDraft(EMPTY_MODEL_DRAFT);
+  };
+
+  const removeModelRow = (index: number): void => {
+    if (locked) return;
+    edit((current) => ({
+      ...current,
+      analysis: {
+        ...current.analysis,
+        models: current.analysis.models.filter((_row, rowIndex) => rowIndex !== index),
+      },
+    }));
+  };
+
+  const weekdayOptions = SETTINGS_WEEKDAYS.map((value) => ({
+    value,
+    label: t(`settingsWeekday${value.charAt(0).toUpperCase()}${value.slice(1)}`),
+  }));
+
+  return (
+    <div className="dfp-view dfp-settings">
+      <div className="dfp-settings-head">
+        <h2 className="dfp-settings-title">{t('settingsTitle')}</h2>
+        <p className="dfp-settings-sub">{t('settingsSubtitle')}</p>
+        {!editable && (
+          <p className="dfp-settings-readonly">
+            <strong>{t('settingsReadOnly')}</strong> {t('settingsReadOnlyHint')}
+          </p>
+        )}
+      </div>
+
+      <form className="dfp-settings-form" onSubmit={submit}>
+        <SettingsSection title={t('settingsSourceTitle')} hint={t('settingsSourceHint')}>
+          <SettingsSelect<SettingsSourceValue>
+            id="dfp-settings-source"
+            label={t('settingsSource')}
+            value={values.source}
+            disabled={locked}
+            options={SETTINGS_SOURCES.map((value) => ({
+              value,
+              label: value === 'dayflow' ? t('settingsSourceDayflow') : t('settingsSourceOwned'),
+            }))}
+            onChange={(source) => edit((current) => ({ ...current, source }))}
+          />
+        </SettingsSection>
+
+        <SettingsSection title={t('settingsCaptureTitle')}>
+          <SettingsCheck
+            id="dfp-settings-capture-enabled"
+            label={t('settingsCaptureEnabled')}
+            checked={values.capture.enabled}
+            disabled={locked}
+            onChange={(enabled) =>
+              edit((current) => ({ ...current, capture: { ...current.capture, enabled } }))
+            }
+          />
+          <div className="dfp-settings-grid">
+            <SettingsText
+              id="dfp-settings-capture-interval"
+              label={t('settingsIntervalSeconds')}
+              type="number"
+              min={SETTINGS_NUMBER_RANGES['capture.intervalSeconds'].min}
+              max={SETTINGS_NUMBER_RANGES['capture.intervalSeconds'].max}
+              value={values.capture.intervalSeconds}
+              disabled={locked}
+              invalid={invalidNumber === 'capture.intervalSeconds'}
+              onChange={(intervalSeconds) =>
+                edit((current) => ({ ...current, capture: { ...current.capture, intervalSeconds } }))
+              }
+            />
+            <SettingsText
+              id="dfp-settings-capture-idle"
+              label={t('settingsIdleSeconds')}
+              type="number"
+              min={SETTINGS_NUMBER_RANGES['capture.idleSeconds'].min}
+              max={SETTINGS_NUMBER_RANGES['capture.idleSeconds'].max}
+              value={values.capture.idleSeconds}
+              disabled={locked}
+              invalid={invalidNumber === 'capture.idleSeconds'}
+              onChange={(idleSeconds) =>
+                edit((current) => ({ ...current, capture: { ...current.capture, idleSeconds } }))
+              }
+            />
+            <SettingsText
+              id="dfp-settings-capture-max-frames"
+              label={t('settingsMaxFramesPerDay')}
+              type="number"
+              min={SETTINGS_NUMBER_RANGES['capture.maxFramesPerDay'].min}
+              max={SETTINGS_NUMBER_RANGES['capture.maxFramesPerDay'].max}
+              value={values.capture.maxFramesPerDay}
+              disabled={locked}
+              invalid={invalidNumber === 'capture.maxFramesPerDay'}
+              onChange={(maxFramesPerDay) =>
+                edit((current) => ({ ...current, capture: { ...current.capture, maxFramesPerDay } }))
+              }
+            />
+            <SettingsText
+              id="dfp-settings-capture-keep-frames"
+              label={t('settingsKeepFramesDays')}
+              type="number"
+              min={SETTINGS_NUMBER_RANGES['capture.keepFramesDays'].min}
+              max={SETTINGS_NUMBER_RANGES['capture.keepFramesDays'].max}
+              value={values.capture.keepFramesDays}
+              disabled={locked}
+              invalid={invalidNumber === 'capture.keepFramesDays'}
+              onChange={(keepFramesDays) =>
+                edit((current) => ({ ...current, capture: { ...current.capture, keepFramesDays } }))
+              }
+            />
+          </div>
+          <SettingsText
+            id="dfp-settings-capture-pause-apps"
+            label={t('settingsPauseApps')}
+            hint={t('settingsPauseAppsHint')}
+            value={values.capture.pauseApps}
+            disabled={locked}
+            placeholder="com.example.app, Mail"
+            onChange={(pauseApps) =>
+              edit((current) => ({ ...current, capture: { ...current.capture, pauseApps } }))
+            }
+          />
+          <SettingsSelect<SettingsDisplaysValue>
+            id="dfp-settings-capture-displays"
+            label={t('settingsDisplays')}
+            value={values.capture.displays}
+            disabled={locked}
+            options={SETTINGS_DISPLAYS.map((value) => ({
+              value,
+              label: value === 'main' ? t('settingsDisplaysMain') : t('settingsDisplaysAll'),
+            }))}
+            onChange={(displays) => edit((current) => ({ ...current, capture: { ...current.capture, displays } }))}
+          />
+        </SettingsSection>
+
+        <SettingsSection title={t('settingsAnalysisTitle')}>
+          <SettingsCheck
+            id="dfp-settings-analysis-enabled"
+            label={t('settingsAnalysisEnabled')}
+            checked={values.analysis.enabled}
+            disabled={locked}
+            onChange={(enabled) =>
+              edit((current) => ({ ...current, analysis: { ...current.analysis, enabled } }))
+            }
+          />
+          <SettingsSelect<SettingsConsentValue>
+            id="dfp-settings-analysis-consent"
+            label={t('settingsConsent')}
+            value={values.analysis.consent}
+            disabled={locked}
+            hint={`${t('analysisPrivacy')} ${t('analysisPrivacyCloud')}`}
+            options={SETTINGS_CONSENTS.map((value) => ({
+              value,
+              label:
+                value === 'none'
+                  ? t('settingsConsentNone')
+                  : value === 'cloud'
+                    ? t('settingsConsentCloud')
+                    : t('settingsConsentLocal'),
+            }))}
+            onChange={(consent) => edit((current) => ({ ...current, analysis: { ...current.analysis, consent } }))}
+          />
+          <div className="dfp-settings-grid">
+            <SettingsText
+              id="dfp-settings-analysis-provider"
+              label={t('settingsProvider')}
+              value={values.analysis.provider}
+              disabled={locked || listMode}
+              hint={listMode ? t('settingsProviderDerived') : undefined}
+              onChange={(provider) =>
+                edit((current) => ({ ...current, analysis: { ...current.analysis, provider } }))
+              }
+            />
+            <SettingsText
+              id="dfp-settings-analysis-model"
+              label={t('settingsModel')}
+              value={values.analysis.model}
+              disabled={locked || listMode}
+              hint={listMode ? t('settingsProviderDerived') : undefined}
+              onChange={(model) => edit((current) => ({ ...current, analysis: { ...current.analysis, model } }))}
+            />
+          </div>
+          <div className="dfp-settings-field">
+            <span className="dfp-settings-label">{t('settingsModels')}</span>
+            <p className="dfp-settings-hint">{t('settingsModelsHint')}</p>
+            {values.analysis.models.length === 0 ? (
+              <p className="dfp-settings-hint">{t('settingsNoModels')}</p>
+            ) : (
+              <div className="dfp-settings-models">
+                {values.analysis.models.map((row, index) => (
+                  <SettingsModelItem
+                    key={`${row.id}-${index}`}
+                    row={row}
+                    disabled={locked}
+                    removeLabel={t('settingsRemoveModel')}
+                    onRemove={() => removeModelRow(index)}
+                  />
+                ))}
+              </div>
+            )}
+            <div className="dfp-settings-model-add">
+              <input
+                className="dfp-settings-input"
+                type="text"
+                value={modelDraft.id}
+                placeholder={t('settingsModelId')}
+                aria-label={t('settingsModelId')}
+                disabled={locked}
+                onChange={(event) => setModelDraft({ ...modelDraft, id: event.target.value })}
+              />
+              <input
+                className="dfp-settings-input"
+                type="text"
+                value={modelDraft.provider}
+                placeholder={t('settingsModelProvider')}
+                aria-label={t('settingsModelProvider')}
+                disabled={locked}
+                onChange={(event) => setModelDraft({ ...modelDraft, provider: event.target.value })}
+              />
+              <input
+                className="dfp-settings-input"
+                type="text"
+                value={modelDraft.model}
+                placeholder={t('settingsModelModel')}
+                aria-label={t('settingsModelModel')}
+                disabled={locked}
+                onChange={(event) => setModelDraft({ ...modelDraft, model: event.target.value })}
+              />
+              <input
+                className="dfp-settings-input"
+                type="text"
+                value={modelDraft.label}
+                placeholder={t('settingsModelLabel')}
+                aria-label={t('settingsModelLabel')}
+                disabled={locked}
+                onChange={(event) => setModelDraft({ ...modelDraft, label: event.target.value })}
+              />
+              <button
+                type="button"
+                className="dfp-settings-button"
+                disabled={locked || !draftReady || values.analysis.models.length >= SETTINGS_MAX_MODELS}
+                onClick={addModelRow}
+              >
+                {t('settingsAddModel')}
+              </button>
+            </div>
+          </div>
+          <div className="dfp-settings-grid">
+            <SettingsText
+              id="dfp-settings-analysis-window"
+              label={t('settingsWindowMinutes')}
+              type="number"
+              min={SETTINGS_NUMBER_RANGES['analysis.windowMinutes'].min}
+              max={SETTINGS_NUMBER_RANGES['analysis.windowMinutes'].max}
+              value={values.analysis.windowMinutes}
+              disabled={locked}
+              invalid={invalidNumber === 'analysis.windowMinutes'}
+              onChange={(windowMinutes) =>
+                edit((current) => ({ ...current, analysis: { ...current.analysis, windowMinutes } }))
+              }
+            />
+            <SettingsText
+              id="dfp-settings-analysis-frames"
+              label={t('settingsFramesPerWindow')}
+              type="number"
+              min={SETTINGS_NUMBER_RANGES['analysis.framesPerWindow'].min}
+              max={SETTINGS_NUMBER_RANGES['analysis.framesPerWindow'].max}
+              value={values.analysis.framesPerWindow}
+              disabled={locked}
+              invalid={invalidNumber === 'analysis.framesPerWindow'}
+              onChange={(framesPerWindow) =>
+                edit((current) => ({ ...current, analysis: { ...current.analysis, framesPerWindow } }))
+              }
+            />
+            <SettingsText
+              id="dfp-settings-analysis-max-calls"
+              label={t('settingsMaxCallsPerDay')}
+              type="number"
+              min={SETTINGS_NUMBER_RANGES['analysis.maxCallsPerDay'].min}
+              max={SETTINGS_NUMBER_RANGES['analysis.maxCallsPerDay'].max}
+              value={values.analysis.maxCallsPerDay}
+              disabled={locked}
+              invalid={invalidNumber === 'analysis.maxCallsPerDay'}
+              onChange={(maxCallsPerDay) =>
+                edit((current) => ({ ...current, analysis: { ...current.analysis, maxCallsPerDay } }))
+              }
+            />
+            <SettingsText
+              id="dfp-settings-analysis-token-budget"
+              label={t('settingsDailyTokenBudget')}
+              type="number"
+              min={SETTINGS_NUMBER_RANGES['analysis.dailyTokenBudget'].min}
+              max={SETTINGS_NUMBER_RANGES['analysis.dailyTokenBudget'].max}
+              value={values.analysis.dailyTokenBudget}
+              disabled={locked}
+              invalid={invalidNumber === 'analysis.dailyTokenBudget'}
+              onChange={(dailyTokenBudget) =>
+                edit((current) => ({ ...current, analysis: { ...current.analysis, dailyTokenBudget } }))
+              }
+            />
+          </div>
+          <SettingsText
+            id="dfp-settings-analysis-local-providers"
+            label={t('settingsLocalProviders')}
+            hint={t('settingsLocalProvidersHint')}
+            value={values.analysis.localProviders}
+            disabled={locked}
+            onChange={(localProviders) =>
+              edit((current) => ({ ...current, analysis: { ...current.analysis, localProviders } }))
+            }
+          />
+        </SettingsSection>
+
+        <SettingsSection title={t('settingsAutomationTitle')}>
+          <SettingsCheck
+            id="dfp-settings-automation-enabled"
+            label={t('settingsAutomationEnabled')}
+            checked={values.automation.enabled}
+            disabled={locked}
+            onChange={(enabled) =>
+              edit((current) => ({ ...current, automation: { ...current.automation, enabled } }))
+            }
+          />
+          <div className="dfp-settings-grid">
+            <SettingsText
+              id="dfp-settings-automation-daily-at"
+              label={t('settingsDailyAt')}
+              value={values.automation.dailyAt}
+              disabled={locked}
+              placeholder="04:00"
+              invalid={invalidTime}
+              onChange={(dailyAt) =>
+                edit((current) => ({ ...current, automation: { ...current.automation, dailyAt } }))
+              }
+            />
+            <SettingsSelect<SettingsWeekdayValue>
+              id="dfp-settings-automation-weekly-on"
+              label={t('settingsWeeklyOn')}
+              value={values.automation.weeklyOn}
+              disabled={locked}
+              options={weekdayOptions}
+              onChange={(weeklyOn) =>
+                edit((current) => ({ ...current, automation: { ...current.automation, weeklyOn } }))
+              }
+            />
+            <SettingsText
+              id="dfp-settings-automation-catch-up-days"
+              label={t('settingsCatchUpDays')}
+              type="number"
+              min={SETTINGS_NUMBER_RANGES['automation.catchUpDays'].min}
+              max={SETTINGS_NUMBER_RANGES['automation.catchUpDays'].max}
+              value={values.automation.catchUpDays}
+              disabled={locked}
+              invalid={invalidNumber === 'automation.catchUpDays'}
+              onChange={(catchUpDays) =>
+                edit((current) => ({ ...current, automation: { ...current.automation, catchUpDays } }))
+              }
+            />
+          </div>
+          <SettingsCheck
+            id="dfp-settings-automation-catch-up-start"
+            label={t('settingsCatchUpOnStart')}
+            checked={values.automation.catchUpOnStart}
+            disabled={locked}
+            onChange={(catchUpOnStart) =>
+              edit((current) => ({ ...current, automation: { ...current.automation, catchUpOnStart } }))
+            }
+          />
+        </SettingsSection>
+
+        <SettingsSection title={t('settingsPanelTitle')} hint={t('settingsPanelHint')}>
+          <SettingsCheck
+            id="dfp-settings-panel-enabled"
+            label={t('settingsPanelEnabled')}
+            hint={t('settingsPanelEnabledHint')}
+            checked={values.panel.panel}
+            disabled={locked}
+            onChange={(panel) => edit((current) => ({ ...current, panel: { ...current.panel, panel } }))}
+          />
+          <SettingsCheck
+            id="dfp-settings-panel-edits"
+            label={t('settingsEditsEnabled')}
+            hint={t('settingsEditsHint')}
+            checked={values.panel.edits}
+            disabled={locked}
+            onChange={(edits) => edit((current) => ({ ...current, panel: { ...current.panel, edits } }))}
+          />
+          <SettingsCheck
+            id="dfp-settings-panel-skills"
+            label={t('settingsSkillsEnabled')}
+            hint={t('settingsSkillsHint')}
+            checked={values.panel.skills}
+            disabled={locked}
+            onChange={(skills) => edit((current) => ({ ...current, panel: { ...current.panel, skills } }))}
+          />
+          <SettingsCheck
+            id="dfp-settings-panel-icons"
+            label={t('settingsIconsEnabled')}
+            hint={t('settingsIconsHint')}
+            checked={values.panel.icons}
+            disabled={locked}
+            onChange={(icons) => edit((current) => ({ ...current, panel: { ...current.panel, icons } }))}
+          />
+          <SettingsCheck
+            id="dfp-settings-panel-memory-context"
+            label={t('settingsMemoryContextEnabled')}
+            hint={t('settingsMemoryContextHint')}
+            checked={values.panel.memoryContext}
+            disabled={locked}
+            onChange={(memoryContext) =>
+              edit((current) => ({ ...current, panel: { ...current.panel, memoryContext } }))
+            }
+          />
+        </SettingsSection>
+
+        {formError !== undefined && (
+          <p className="dfp-settings-error" role="alert">
+            {settingsErrorMessage(formError, t)}
+          </p>
+        )}
+
+        <div className="dfp-settings-actions">
+          <button type="submit" className="dfp-settings-save" disabled={locked}>
+            {saving ? t('settingsSaving') : t('settingsSave')}
+          </button>
+          <button type="button" className="dfp-settings-button" disabled={locked} onClick={reset}>
+            {t('settingsReset')}
+          </button>
+          {status === 'saved' && <span className="dfp-settings-status is-saved">{t('settingsSaved')}</span>}
+          {status === 'unchanged' && <span className="dfp-settings-status">{t('settingsNoChanges')}</span>}
+          {saveError !== '' && (
+            <span className="dfp-settings-status is-error" role="alert">
+              {saveError}
+            </span>
+          )}
+        </div>
+      </form>
+    </div>
+  );
+}

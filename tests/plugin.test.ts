@@ -14,6 +14,7 @@ import { resolveConfig } from '../src/config.js';
 import { clearMemoryContextCache, MEMORY_CONTEXT_NAME } from '../src/context.js';
 import { DayflowError } from '../src/errors.js';
 import { apply, inject, name, skillsDirectory } from '../src/index.js';
+import type { PanelSettingsModel } from '../src/panel-contract.js';
 import { loadSkills } from '../src/skills.js';
 import { createFixtureDatabase } from './fixtures/database.js';
 
@@ -198,6 +199,26 @@ async function postAnalysisSetup(capture: Capture, body: unknown): Promise<Respo
   );
 }
 
+/** GET the settings route the Settings view mounts with. */
+async function getSettings(capture: Capture): Promise<Response> {
+  const fetch = capture.fetchers.get('/api/dayflow/settings');
+  assert.ok(fetch, 'the settings route is registered');
+  return fetch(new Request('http://127.0.0.1/api/dayflow/settings'));
+}
+
+/** POST one patch to the settings route the way the Settings view saves it. */
+async function postSettings(capture: Capture, body: unknown): Promise<Response> {
+  const fetch = capture.fetchers.get('/api/dayflow/settings');
+  assert.ok(fetch, 'the settings route is registered');
+  return fetch(
+    new Request('http://127.0.0.1/api/dayflow/settings', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
+  );
+}
+
 test('apply registers the five human slash commands', () => {
   const { ctx, capture } = fakeContext();
   apply(ctx, { databasePath: fixture.path });
@@ -290,6 +311,7 @@ test('apply registers twenty-three tools, eight skills, and one prompt section',
     '/api/dayflow/panel',
     '/api/dayflow/reflections',
     '/api/dayflow/review',
+    '/api/dayflow/settings',
     '/api/dayflow/setup/migrate',
     '/api/dayflow/tasks',
     '/api/dayflow/tasks/attach',
@@ -448,6 +470,101 @@ test('the analysis setup answers bridge_error when the profile cannot save confi
   const body = (await response.json()) as { error: string };
   assert.match(body.error, /cannot save plugin configuration/);
   assert.match(body.error, /analysis\.consent/);
+});
+
+test('the settings route reads the resolved configuration and reports it editable', async () => {
+  const { ctx, capture } = fakeContext();
+  installConfigEditor(ctx);
+  apply(ctx, { databasePath: fixture.path });
+
+  const response = await getSettings(capture);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('content-type'), 'application/json; charset=utf-8');
+  const body = (await response.json()) as { settings: PanelSettingsModel; editable: boolean };
+  assert.equal(body.editable, true, 'the fake context exposes the config editor and the loader entry');
+  assert.equal(body.settings.source, 'dayflow');
+  assert.deepEqual(body.settings.capture, {
+    enabled: false,
+    intervalSeconds: 45,
+    idleSeconds: 120,
+    maxFramesPerDay: 1200,
+    keepFramesDays: 0,
+    pauseApps: [],
+    displays: 'main',
+  });
+  assert.equal(body.settings.analysis.consent, 'none');
+  assert.equal(body.settings.automation.dailyAt, '04:00');
+  assert.equal(body.settings.panel.panel, true);
+});
+
+test('the settings route reads read-only when the profile cannot save configuration', async () => {
+  // A bare fake context has no config editor service and no loader entry, so the
+  // view must render the resolved values without offering a save that cannot land.
+  const { ctx, capture } = fakeContext();
+  apply(ctx, { databasePath: fixture.path });
+
+  const response = await getSettings(capture);
+  assert.equal(response.status, 200);
+  const body = (await response.json()) as { editable: boolean };
+  assert.equal(body.editable, false, 'a bare context has no config editor or loader entry');
+});
+
+test('the settings write deep-merges one patch into the raw profile config', async () => {
+  const { ctx, capture } = fakeContext();
+  const { edits, entry } = installConfigEditor(ctx, {
+    panel: true,
+    capture: { intervalSeconds: 45, dedupeDistance: 7 },
+    analysis: { windowMinutes: 15, localProviders: ['ollama'] },
+    searchLimit: 40,
+  });
+  apply(ctx, { databasePath: fixture.path });
+
+  const response = await postSettings(capture, {
+    patch: {
+      source: 'owned',
+      capture: { enabled: true, pauseApps: [' Slack ', 'Slack', 'Xcode'] },
+      analysis: { consent: 'local' },
+      panel: { icons: false },
+    },
+  });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('content-type'), 'application/json; charset=utf-8');
+  assert.deepEqual((await response.json()) as { saved: boolean; restart: boolean }, {
+    saved: true,
+    restart: true,
+  });
+  assert.equal(edits.length, 1, 'the route writes the profile exactly once');
+  assert.equal(edits[0]?.entry, entry, 'the write targets this plugin entry');
+  assert.deepEqual(edits[0]?.config, {
+    panel: true,
+    searchLimit: 40,
+    // `source` also rewrites the compatibility alias, so the two selectors
+    // cannot disagree and make the next restart reject the saved profile.
+    source: 'owned',
+    dayflow: false,
+    // The patch's named fields change; every other raw key survives, including
+    // keys the settings view does not model (dedupeDistance, searchLimit), and
+    // a cleaned string list replaces the list as a whole.
+    capture: { intervalSeconds: 45, dedupeDistance: 7, enabled: true, pauseApps: ['Slack', 'Xcode'] },
+    analysis: { windowMinutes: 15, localProviders: ['ollama'], consent: 'local' },
+    // The panel group of the model writes top-level row switches, not a block.
+    icons: false,
+  });
+});
+
+test('the settings write answers bridge_error when the profile cannot save configuration', async () => {
+  // A bare fake context has no config editor service and no loader entry: the
+  // composition bridge must report that instead of crashing the route or
+  // pretending the profile changed.
+  const { ctx, capture } = fakeContext();
+  apply(ctx, { databasePath: fixture.path });
+
+  const response = await postSettings(capture, { patch: { capture: { enabled: true } } });
+  assert.equal(response.status, 500);
+  assert.equal(response.headers.get('content-type'), 'application/json; charset=utf-8');
+  const body = (await response.json()) as { error: string };
+  assert.match(body.error, /cannot save plugin configuration/);
+  assert.match(body.error, /profile patch/);
 });
 
 test('apply registers one budgeted memory context by default', () => {

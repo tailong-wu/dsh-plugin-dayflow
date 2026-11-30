@@ -21,6 +21,7 @@ import {
   PANEL_MONTH_PATH,
   PANEL_REFLECTION_ADD_PATH,
   PANEL_REVIEW_DECIDE_PATH,
+  PANEL_SETTINGS_PATH,
   PANEL_SETUP_MIGRATE_PATH,
   PANEL_TASK_ADD_PATH,
   PANEL_TASK_ATTACH_PATH,
@@ -49,6 +50,10 @@ import type {
   PanelReflectionAddResponse,
   PanelReviewDecisionRequest,
   PanelReviewDecisionResponse,
+  PanelSettingsModel,
+  PanelSettingsPatch,
+  PanelSettingsResponse,
+  PanelSettingsSaveResponse,
   PanelTaskAddResponse,
   PanelTaskAttachRequest,
   PanelTaskAttachResponse,
@@ -286,6 +291,66 @@ export async function fetchAutomationStatus(signal?: AbortSignal): Promise<Panel
   });
   if (!response.ok) throw new Error(await readError(response));
   return (await response.json()) as PanelAutomationStatusResponse;
+}
+
+/**
+ * The settings model, its write patch, and the read answer, as the host names
+ * them.
+ *
+ * The contract module defines the wire shape once beside the routes; these
+ * aliases keep the client's own imports free of the host-side settings module,
+ * which no browser bundle may pull in.
+ */
+export type SettingsModel = PanelSettingsModel;
+
+/** A partial settings write: any block, and any field inside it, may be omitted. */
+export type SettingsPatch = PanelSettingsPatch;
+
+/** Answer to the settings read: the resolved model plus whether the profile can be written. */
+export type SettingsResponse = PanelSettingsResponse;
+
+/**
+ * Answer to a settings save.
+ *
+ * `saved` confirms the host wrote the profile through its config editor, and
+ * `restart` says the plugin restarts on that change, so the panel must be
+ * reloaded before the new settings can be read back. The contract module names
+ * the shape beside its builder.
+ */
+export type SettingsSaveResponse = PanelSettingsSaveResponse;
+
+/**
+ * Read the settings the panel can show and edit.
+ *
+ * The host projects its resolved configuration into one model and reports
+ * whether this composition can write the profile at all, so the view can
+ * render every control from one answer instead of guessing defaults.
+ * @param signal - caller cancellation.
+ * @returns the settings model and the editable flag.
+ */
+export async function fetchSettings(signal?: AbortSignal): Promise<SettingsResponse> {
+  const response = await fetch(PANEL_SETTINGS_PATH, {
+    credentials: 'same-origin',
+    headers: { accept: 'application/json' },
+    ...(signal === undefined ? {} : { signal }),
+  });
+  if (!response.ok) throw new Error(await readError(response));
+  return (await response.json()) as SettingsResponse;
+}
+
+/**
+ * Write one settings patch to the profile through the host.
+ *
+ * The host owns the file write and validates every value before its config
+ * editor sees it; a rejected patch comes back as a readable error, and a saved
+ * one restarts the plugin. The panel never edits the profile itself, and only
+ * the fields the user changed belong in `patch`.
+ * @param patch - the partial settings write.
+ * @param signal - caller cancellation.
+ * @returns the host's save answer.
+ */
+export async function saveSettings(patch: SettingsPatch, signal?: AbortSignal): Promise<SettingsSaveResponse> {
+  return postJson<SettingsSaveResponse>(PANEL_SETTINGS_PATH, { patch }, signal);
 }
 
 /**

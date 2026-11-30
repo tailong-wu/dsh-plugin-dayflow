@@ -379,7 +379,7 @@ export const PANEL_CSS = `
   margin-right: 4px;
 }
 
-/* The switch gets its own row, so the three views stay reachable at any
+/* The switch gets its own row, so the four views stay reachable at any
  * sidebar width; the track can scroll if a language's labels still overflow. */
 .dfp-subhead {
   display: flex;
@@ -3001,6 +3001,397 @@ export const PANEL_CSS = `
   line-height: 16px;
   font-weight: 500;
   white-space: nowrap;
+}
+
+
+/* ── Settings view ───────────────────────────────────────────────────── */
+
+/* The fourth view: one scrolling form, grouped by the configuration block it
+ * edits. It reuses the insights view's tinted page so the two journal-side
+ * views read alike, and every control is a native input so the panel keeps its
+ * keyboard and accessibility behaviour without new primitives. */
+
+.dfp-settings {
+  gap: 10px;
+  padding: 10px;
+  background:
+    radial-gradient(120% 70% at 100% 0%, color-mix(in srgb, var(--dsw-static-blue-500) 6%, transparent), transparent 60%),
+    var(--dsw-alias-bg-base);
+}
+
+.dfp-settings-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 2px 2px 0;
+}
+
+.dfp-settings-title {
+  margin: 0;
+  color: var(--dsw-alias-label-primary);
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.dfp-settings-sub {
+  margin: 0;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 11px;
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}
+
+.dfp-settings-readonly {
+  margin: 2px 0 0;
+  padding: 7px 10px;
+  border: 0.5px solid color-mix(in srgb, var(--dsw-static-amber-500) 42%, var(--dsw-alias-border-l1));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--dsw-static-amber-500) 8%, transparent);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11px;
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}
+
+.dfp-settings-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.dfp-settings-section {
+  flex: none;
+  padding: 9px 12px 11px;
+  border: 0.5px solid var(--dsw-alias-border-l1);
+  border-radius: 12px;
+  background: var(--dsw-alias-bg-layer-1);
+  box-shadow: var(--dsw-elevation-soft);
+}
+
+.dfp-settings-section-title {
+  margin: 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.dfp-settings-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  margin-top: 8px;
+}
+
+.dfp-settings-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.dfp-settings-label {
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 500;
+}
+
+.dfp-settings-hint {
+  margin: 0;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 11px;
+  line-height: 15px;
+  overflow-wrap: anywhere;
+}
+
+.dfp-settings-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px 10px;
+}
+
+.dfp-settings-input {
+  width: 100%;
+  height: 27px;
+  padding: 0 9px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  box-sizing: border-box;
+}
+
+.dfp-settings-input::placeholder {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.dfp-settings-input:focus-visible {
+  border-color: var(--dsw-alias-label-tertiary);
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--dsw-alias-label-primary) 8%, transparent);
+}
+
+.dfp-settings-input[aria-invalid='true'] {
+  border-color: color-mix(in srgb, var(--dsw-static-red-500) 55%, var(--dsw-alias-border-l2));
+}
+
+.dfp-settings-input:disabled {
+  opacity: 0.55;
+}
+
+.dfp-settings-select {
+  appearance: auto;
+}
+
+.dfp-settings-check-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.dfp-settings-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 18px;
+  cursor: pointer;
+}
+
+.dfp-settings-check input {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  margin: 0;
+  accent-color: var(--dsw-alias-label-primary);
+  cursor: inherit;
+}
+
+.dfp-settings-check:has(input:disabled) {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.dfp-settings-check-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.dfp-settings-models {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.dfp-settings-model-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  padding: 4px 8px;
+  border: 0.5px solid var(--dsw-alias-border-l1);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 2%, transparent);
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.dfp-settings-model-id {
+  flex: none;
+  color: var(--dsw-alias-label-secondary);
+  font-weight: 600;
+}
+
+.dfp-settings-model-meta {
+  flex: 1;
+  min-width: 0;
+  color: var(--dsw-alias-label-tertiary);
+  overflow-wrap: anywhere;
+}
+
+.dfp-settings-model-remove {
+  flex: none;
+  height: 20px;
+  padding: 0 8px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 11px;
+  line-height: 16px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.dfp-settings-model-remove:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+.dfp-settings-model-remove:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color);
+  outline-offset: 1px;
+}
+
+.dfp-settings-model-remove:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.dfp-settings-model-add {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
+  gap: 6px;
+  align-items: center;
+}
+
+.dfp-settings-button {
+  flex: none;
+  height: 27px;
+  padding: 0 11px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 18px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.dfp-settings-button:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+.dfp-settings-button:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color);
+  outline-offset: 1px;
+}
+
+.dfp-settings-button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+/* The actions stay on screen while the form scrolls: the save result belongs
+ * beside the buttons that produced it. */
+.dfp-settings-actions {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 2px 2px;
+  background: linear-gradient(transparent, var(--dsw-alias-bg-base) 32%);
+}
+
+.dfp-settings-save {
+  flex: none;
+  height: 27px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--dsw-alias-label-primary);
+  color: var(--dsw-alias-label-primary-foreground);
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.dfp-settings-save:hover:not(:disabled) {
+  opacity: 0.88;
+}
+
+.dfp-settings-save:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color);
+  outline-offset: 1px;
+}
+
+.dfp-settings-save:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.dfp-settings-status {
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 11px;
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}
+
+.dfp-settings-status.is-saved {
+  color: var(--dsw-alias-state-success-primary);
+}
+
+.dfp-settings-status.is-error {
+  color: color-mix(in srgb, var(--dsw-static-red-500) 82%, var(--dsw-alias-label-primary));
+}
+
+.dfp-settings-error {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  color: color-mix(in srgb, var(--dsw-static-red-500) 82%, var(--dsw-alias-label-primary));
+  font-size: 11px;
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}
+
+.dfp-settings-error-title {
+  font-weight: 600;
+}
+
+.dfp-settings-error-detail {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.dfp-settings-state {
+  margin: 0;
+  padding: 16px 10px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 18px;
+  text-align: center;
+}
+
+/* A docked sidebar leaves about 280px: the two-column rows become one column
+ * and the model add row wraps, so no control clips. */
+@container (max-width: 340px) {
+  .dfp-settings-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dfp-settings-model-add {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .dfp-settings-model-add .dfp-settings-button {
+    grid-column: 1 / -1;
+  }
+
+  .dfp-settings-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .dfp-settings-save {
+    width: 100%;
+  }
 }
 
 `;
