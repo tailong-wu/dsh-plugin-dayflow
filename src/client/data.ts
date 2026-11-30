@@ -20,6 +20,7 @@ import {
   PANEL_MONTH_PATH,
   PANEL_REFLECTION_ADD_PATH,
   PANEL_REVIEW_DECIDE_PATH,
+  PANEL_SETUP_MIGRATE_PATH,
   PANEL_TASK_ADD_PATH,
   PANEL_TASK_ATTACH_PATH,
   PANEL_TASK_DETACH_PATH,
@@ -39,6 +40,8 @@ import type {
   PanelError,
   PanelInsights,
   PanelMemoryAddResponse,
+  PanelMigrationCounts,
+  PanelMigrationResponse,
   PanelMonth,
   PanelReflectionAddResponse,
   PanelReviewDecisionRequest,
@@ -273,6 +276,45 @@ export async function setCapturePaused(
  */
 export async function enableNativeCapture(signal?: AbortSignal): Promise<NativeCaptureEnableResponse> {
   return postJson<NativeCaptureEnableResponse>(PANEL_CAPTURE_ENABLE_PATH, {}, signal);
+}
+
+/**
+ * Rows the one-shot migration imported, keyed by owned-schema entity.
+ *
+ * The contract module names the wire shape beside its route; this alias keeps
+ * the client's own imports free of the host-side panel modules.
+ */
+export type NativeMigrationCounts = PanelMigrationCounts;
+
+/**
+ * Answer to the one-shot Dayflow-to-owned-journal migration.
+ *
+ * `imported` reports what the import added, entity by entity; the setup card
+ * shows one total instead of the whole table. `restart` says the host wrote the
+ * cutover to the profile — the read source became the owned journal and native
+ * capture was switched on — so the plugin restarts and the panel must be
+ * reloaded before it can read the journal it just imported into.
+ */
+export type NativeMigrationResponse = PanelMigrationResponse;
+
+/**
+ * Import the Dayflow app's database into the owned journal and switch to it.
+ *
+ * This is the existing-Dayflow user's one action: the host opens the app's
+ * database read-only, imports its history into the owned journal, writes
+ * `source: owned` plus `capture.enabled: true` to the profile, and restarts the
+ * plugin. The panel sends the single request and reports the counts; a failure
+ * leaves the Dayflow source in place and the button retryable.
+ *
+ * The import is synchronous on the host's side — roughly 8 to 15 seconds for a
+ * real database — so the action renders a pending state while it waits.
+ * @param signal - caller cancellation.
+ * @returns the imported row counts and the restart flag.
+ */
+export async function migrateToNative(signal?: AbortSignal): Promise<NativeMigrationResponse> {
+  // The route takes no fields; the host reads the Dayflow database path from its
+  // own configuration. An empty JSON body keeps every panel write uniform.
+  return postJson<NativeMigrationResponse>(PANEL_SETUP_MIGRATE_PATH, {}, signal);
 }
 
 /**

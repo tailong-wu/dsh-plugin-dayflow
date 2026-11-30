@@ -1,16 +1,18 @@
 /**
  * The setup rules the panel reads without React: when the insights view's setup
- * card still owes the analysis action, and when a first run should open there.
+ * card still owes the analysis action, when an existing Dayflow database owes
+ * its one-shot migration, when the card belongs on screen at all, and when a
+ * first run or a pending migration should open the insights view.
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { needsAnalysisSetup, shouldOpenSetup } from '../src/client/setup.js';
+import { needsAnalysisSetup, needsMigration, showSetupCard, shouldOpenSetup } from '../src/client/setup.js';
 import type { AnalysisSetupState, CaptureSetupState } from '../src/client/setup.js';
 
 /** A capture status carrying only the fields the rule reads. */
 function capture(fields: Partial<CaptureSetupState>): CaptureSetupState {
-  return { enabled: false, first_run: false, ...fields };
+  return { enabled: false, first_run: false, migration_needed: false, ...fields };
 }
 
 /** An analysis status carrying only the fields the rule reads. */
@@ -105,19 +107,150 @@ test('a first run whose capture switch is already written still asks for analysi
   );
 });
 
-test('a first run opens the panel on the setup entry', () => {
+test('a first run or a pending migration opens the panel on the setup entry', () => {
   // A new install has no calendar data, and the setup card lives in the insights
   // view, so the host's first_run flag moves the opening view there.
   assert.equal(shouldOpenSetup(capture({ enabled: false, first_run: true })), true);
-  // The two first-run signals can overlap between a write and the next restart
-  // read; the flag alone decides where the panel opens.
+  // Capture can already be on while the first-run flag is still read (a write
+  // landed but the plugin has not restarted yet); either signal opens the entry.
   assert.equal(shouldOpenSetup(capture({ enabled: true, first_run: true })), true);
+  // An existing Dayflow user has a database but no owned data, so the migration
+  // card is the setup entry and the panel opens on it as well.
+  assert.equal(shouldOpenSetup(capture({ enabled: false, migration_needed: true })), true);
+  assert.equal(shouldOpenSetup(capture({ enabled: true, migration_needed: true })), true);
 });
 
-test('a machine that is not on its first run keeps the calendar default', () => {
+test('a machine with no setup step left keeps the calendar default', () => {
+  // Capture on with no first run and no pending migration is past the setup
+  // entry: nothing still owes the card, so the panel keeps the calendar.
   assert.equal(shouldOpenSetup(capture({ enabled: true, first_run: false })), false);
   // Capture deliberately off is not a setup need, so the panel does not jump.
   assert.equal(shouldOpenSetup(capture({ enabled: false, first_run: false })), false);
-  // A host that predates the additive first_run field reports nothing.
+  // A migration that has already run, or was never owed, does not move the view.
+  assert.equal(shouldOpenSetup(capture({ migration_needed: false })), false);
+  // A host that predates both additive fields reports nothing.
   assert.equal(shouldOpenSetup({ enabled: false }), false);
+});
+
+test('only the host signal marks a pending migration', () => {
+  // The migration is the host's call: a Dayflow database exists, the owned
+  // journal holds nothing, and capture has not taken over. The client must never
+  // infer it from the source fields, so the flag alone decides.
+  assert.equal(needsMigration(capture({ migration_needed: true })), true);
+  assert.equal(needsMigration(capture({ migration_needed: false })), false);
+  // A host that predates the additive field reports nothing.
+  assert.equal(needsMigration({ enabled: false }), false);
+  // Capture being on or off does not change what the flag says; only the host
+  // knows whether the Dayflow database was already imported.
+  assert.equal(needsMigration(capture({ enabled: true, migration_needed: true })), true);
+});
+
+test('a pending migration shows the card without a first run or a started setup', () => {
+  // This is the existing-Dayflow upgrade: the database exists (so first_run is
+  // false) and capture is off (so the analysis step has not begun). Neither
+  // shipped condition shows the card; the migration signal must.
+  assert.equal(showSetupCard(capture({ migration_needed: true }), analysis({ consent: 'none' })), true);
+  // A manually configured analysis does not replace the import action either.
+  assert.equal(
+    showSetupCard(
+      capture({ migration_needed: true }),
+      analysis({ consent: 'cloud', model: { provider: 'deepseek', model: 'chat' } }),
+    ),
+    true,
+  );
+});
+
+test('the setup card visibility truth table', () => {
+  // Every combination of the three starts the one card covers. The expected
+  // column is written out, not recomputed from the implementation: a first run
+  // and a pending migration each show the card on their own, the analysis half
+  // shows it only once setup has begun (capture on or first run), and a machine
+  // with capture deliberately off stays quiet.
+  const configured = { consent: 'cloud' as const, model: { provider: 'deepseek', model: 'chat' } };
+  const rows: Array<{
+    label: string;
+    capture: CaptureSetupState;
+    analysis: AnalysisSetupState;
+    expected: boolean;
+  }> = [
+    {
+      label: 'untouched first run, analysis unconfigured',
+      capture: capture({ enabled: false, first_run: true }),
+      analysis: analysis({ consent: 'none' }),
+      expected: true,
+    },
+    {
+      label: 'first run after a manual analysis edit',
+      capture: capture({ enabled: false, first_run: true }),
+      analysis: analysis(configured),
+      expected: true,
+    },
+    {
+      label: 'pending migration, capture off, analysis unconfigured',
+      capture: capture({ migration_needed: true }),
+      analysis: analysis({ consent: 'none' }),
+      expected: true,
+    },
+    {
+      label: 'pending migration, capture off, analysis configured',
+      capture: capture({ migration_needed: true }),
+      analysis: analysis(configured),
+      expected: true,
+    },
+    {
+      label: 'capture on, analysis unconfigured',
+      capture: capture({ enabled: true }),
+      analysis: analysis({ consent: 'none' }),
+      expected: true,
+    },
+    {
+      label: 'capture on, consent without a model',
+      capture: capture({ enabled: true }),
+      analysis: analysis({ consent: 'local' }),
+      expected: true,
+    },
+    {
+      label: 'capture on, analysis configured',
+      capture: capture({ enabled: true }),
+      analysis: analysis(configured),
+      expected: false,
+    },
+    {
+      label: 'migration already imported, analysis configured',
+      capture: capture({ enabled: false, migration_needed: false }),
+      analysis: analysis(configured),
+      expected: false,
+    },
+    {
+      label: 'capture deliberately off, analysis unconfigured',
+      capture: capture({ enabled: false }),
+      analysis: analysis({ consent: 'none' }),
+      expected: false,
+    },
+    {
+      label: 'host that predates both additive fields',
+      capture: { enabled: false },
+      analysis: analysis({ consent: 'none' }),
+      expected: false,
+    },
+  ];
+  for (const row of rows) {
+    assert.equal(showSetupCard(row.capture, row.analysis), row.expected, row.label);
+  }
+});
+
+test('the migration card keeps the analysis step after the restart', () => {
+  // The import writes capture.enabled: true and restarts; the host then stops
+  // reporting the migration while the consent and model are still missing. The
+  // card must still show, and the analysis half must still be the open step, so
+  // the two-step replacement does not stop halfway.
+  const afterRestart = capture({ enabled: true, first_run: false, migration_needed: false });
+  assert.equal(needsMigration(afterRestart), false);
+  assert.equal(needsAnalysisSetup(afterRestart, analysis({ consent: 'none' })), true);
+  assert.equal(showSetupCard(afterRestart, analysis({ consent: 'none' })), true);
+  // Once analysis is configured too, the card has no step left to show.
+  assert.equal(
+    showSetupCard(afterRestart, analysis({ consent: 'cloud', model: { provider: 'deepseek', model: 'chat' } })),
+    false,
+  );
 });

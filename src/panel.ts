@@ -10,6 +10,7 @@
  */
 
 import { existsSync } from 'node:fs';
+import type { DatabaseSync } from 'node:sqlite';
 
 import type { Context } from '@deepseek-ai/cordis';
 import type {} from '@deepseek-ai/dsh-client-connection';
@@ -56,6 +57,7 @@ import {
   PANEL_MONTH_PATH,
   PANEL_REFLECTION_ADD_PATH,
   PANEL_REVIEW_DECIDE_PATH,
+  PANEL_SETUP_MIGRATE_PATH,
   PANEL_TASK_ADD_PATH,
   PANEL_TASK_ATTACH_PATH,
   PANEL_TASK_DETACH_PATH,
@@ -87,6 +89,8 @@ import type {
   PanelInsights,
   PanelMemoryAddRequest,
   PanelMemoryAddResponse,
+  PanelMigrationResponse,
+  PanelMigrationResult,
   PanelMonth,
   PanelRating,
   PanelReflectionAddRequest,
@@ -862,6 +866,16 @@ export interface PanelRouteOptions {
    * manual-edit instruction instead of pretending analysis is configured.
    */
   setupAnalysis?: (input: PanelAnalysisSetupRequest) => Promise<void>;
+  /**
+   * Migrates an existing Dayflow installation onto the owned journal: imports
+   * the app's database through the shipped read-only importer, then edits the
+   * profile to read the owned journal and record natively. Only the composition
+   * may import and persist configuration, so it injects this callback; the
+   * route itself opens no database and never reads or writes the profile file.
+   * Without the callback the route answers a `bridge_error` with the manual
+   * import instruction instead of pretending the migration ran.
+   */
+  migrateToNative?: () => Promise<PanelMigrationResult>;
 }
 
 /**
@@ -889,6 +903,14 @@ export const ANALYSIS_SETUP_UNAVAILABLE_TEXT =
 export const ANALYSIS_SETUP_NO_DEFAULT_MODEL_TEXT =
   'No default model is selected; choose a DSH default model or name analysis.provider and analysis.model in the profile patch.';
 
+/**
+ * The failure text when this profile cannot run the one-time migration: the
+ * route without a composition callback and the callback without a config
+ * editor both report it, and the user imports by hand instead.
+ */
+export const MIGRATION_UNAVAILABLE_TEXT =
+  'This profile cannot run the one-time Dayflow migration; import with journal_import, then set source: owned and capture.enabled in the profile patch.';
+
 /** The permission the status line reports when no probe is injected. */
 const UNPROBED_CAPTURE_PERMISSION: PanelCapturePermission = 'unknown';
 
@@ -909,16 +931,33 @@ async function probeCapturePermission(probe: () => Promise<PanelCapturePermissio
 }
 
 /**
+ * Count the owned journal's timeline cards.
+ *
+ * The status line uses this to tell an empty owned journal from one that has
+ * imported (or recorded) activities. It is a plain read of the `activities`
+ * table on an already-open journal; it never creates the file.
+ * @param db - the opened owned journal.
+ * @returns the number of activity rows.
+ */
+function countOwnedActivities(db: DatabaseSync): number {
+  const row = db.prepare('SELECT COUNT(*) AS total FROM activities').get() as { total?: number } | undefined;
+  return typeof row?.total === 'number' ? row.total : 0;
+}
+
+/**
  * Build the capture status the Insights view shows.
  *
  * A missing journal answers all zeros without creating the file: capture has
  * recorded nothing yet, and a status read must stay a read. An existing journal
- * contributes the persisted pause flag, the last frame time, and today's native
- * screenshot count. The switches themselves always come from the profile.
+ * contributes the persisted pause flag, the last frame time, today's native
+ * screenshot count, and the owned activity count. The switches themselves
+ * always come from the profile.
  *
  * The line also reports the cutover state additively: the resolved `source`, a
  * read-only `dayflow_database_present` check, and `first_run` — capture off, no
- * Dayflow database, and no owned journal yet. None of these checks creates a
+ * Dayflow database, and no owned journal yet. `migration_needed` is the
+ * existing-Dayflow onboarding signal: the app's database exists to import while
+ * the owned journal holds no activities yet. None of these checks creates a
  * file, so reading the status on a fresh profile stays side-effect free.
  * @param runtime - the plugin runtime.
  * @param probe - the host's permission probe.
@@ -944,6 +983,11 @@ async function buildCaptureStatus(
     source: runtime.config.source,
     dayflow_database_present: dayflowDatabasePresent,
     first_run: !runtime.config.capture.enabled && !dayflowDatabasePresent && !journalPresent,
+    // An absent journal counts as empty, so the migration signal is exactly
+    // "the app database exists and the owned timeline has nothing in it".
+    owned_journal_present: journalPresent,
+    owned_activity_count: 0,
+    migration_needed: dayflowDatabasePresent,
   };
   if (!journalPresent) return status;
   const today = dayWindowContaining(new Date()).dayKey;
@@ -952,6 +996,8 @@ async function buildCaptureStatus(
     const state = readCaptureState(db);
     status.paused = state.paused;
     status.frames_today = countScreenshotsForDay(db, today);
+    status.owned_activity_count = countOwnedActivities(db);
+    status.migration_needed = dayflowDatabasePresent && status.owned_activity_count === 0;
     if (state.lastFrameAt !== undefined) status.last_frame_at = state.lastFrameAt;
     return status;
   });
@@ -1191,6 +1237,32 @@ export function registerPanelRoutes(ctx: Context, runtime: ToolRuntime, options:
             enabled: true,
             restart: true,
           } satisfies PanelCaptureEnableResponse);
+        } catch (error) {
+          return failureResponse(error);
+        }
+      },
+    });
+    // The existing-Dayflow user's one-time migration: the panel asks the
+    // composition to import the app's database into the owned journal and then
+    // switch the profile to read it and record natively. This route takes no
+    // body, opens neither database, and never touches the profile file: the
+    // injected callback owns both, because only the composition can import and
+    // persist configuration. The import is a synchronous one-time pass (seconds
+    // on a large app database), so this request blocks for its duration. A
+    // failed import or config write answers the shipped `{ error }` JSON and
+    // leaves the profile reading Dayflow; a profile that cannot run the
+    // migration answers the manual-import bridge error instead of a crash.
+    connection.fetch.register({
+      path: PANEL_SETUP_MIGRATE_PATH,
+      methods: ['POST'],
+      requestBody: 'buffered',
+      fetch: async () => {
+        try {
+          if (options.migrateToNative === undefined) {
+            throw new DayflowError(MIGRATION_UNAVAILABLE_TEXT, 'bridge_error');
+          }
+          const result = await options.migrateToNative();
+          return jsonResponse({ imported: result.imported, restart: true } satisfies PanelMigrationResponse);
         } catch (error) {
           return failureResponse(error);
         }

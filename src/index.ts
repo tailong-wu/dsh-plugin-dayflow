@@ -56,16 +56,19 @@ import { registerCommands } from './commands.js';
 import type { CommandRegistration } from './commands.js';
 import { registerMemoryContext } from './context.js';
 import { DayflowError } from './errors.js';
+import { importDayflowDatabase } from './journal.js';
 import {
   ANALYSIS_SETUP_NO_DEFAULT_MODEL_TEXT,
   ANALYSIS_SETUP_UNAVAILABLE_TEXT,
   CAPTURE_ENABLE_UNAVAILABLE_TEXT,
+  MIGRATION_UNAVAILABLE_TEXT,
   registerPanelRoutes,
 } from './panel.js';
 import type {
   PanelAnalysisSetupRequest,
   PanelAutomationStatus,
   PanelCapturePermission,
+  PanelMigrationResult,
 } from './panel-contract.js';
 import { CaptureEngine } from './capture/engine.js';
 import { createNativeCaptureProvider } from './capture/provider.js';
@@ -331,6 +334,57 @@ async function saveAnalysisSetup(ctx: Context, input: PanelAnalysisSetupRequest)
 }
 
 /**
+ * Migrate an existing Dayflow installation onto the plugin-owned journal.
+ *
+ * The existing-Dayflow first run: import the app's read-only database into the
+ * owned journal through the shipped idempotent importer, then edit the profile
+ * to read the owned journal and record natively, so the plugin takes over from
+ * the app instead of reading it. The import is a synchronous one-time pass —
+ * seconds on a large database (about eight seconds for a 190 MB
+ * `chunks.sqlite` on this Mac) — so the request blocks for its duration.
+ *
+ * Ordering is the failure rule: the import runs first and a failed import
+ * throws before any configuration is written, so the profile keeps reading
+ * Dayflow and the user can retry. Only a completed import reaches the one
+ * config-editor write, which keeps every other row key and flips the backend
+ * selector pair plus `capture.enabled` (the `source`/`dayflow` aliases must
+ * agree, or the resolved config rejects the profile).
+ * @param ctx - the harness context.
+ * @param runtime - the plugin runtime.
+ * @returns the rows the migration imported, for the panel's answer.
+ */
+async function migrateToNative(ctx: Context, runtime: ToolRuntime): Promise<PanelMigrationResult> {
+  const host = ctx as unknown as ConfigurableContext;
+  const editor = host.get?.('configEditor') as ProfileConfigEditor | undefined;
+  const entry = host.fiber?.entry;
+  if (editor?.edit === undefined || entry === undefined) {
+    throw new DayflowError(MIGRATION_UNAVAILABLE_TEXT, 'bridge_error');
+  }
+  const report = importDayflowDatabase({
+    sourcePath: runtime.config.databasePath,
+    journalPath: runtime.config.journalPath,
+    sourceId: 'dayflow',
+    categories: runtime.preferences().categories,
+  });
+  await editor.edit(entry, (current) => {
+    // Keep the rest of the row's configuration; only the read backend and the
+    // native capture master switch change. The selector pair must stay
+    // consistent, so both the `source` name and its `dayflow` alias are written.
+    const capture =
+      typeof current.capture === 'object' && current.capture !== null
+        ? (current.capture as Record<string, unknown>)
+        : {};
+    return {
+      ...current,
+      source: 'owned',
+      dayflow: false,
+      capture: { ...capture, enabled: true },
+    };
+  });
+  return { imported: report.imported };
+}
+
+/**
  * Mount the Dayflow plugin.
  * @param ctx - the harness context.
  * @param config - validated profile configuration.
@@ -426,6 +480,12 @@ export function apply(ctx: Context, config: DayflowConfig = {}): void {
       // a context without an editor, an entry, or a default selection answers
       // a `bridge_error` JSON instead of pretending analysis is configured.
       setupAnalysis: async (input) => saveAnalysisSetup(ctx, input),
+      // The existing-Dayflow one-time migration: import the app's database into
+      // the owned journal, then point the profile at it with native capture on.
+      // A profile that cannot save configuration answers the shipped
+      // `bridge_error` JSON; a failed import writes nothing, so the user can
+      // retry without the plugin having moved the read backend.
+      migrateToNative: async () => migrateToNative(ctx, runtime),
     });
   }
 

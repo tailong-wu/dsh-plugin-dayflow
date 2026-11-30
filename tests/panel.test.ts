@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { after, test } from 'node:test';
 
 import { formatDayKey } from '../src/day.js';
-import { openJournal } from '../src/journal.js';
+import { importDayflowDatabase, openJournal } from '../src/journal.js';
 import { addMemoryClaim, supersedeMemoryClaim } from '../src/memory.js';
 import {
   PANEL_ANALYSIS_SETUP_PATH,
@@ -26,6 +26,7 @@ import {
   PANEL_MONTH_PATH,
   PANEL_REFLECTION_ADD_PATH,
   PANEL_REVIEW_DECIDE_PATH,
+  PANEL_SETUP_MIGRATE_PATH,
   PANEL_TASK_ADD_PATH,
   PANEL_TASK_ATTACH_PATH,
   PANEL_TASK_DETACH_PATH,
@@ -40,6 +41,7 @@ import type {
   PanelCaptureEnableResponse,
   PanelCaptureStatusResponse,
   PanelConfig,
+  PanelMigrationResponse,
   PanelDay,
   PanelInsights,
   PanelMonth,
@@ -287,6 +289,7 @@ test('the day route answers JSON and rejects an impossible date', async () => {
       PANEL_REVIEW_DECIDE_PATH,
       PANEL_TASK_ATTACH_PATH,
       PANEL_TASK_DETACH_PATH,
+      PANEL_SETUP_MIGRATE_PATH,
     ].sort(),
   );
 
@@ -816,6 +819,9 @@ test('a fresh profile reports first_run without creating the journal', async () 
     source: 'dayflow',
     dayflow_database_present: false,
     first_run: true,
+    owned_journal_present: false,
+    owned_activity_count: 0,
+    migration_needed: false,
   });
   assert.equal(existsSync(journalPath), false, 'a status read must not create the journal');
 });
@@ -829,6 +835,10 @@ test('an existing Dayflow database is reported and clears first_run', async () =
   assert.equal(payload.capture.source, 'dayflow');
   assert.equal(payload.capture.first_run, false, 'a readable app database is not a first run');
   assert.equal(payload.capture.enabled, false);
+  assert.equal(payload.capture.owned_journal_present, false, 'the status read does not create the journal');
+  assert.equal(payload.capture.owned_activity_count, 0);
+  assert.equal(payload.capture.migration_needed, true, 'an app database with no owned activities offers the import');
+  assert.equal(existsSync(journalPath), false, 'the migration signal is read-only');
 });
 
 test('an existing owned journal clears first_run without a Dayflow database', async () => {
@@ -839,6 +849,9 @@ test('an existing owned journal clears first_run without a Dayflow database', as
   const payload = await readCaptureStatus(fakeHost(runtime));
   assert.equal(payload.capture.dayflow_database_present, false);
   assert.equal(payload.capture.first_run, false, 'a journal that already exists means recording started');
+  assert.equal(payload.capture.owned_journal_present, true);
+  assert.equal(payload.capture.owned_activity_count, 0, 'an empty journal has no activities');
+  assert.equal(payload.capture.migration_needed, false, 'no app database means nothing to migrate');
 });
 
 test('capture on without a Dayflow database reports the owned source', async () => {
@@ -861,6 +874,9 @@ test('capture on without a Dayflow database reports the owned source', async () 
     source: 'owned',
     dayflow_database_present: false,
     first_run: false,
+    owned_journal_present: false,
+    owned_activity_count: 0,
+    migration_needed: false,
   });
   assert.equal(existsSync(journalPath), false, 'the owned source does not create its journal on a status read');
 });
@@ -877,6 +893,34 @@ test('capture on with a Dayflow database keeps the dayflow source and clears fir
   assert.equal(payload.capture.dayflow_database_present, true);
   assert.equal(payload.capture.first_run, false);
   assert.equal(payload.capture.enabled, true);
+});
+
+test('an existing Dayflow database plus an empty owned journal needs migration', async () => {
+  // The real existing-Dayflow machine this feature targets: the app database is
+  // there, an owned journal exists but has no activities, so the status must
+  // offer the one-time import instead of a first run.
+  const journalPath = journalFile('migration-needed');
+  openJournal(journalPath).close();
+  const runtime = makeRuntime(fixture.path, { journalPath });
+
+  const payload = await readCaptureStatus(fakeHost(runtime));
+  assert.equal(payload.capture.owned_journal_present, true);
+  assert.equal(payload.capture.owned_activity_count, 0, 'an empty owned journal has no activities');
+  assert.equal(payload.capture.migration_needed, true, 'the app database plus an empty journal offers the import');
+  assert.equal(payload.capture.first_run, false, 'an existing database is not a first run');
+});
+
+test('an owned journal with imported activities needs no migration', async () => {
+  const journalPath = journalFile('migration-done');
+  // The shipped read-only importer is the migration's own first half, so a
+  // completed import is the exact state that must clear the signal.
+  importDayflowDatabase({ sourcePath: fixture.path, journalPath, sourceId: 'dayflow' });
+  const runtime = makeRuntime(fixture.path, { journalPath });
+
+  const payload = await readCaptureStatus(fakeHost(runtime));
+  assert.equal(payload.capture.owned_journal_present, true);
+  assert.ok(payload.capture.owned_activity_count > 0, 'the imported timeline is counted');
+  assert.equal(payload.capture.migration_needed, false, 'an owned timeline means the migration already ran');
 });
 
 // ---------------------------------------------------------------------------
@@ -959,6 +1003,78 @@ test('a capture enable without a composition callback explains the profile edit'
   const body = (await response.json()) as { error: string };
   assert.match(body.error, /cannot save plugin configuration/);
   assert.match(body.error, /capture\.enabled in the profile patch/);
+});
+
+// ---------------------------------------------------------------------------
+// Existing-Dayflow migration: one POST that imports the app database and cuts over
+// ---------------------------------------------------------------------------
+
+/**
+ * Fetch the migration route the way the panel's one-time card does.
+ * @param routes - the registered routes.
+ * @returns the route's answer.
+ */
+async function requestMigration(routes: Map<string, RegisteredRoute>): Promise<Response> {
+  const route = routes.get(PANEL_SETUP_MIGRATE_PATH);
+  assert.ok(route);
+  // The migration takes no body: the host reads the source and target paths
+  // from its own configuration, so the request carries nothing.
+  return route.fetch(new Request(`http://127.0.0.1${PANEL_SETUP_MIGRATE_PATH}`, { method: 'POST' }));
+}
+
+test('the migration route hands the one-time import to the injected callback', async () => {
+  const calls: string[] = [];
+  const journalPath = journalFile('migration-route');
+  const routes = fakeHost(makeRuntime(fixture.path, { journalPath }), {
+    migrateToNative: async () => {
+      calls.push('migrate');
+      return { imported: { timeline_cards: 3, screenshots: 2 } };
+    },
+  });
+  const route = routes.get(PANEL_SETUP_MIGRATE_PATH);
+  assert.ok(route);
+  assert.deepEqual([...route.methods], ['POST'], 'the migration is a POST');
+  assert.equal(route.requestBody, 'buffered');
+
+  const response = await requestMigration(routes);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('content-type'), 'application/json; charset=utf-8');
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(
+    (await response.json()) as PanelMigrationResponse,
+    { imported: { timeline_cards: 3, screenshots: 2 }, restart: true },
+    'the answer carries the imported counts and the restart flag',
+  );
+  assert.deepEqual(calls, ['migrate'], 'the injected callback runs exactly once');
+  assert.equal(existsSync(journalPath), false, 'the route itself imports nothing and creates no journal');
+});
+
+test('a failing migration answers the shipped error JSON, not a crash', async () => {
+  const routes = fakeHost(makeRuntime(fixture.path), {
+    migrateToNative: async () => {
+      throw new Error('The import was interrupted.');
+    },
+  });
+
+  const response = await requestMigration(routes);
+  assert.equal(response.status, 500);
+  assert.equal(response.headers.get('content-type'), 'application/json; charset=utf-8');
+  assert.deepEqual((await response.json()) as { error: string }, { error: 'The import was interrupted.' });
+});
+
+test('a migration without a composition callback explains the manual import', async () => {
+  // A panel registered with no options (a composition that cannot import or
+  // save configuration) still renders the card, but the click must answer a 500
+  // JSON error telling the user how to import and cut over by hand.
+  const routes = fakeHost(makeRuntime(fixture.path));
+
+  const response = await requestMigration(routes);
+  assert.equal(response.status, 500);
+  assert.equal(response.headers.get('content-type'), 'application/json; charset=utf-8');
+  const body = (await response.json()) as { error: string };
+  assert.match(body.error, /cannot run the one-time Dayflow migration/);
+  assert.match(body.error, /journal_import/);
+  assert.match(body.error, /source: owned/);
 });
 
 // ---------------------------------------------------------------------------

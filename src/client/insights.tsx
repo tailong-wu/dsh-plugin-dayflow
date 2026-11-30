@@ -13,12 +13,15 @@
  * pause flag. Phase 0 has no recorder yet, so the line reports the configured
  * state instead of implying that frames are being written. It also names the
  * active capture source — the Dayflow app's database or the owned native
- * journal — because that is the first question the cutover raises. While the
- * host reports a first run, or while setup has begun but analysis still lacks
- * its consent or model, one guide card under the line lists the settings that
- * switch the setup on, links the setup notes, and carries the one-write actions
- * that ask the host to turn capture or analysis on; it adds no tab and no
- * second entry point.
+ * journal — because that is the first question the cutover raises. The setup
+ * card under the line covers three starts with one surface: a first run (no
+ * Dayflow database, no owned journal, capture off), a pending migration (the
+ * Dayflow app's database exists and one import must copy it into the owned
+ * journal, switch the source, and turn capture on), and the analysis half that
+ * still lacks its consent or model after setup began. The card lists the
+ * settings that switch the setup on, links the setup notes, and carries the
+ * one-write actions that ask the host to run the migration or turn capture or
+ * analysis on; it adds no tab and no second entry point.
  *
  * Under it, a second read-only line reports the analysis worker: whether
  * analysis is enabled, what the consent gate is still waiting for, whether the
@@ -89,6 +92,7 @@ import {
   fetchAutomationStatus,
   fetchCaptureStatus,
   linkTaskHistory,
+  migrateToNative,
   postReviewDecision,
   postTaskDetach,
   scanTaskHistory,
@@ -97,7 +101,7 @@ import {
 } from './data.js';
 import { formatClock, formatDuration, formatShare, panelLanguage, shortDate, weekdayLabels, weekRangeLabel } from './format.js';
 import type { Translate } from './format.js';
-import { needsAnalysisSetup } from './setup.js';
+import { needsAnalysisSetup, needsMigration, showSetupCard } from './setup.js';
 import type { Phase } from './types.js';
 
 const REFRESH_GLYPH = (
@@ -140,20 +144,36 @@ const FIRST_RUN_DOCS = [
 type CaptureSource = 'dayflow' | 'owned';
 
 /**
- * The capture status including the additive 0.11.0 source fields.
+ * The capture status including the additive 0.11.x cutover fields.
  *
- * The three fields stay optional while the host contract rolls them out: a host
- * that omits them renders the shipped line without a source, with the first-run
+ * The fields stay optional while the host contract rolls them out: a host that
+ * omits them renders the shipped line without a source, with the first-run
  * guide hidden, instead of failing. A host that declares them in full satisfies
- * this view as well, so the client reads both shapes.
+ * this view as well, so the client reads both shapes. The migration fields work
+ * the same way: an older host reports no `migration_needed`, so the replacement
+ * card stays hidden and its import action is never guessed at.
  */
-type CaptureStatusView = Omit<PanelCaptureStatus, 'source' | 'dayflow_database_present' | 'first_run'> & {
+type CaptureStatusView = Omit<
+  PanelCaptureStatus,
+  | 'source'
+  | 'dayflow_database_present'
+  | 'first_run'
+  | 'owned_journal_present'
+  | 'owned_activity_count'
+  | 'migration_needed'
+> & {
   /** The active backend; absent on a host that predates the field. */
   source?: CaptureSource;
   /** Whether the Dayflow app's database exists on this Mac. */
   dayflow_database_present?: boolean;
   /** A first run: capture off, no Dayflow database, and no owned journal yet. */
   first_run?: boolean;
+  /** Whether the plugin-owned journal exists yet. */
+  owned_journal_present?: boolean;
+  /** How many activities the owned journal already holds. */
+  owned_activity_count?: number;
+  /** A Dayflow database exists and the one-shot import into the owned journal is owed. */
+  migration_needed?: boolean;
 };
 
 /** What the capture line shows when the host does not answer: capture off. */
@@ -167,6 +187,7 @@ const OFF_CAPTURE_STATUS: CaptureStatusView = {
   source: 'dayflow',
   dayflow_database_present: false,
   first_run: false,
+  migration_needed: false,
 };
 
 /**
@@ -854,44 +875,84 @@ function firstRunFailureText(failure: string): string {
 }
 
 /**
- * The first-run guide under the capture line.
+ * Total rows the migration answer reports as imported.
  *
- * It stays visible while the host reports `first_run` — no Dayflow database, no
- * owned journal, and capture still off — and it stays visible after the capture
- * action too, while analysis has neither a consent nor a model. Enabling capture
- * clears the host's first-run flag on the next start, so without the second
- * condition the card would vanish with the analysis action still unclicked; the
- * two-step install would break in the middle.
+ * The host answers the importer's per-entity counts, and the card shows one
+ * total instead of the whole table. Anything but finite positive numbers is
+ * ignored, so a host that omits the field — or a future payload shape — renders
+ * "Imported 0 rows" rather than `NaN` or a raw object.
+ * @param imported - the answer's per-entity counts, unvalidated.
+ * @returns the summed row count, never negative.
+ */
+function importedRowCount(imported: unknown): number {
+  if (typeof imported !== 'object' || imported === null) return 0;
+  let total = 0;
+  for (const value of Object.values(imported as Record<string, unknown>)) {
+    if (typeof value === 'number' && Number.isFinite(value) && value > 0) total += value;
+  }
+  return total;
+}
+
+/**
+ * The setup guide under the capture line.
+ *
+ * One card covers three starts. It stays visible while the host reports
+ * `first_run` — no Dayflow database, no owned journal, and capture still off —
+ * and it stays visible after the capture action too, while analysis has neither
+ * a consent nor a model. Enabling capture clears the host's first-run flag on
+ * the next start, so without the second condition the card would vanish with
+ * the analysis action still unclicked; the two-step install would break in the
+ * middle.
+ *
+ * A machine that already runs the Dayflow app is the third start: the host
+ * reports `migration_needed` while the app's database exists, the owned journal
+ * holds nothing yet, and native capture is still off. The card then becomes the
+ * replacement card — its title names the replacement, its body names the
+ * one-shot import (read the Dayflow database, copy its history into the owned
+ * journal, switch the source, turn native capture on, roughly 8 to 15 seconds,
+ * once), and its only action runs that import. The capture and analysis actions
+ * are withheld during the migration because the import already switches capture
+ * on and the analysis step only becomes reachable after the restart. The action
+ * shows a pending state for the seconds the synchronous import takes, reports
+ * how many rows arrived on success, asks for a panel reload because the plugin
+ * restarts, and leaves the button in place after a failure so a retry needs no
+ * navigation.
  *
  * It names what switches the setup on: the macOS Screen Recording permission,
  * `capture.enabled`, the analysis consent with its provider and model, and the
  * automatic switch of the source to the owned journal once no Dayflow database
  * is present. Each one-write action asks the host to write its own switch: the
- * capture action sets `capture.enabled` for this profile, and the analysis
- * action, under it, turns analysis on by writing `analysis.consent: cloud` plus
- * the DSH default provider/model. An action whose step is already done is not
- * rendered — capture hides once `capture.enabled` is on, analysis hides once its
- * consent and model are configured — so the second state of the card offers only
- * the step that is left. With capture already on, the title and body name that
- * remaining step; otherwise they keep the full first-run copy. The other
- * settings stay manual profile edits, and the card still adds no tab, header, or
- * second view. Each button disables itself while its write is in flight, reports
- * the restart on success, and shows a short truncated reason on failure; the
- * analysis disclosure names exactly what would leave this Mac (text-only window
+ * capture action sets `capture.enabled` for this profile, the migration action
+ * runs the import plus that same cutover, and the analysis action, under it,
+ * turns analysis on by writing `analysis.consent: cloud` plus the DSH default
+ * provider/model. An action whose step is already done is not rendered — capture
+ * hides once `capture.enabled` is on, analysis hides once its consent and model
+ * are configured, and the migration action hides once the host reports the
+ * import is done — so the second state of the card offers only the step that is
+ * left. With capture already on, the title and body name that remaining step;
+ * otherwise they keep the full first-run copy. The other settings stay manual
+ * profile edits, and the card still adds no tab, header, or second view. Each
+ * button disables itself while its write is in flight, reports the restart on
+ * success, and shows a short truncated reason on failure; the analysis
+ * disclosure names exactly what would leave this Mac (text-only window
  * metadata) and where it goes (the default model).
- * @param props - the translator, whether capture is already on, and whether the analysis step is configured.
+ * @param props - the translator, whether capture is already on, whether the analysis step is configured, and whether the Dayflow database still needs importing.
  * @returns the guide card.
  */
 function FirstRunGuide(props: {
   t: Translate;
   captureEnabled: boolean;
   analysisConfigured: boolean;
+  migrationNeeded: boolean;
 }): ReactNode {
-  const { t, captureEnabled, analysisConfigured } = props;
+  const { t, captureEnabled, analysisConfigured, migrationNeeded } = props;
   const [state, setState] = useState<'idle' | 'pending' | 'done'>('idle');
   const [error, setError] = useState('');
   const [analysisState, setAnalysisState] = useState<'idle' | 'pending' | 'done'>('idle');
   const [analysisError, setAnalysisError] = useState('');
+  const [migrationState, setMigrationState] = useState<'idle' | 'pending' | 'done'>('idle');
+  const [migrationError, setMigrationError] = useState('');
+  const [migrationRows, setMigrationRows] = useState(0);
 
   // The host owns the profile write: the panel sends the one request and only
   // reports what came back. A failure keeps the button so the user can retry.
@@ -924,21 +985,79 @@ function FirstRunGuide(props: {
     );
   };
 
+  // The migration write is the existing-Dayflow user's one action: the host
+  // imports the app's database into the owned journal, writes the owned source
+  // plus capture.enabled: true, and restarts. The card reports the imported
+  // total; a failure keeps the button so the import can be retried, and a retry
+  // is safe because the import is additive and idempotent.
+  const startMigration = (): void => {
+    if (migrationState !== 'idle') return;
+    setMigrationState('pending');
+    setMigrationError('');
+    void migrateToNative().then(
+      (answer) => {
+        setMigrationState('done');
+        setMigrationRows(importedRowCount(answer.imported));
+      },
+      (cause: unknown) => {
+        setMigrationState('idle');
+        setMigrationError(firstRunFailureText(actionFailureMessage(cause, t('migrationFailed'), t)));
+      },
+    );
+  };
+
+  const title = migrationNeeded
+    ? t('migrationTitle')
+    : captureEnabled
+      ? t('firstRunAnalysisOnlyTitle')
+      : t('firstRunTitle');
+  const body = migrationNeeded
+    ? t('migrationBody')
+    : captureEnabled
+      ? t('firstRunAnalysisOnlyBody')
+      : t('firstRunBody');
+
   return (
     <section className="dfp-first-run" aria-labelledby="dfp-first-run-title">
       <p className="dfp-first-run-title" id="dfp-first-run-title">
-        {captureEnabled ? t('firstRunAnalysisOnlyTitle') : t('firstRunTitle')}
+        {title}
       </p>
-      <p className="dfp-first-run-body">
-        {captureEnabled ? t('firstRunAnalysisOnlyBody') : t('firstRunBody')}
-      </p>
-      <ol className="dfp-first-run-steps">
-        <li className="dfp-first-run-step">{t('firstRunStepPermission')}</li>
-        <li className="dfp-first-run-step">{t('firstRunStepCapture')}</li>
-        <li className="dfp-first-run-step">{t('firstRunStepConsent')}</li>
-        <li className="dfp-first-run-step">{t('firstRunStepSource')}</li>
-      </ol>
-      {!captureEnabled && (
+      <p className="dfp-first-run-body">{body}</p>
+      {!migrationNeeded && (
+        <ol className="dfp-first-run-steps">
+          <li className="dfp-first-run-step">{t('firstRunStepPermission')}</li>
+          <li className="dfp-first-run-step">{t('firstRunStepCapture')}</li>
+          <li className="dfp-first-run-step">{t('firstRunStepConsent')}</li>
+          <li className="dfp-first-run-step">{t('firstRunStepSource')}</li>
+        </ol>
+      )}
+      {migrationNeeded && (
+        <div className="dfp-first-run-actions">
+          {migrationState === 'done' ? (
+            <>
+              <p className="dfp-first-run-result" role="status">
+                {t('migrationImported', { rows: migrationRows })}
+              </p>
+              <p className="dfp-first-run-body">{t('migrationRestart')}</p>
+            </>
+          ) : (
+            <button
+              type="button"
+              className="dfp-first-run-action"
+              onClick={startMigration}
+              disabled={migrationState === 'pending'}
+            >
+              {migrationState === 'pending' ? t('migrationImporting') : t('migrationAction')}
+            </button>
+          )}
+          {migrationError !== '' && (
+            <p className="dfp-first-run-error" role="status">
+              {migrationError}
+            </p>
+          )}
+        </div>
+      )}
+      {!captureEnabled && !migrationNeeded && (
         <div className="dfp-first-run-actions">
           {state === 'done' ? (
             <p className="dfp-first-run-result" role="status">
@@ -956,7 +1075,7 @@ function FirstRunGuide(props: {
           )}
         </div>
       )}
-      {!analysisConfigured && (
+      {!analysisConfigured && !migrationNeeded && (
         <>
           <p className="dfp-first-run-body">{t('firstRunAnalysisNote')}</p>
           <div className="dfp-first-run-actions">
@@ -990,7 +1109,7 @@ function FirstRunGuide(props: {
           </a>
         ))}
       </p>
-      <p className="dfp-first-run-footnote">{t('firstRunFootnote')}</p>
+      {!migrationNeeded && <p className="dfp-first-run-footnote">{t('firstRunFootnote')}</p>}
     </section>
   );
 }
@@ -1524,12 +1643,20 @@ export function InsightsPanel({ loadInsights, t }: InsightsPanelProps): ReactNod
   // The setup card is not only the host's first run: enabling capture clears
   // `first_run` on the next start while the analysis consent and model are still
   // missing, so the card must survive that half-finished state or its second
-  // action could never be pressed. Both status reads must have arrived before
-  // the rule is asked, so an unsent analysis status cannot hide or invent a step.
+  // action could never be pressed. A machine that still reads the Dayflow app's
+  // database is neither state — capture is off and no first run is reported — so
+  // its own migration flag must show the card too, or the replacement action
+  // would never be reachable. Both status reads must have arrived before the
+  // rule is asked, so an unsent analysis status cannot hide or invent a step.
   const analysisNeedsSetup =
     captureStatus !== undefined &&
     analysisStatus !== undefined &&
     needsAnalysisSetup(captureStatus, analysisStatus);
+  const migrationNeeded = captureStatus !== undefined && needsMigration(captureStatus);
+  const setupCardVisible =
+    captureStatus !== undefined &&
+    analysisStatus !== undefined &&
+    showSetupCard(captureStatus, analysisStatus);
 
   // Each add writes the owned journal directly, then refreshes the whole view so
   // the new row and its section count arrive together with no local merge.
@@ -1644,11 +1771,12 @@ export function InsightsPanel({ loadInsights, t }: InsightsPanelProps): ReactNod
         />
       )}
 
-      {captureStatus !== undefined && (captureStatus.first_run === true || analysisNeedsSetup) && (
+      {captureStatus !== undefined && setupCardVisible && (
         <FirstRunGuide
           t={t}
           captureEnabled={captureStatus.enabled}
           analysisConfigured={!analysisNeedsSetup}
+          migrationNeeded={migrationNeeded}
         />
       )}
 

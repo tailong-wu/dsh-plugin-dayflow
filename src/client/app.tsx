@@ -32,7 +32,8 @@ type PanelView = 'month' | 'week' | 'insights';
 /**
  * The capture status as the panel body reads it when it mounts.
  *
- * Only `first_run` steers the opening view, and the field stays optional so a
+ * Only a first run or a pending migration steers the opening view, and the field
+ * stays optional so a
  * host that predates the additive 0.11.0 status still satisfies the shape and
  * keeps the calendar default.
  */
@@ -78,7 +79,7 @@ function humanize(message: string, t: Translate): string {
  */
 export function DayflowPanel({ loadDay, loadMonth, loadWeek, loadInsights, loadCaptureStatus, t }: PanelProps): ReactNode {
   const [view, setView] = useState<PanelView>('month');
-  // The first-run redirect is a mount-time hint, not a preference: once the user
+  // The setup redirect is a mount-time hint, not a preference: once the user
   // picks a view, or the status read has settled, it never moves them again.
   const viewPicked = useRef(false);
   const setupChecked = useRef(false);

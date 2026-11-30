@@ -347,6 +347,20 @@ export interface PanelCaptureStatus {
    * for the journal file; it never creates it.
    */
   first_run: boolean;
+  /** Whether the plugin-owned journal exists; checked read-only, never created. */
+  owned_journal_present: boolean;
+  /**
+   * Timeline cards in the plugin-owned journal; zero when the journal does not
+   * exist or carries no activities yet. The count is a read: it never creates
+   * the file.
+   */
+  owned_activity_count: number;
+  /**
+   * The existing-Dayflow migration signal: a Dayflow database exists to import
+   * and the owned journal has no activities yet, so the panel offers the
+   * one-time migration instead of starting a fresh first run.
+   */
+  migration_needed: boolean;
 }
 
 /** Answer to a capture status read or a pause write. */
@@ -404,6 +418,36 @@ export interface PanelAnalysisSetupRequest {
 export interface PanelAnalysisSetupResponse {
   /** The profile's analysis consent is now `cloud` or `local`. */
   enabled: boolean;
+  /** The configuration change restarts the plugin, so the panel should reload. */
+  restart: boolean;
+}
+
+/** Rows the one-time Dayflow migration imported, keyed by source entity. */
+export interface PanelMigrationCounts {
+  readonly [entity: string]: number;
+}
+
+/**
+ * What the injected migration callback reports: the rows it imported from the
+ * Dayflow database.
+ *
+ * The callback imports through the shipped read-only importer and then edits
+ * the profile; the route only adds the restart flag to this answer.
+ */
+export interface PanelMigrationResult {
+  /** Imported row counts, keyed by source entity (`timeline_cards`, `screenshots`, ...). */
+  imported: PanelMigrationCounts;
+}
+
+/**
+ * Answer to a successful migration: the imported counts and the restart flag.
+ *
+ * Migrating an existing Dayflow installation is a configuration write — the
+ * profile starts reading the owned journal and recording natively — so the
+ * plugin restarts to mount its capture engine. The panel must reload after this
+ * answer instead of polling the old instance.
+ */
+export interface PanelMigrationResponse extends PanelMigrationResult {
   /** The configuration change restarts the plugin, so the panel should reload. */
   restart: boolean;
 }
@@ -493,6 +537,12 @@ export const PANEL_ANALYSIS_STATUS_PATH = '/api/dayflow/analysis/status';
 
 /** Exact Fetch route that saves the first-run analysis consent and model pair. */
 export const PANEL_ANALYSIS_SETUP_PATH = '/api/dayflow/analysis/setup';
+
+/**
+ * Exact Fetch route for the one-time existing-Dayflow migration: import the
+ * app's database into the owned journal and switch the profile to read it.
+ */
+export const PANEL_SETUP_MIGRATE_PATH = '/api/dayflow/setup/migrate';
 
 /** Exact Fetch route for the scheduled day/week close's status. */
 export const PANEL_AUTOMATION_STATUS_PATH = '/api/dayflow/automation/status';

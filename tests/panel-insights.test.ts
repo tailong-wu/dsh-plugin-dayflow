@@ -33,6 +33,7 @@ import {
   PANEL_MONTH_PATH,
   PANEL_REFLECTION_ADD_PATH,
   PANEL_REVIEW_DECIDE_PATH,
+  PANEL_SETUP_MIGRATE_PATH,
   PANEL_TASK_ADD_PATH,
   PANEL_TASK_ATTACH_PATH,
   PANEL_TASK_DETACH_PATH,
@@ -608,11 +609,11 @@ test('the insights route coexists with the other panel routes and answers JSON',
   const runtime = makeRuntime('/nonexistent/dayflow/chunks.sqlite', { journalPath });
   const routes = fakeHost(runtime);
 
-  // The twenty exact Fetch routes share the registry without replacing each
-  // other: nine reads plus the eleven writes that back the inline add rows, the
+  // The twenty-one exact Fetch routes share the registry without replacing each
+  // other: nine reads plus the twelve writes that back the inline add rows, the
   // post-add history scan/link pair, the native capture enable and pause routes,
-  // the first-run analysis setup, and the three interactive-insights writes
-  // (review decision, attach, detach).
+  // the first-run analysis setup, the existing-Dayflow migration, and the three
+  // interactive-insights writes (review decision, attach, detach).
   const readPaths = [
     PANEL_DAY_PATH,
     PANEL_MONTH_PATH,
@@ -633,6 +634,7 @@ test('the insights route coexists with the other panel routes and answers JSON',
     PANEL_CAPTURE_ENABLE_PATH,
     PANEL_CAPTURE_PAUSE_PATH,
     PANEL_ANALYSIS_SETUP_PATH,
+    PANEL_SETUP_MIGRATE_PATH,
     PANEL_REVIEW_DECIDE_PATH,
     PANEL_TASK_ATTACH_PATH,
     PANEL_TASK_DETACH_PATH,
@@ -1023,6 +1025,9 @@ test('the capture status route reports capture off without creating the journal'
     source: 'dayflow',
     dayflow_database_present: false,
     first_run: true,
+    owned_journal_present: false,
+    owned_activity_count: 0,
+    migration_needed: false,
   });
   assert.equal(existsSync(journalPath), false, 'a status read must not create the journal');
 });
@@ -1069,6 +1074,9 @@ test('the capture status route reads the pause flag, today frame count, and inje
       source: 'dayflow',
       dayflow_database_present: false,
       first_run: false,
+      owned_journal_present: true,
+      owned_activity_count: 0,
+      migration_needed: false,
     },
   });
 });

@@ -864,3 +864,66 @@ test('the analysis-only setup copy exists in both languages', () => {
     assert.notEqual(ZH[onlyKey], ZH[fullKey], `${onlyKey} differs from ${fullKey} in Chinese`);
   }
 });
+
+test('the existing-Dayflow migration card copy exists in both languages', () => {
+  // The setup card's replacement state: the title that names the Dayflow app,
+  // the body that discloses what the one-shot import does, the one button, its
+  // in-flight state, the imported summary, the restart notice, and the short
+  // failure prefix the truncated host message follows.
+  const fixed = [
+    'migrationTitle',
+    'migrationBody',
+    'migrationAction',
+    'migrationImporting',
+    'migrationRestart',
+    'migrationFailed',
+  ];
+  for (const key of fixed) {
+    assert.ok((EN[key] ?? '').length > 0, `English copy for ${key} is not empty`);
+    assert.ok((ZH[key] ?? '').length > 0, `Chinese copy for ${key} is not empty`);
+    assert.doesNotMatch(EN[key] ?? '', /\{\w+\}/, `English copy for ${key} has no placeholder`);
+    assert.doesNotMatch(ZH[key] ?? '', /\{\w+\}/, `Chinese copy for ${key} has no placeholder`);
+  }
+  // Only the success line interpolates the host's imported row total, and both
+  // languages must carry the same interpolation point.
+  assert.match(EN['migrationImported'] ?? '', /\{rows\}/);
+  assert.match(ZH['migrationImported'] ?? '', /\{rows\}/);
+  assert.equal(enT('migrationImported', { rows: 1234 }), 'Imported 1234 rows into the owned journal.');
+  assert.equal(zhT('migrationImported', { rows: 1234 }), '已向原生日志（owned）导入 1234 行记录。');
+  // The replacement state must read differently from every other card title, or
+  // an existing-Dayflow user could mistake the import for the first-run setup.
+  for (const other of ['firstRunTitle', 'firstRunAnalysisOnlyTitle']) {
+    assert.notEqual(EN['migrationTitle'], EN[other], `migrationTitle differs from ${other} in English`);
+    assert.notEqual(ZH['migrationTitle'], ZH[other], `migrationTitle differs from ${other} in Chinese`);
+  }
+  assert.equal(enT('migrationTitle'), 'Replace the Dayflow app');
+  assert.equal(zhT('migrationTitle'), '迁移并取代 Dayflow app');
+  assert.equal(enT('migrationAction'), 'Import Dayflow history and switch');
+  assert.equal(zhT('migrationAction'), '导入 Dayflow 历史并切换');
+  assert.equal(enT('migrationImporting'), 'Importing…');
+  assert.equal(zhT('migrationImporting'), '正在导入…');
+  // The body discloses the whole cutover: the source database it reads, the
+  // owned journal it copies into, the capture switch that comes with it, and the
+  // one-time cost, so the button is not a blind import.
+  for (const dictionary of [EN, ZH]) {
+    const body = dictionary['migrationBody'] ?? '';
+    assert.match(body, /Dayflow/, 'the migration body names the Dayflow app');
+    assert.match(body, /owned|原生日志/, 'the migration body names the owned journal');
+    assert.match(body, /capture|采集/, 'the migration body names the capture switch');
+    assert.match(body, /8/, 'the migration body names the fast import duration');
+    assert.match(body, /15/, 'the migration body names the slow import duration');
+    assert.match(body, /source|来源/, 'the migration body names the source switch');
+  }
+  // The restart notice is the only reload instruction: both languages say the
+  // plugin restarts on the owned journal and ask for a panel reload.
+  assert.match(EN['migrationRestart'] ?? '', /restarts?/);
+  assert.match(EN['migrationRestart'] ?? '', /reload/i);
+  assert.match(ZH['migrationRestart'] ?? '', /重启/);
+  assert.match(ZH['migrationRestart'] ?? '', /重新加载/);
+  // The failure prefix stays distinct from the action and from the first-run
+  // capture prefix, so a retry cannot be mistaken for another button.
+  assert.notEqual(EN['migrationFailed'], EN['migrationAction']);
+  assert.notEqual(ZH['migrationFailed'], ZH['migrationAction']);
+  assert.notEqual(EN['migrationFailed'], EN['firstRunEnableFailed']);
+  assert.notEqual(ZH['migrationFailed'], ZH['firstRunEnableFailed']);
+});

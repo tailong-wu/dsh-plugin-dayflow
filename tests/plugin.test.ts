@@ -3,7 +3,7 @@
  */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
@@ -176,6 +176,15 @@ async function postCaptureEnable(capture: Capture): Promise<Response> {
   return fetch(new Request('http://127.0.0.1/api/dayflow/capture/enable', { method: 'POST' }));
 }
 
+/** POST the one-time migration route the way the panel's cutover card would. */
+async function postMigration(capture: Capture): Promise<Response> {
+  const fetch = capture.fetchers.get('/api/dayflow/setup/migrate');
+  assert.ok(fetch, 'the migration route is registered');
+  // The migration carries no body: the host reads the source and target paths
+  // from its own configuration.
+  return fetch(new Request('http://127.0.0.1/api/dayflow/setup/migrate', { method: 'POST' }));
+}
+
 /** POST the analysis setup route the way the first-run card would. */
 async function postAnalysisSetup(capture: Capture, body: unknown): Promise<Response> {
   const fetch = capture.fetchers.get('/api/dayflow/analysis/setup');
@@ -280,6 +289,7 @@ test('apply registers twenty-three tools, eight skills, and one prompt section',
     '/api/dayflow/panel',
     '/api/dayflow/reflections',
     '/api/dayflow/review',
+    '/api/dayflow/setup/migrate',
     '/api/dayflow/tasks',
     '/api/dayflow/tasks/attach',
     '/api/dayflow/tasks/detach',
@@ -567,4 +577,93 @@ test('configuration resolves overrides and rejects a bad search limit', () => {
     (error: unknown) => error instanceof DayflowError && error.code === 'invalid_input',
   );
   assert.throws(() => resolveConfig({ searchLimit: 201 }), DayflowError);
+});
+
+// ---------------------------------------------------------------------------
+// Existing-Dayflow migration: import the app database, then cut the profile over
+// ---------------------------------------------------------------------------
+
+/**
+ * A disposable directory holding one owned journal for a migration test.
+ *
+ * The journal lives in its own directory rather than directly under the OS temp
+ * directory: opening a journal confines its parent directory's permissions, and
+ * the shared temp root refuses that.
+ * @returns the directory to remove and the journal path inside it.
+ */
+function migrationJournal(): { directory: string; journalPath: string } {
+  const directory = mkdtempSync(join(tmpdir(), 'dsh-dayflow-migrate-'));
+  return { directory, journalPath: join(directory, 'journal.sqlite') };
+}
+
+test('the migration imports the Dayflow database and writes the owned cutover', async () => {
+  const { directory, journalPath } = migrationJournal();
+  try {
+    const { ctx, capture } = fakeContext();
+    const { edits, entry } = installConfigEditor(ctx, { panel: true, capture: { intervalSeconds: 45 } });
+    apply(ctx, { databasePath: fixture.path, journalPath });
+
+    const response = await postMigration(capture);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('content-type'), 'application/json; charset=utf-8');
+    const body = (await response.json()) as { imported: Record<string, number>; restart: boolean };
+    assert.equal(body.restart, true, 'the profile change restarts the plugin');
+    // The importer reports its rows by source entity (`timeline_cards` is the
+    // owned compatibility view of the `activities` table it fills).
+    assert.ok((body.imported.timeline_cards ?? 0) > 0, 'the fixture timeline is imported into the owned journal');
+    assert.equal(existsSync(journalPath), true, 'the import created the owned journal');
+
+    assert.equal(edits.length, 1, 'the successful migration writes the profile exactly once');
+    assert.equal(edits[0]?.entry, entry, 'the write targets this plugin entry');
+    assert.deepEqual(
+      edits[0]?.config,
+      {
+        panel: true,
+        source: 'owned',
+        dayflow: false,
+        capture: { intervalSeconds: 45, enabled: true },
+      },
+      'the cutover keeps the row config and points it at the owned journal with native capture on',
+    );
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('the migration answers bridge_error when the profile cannot save configuration', async () => {
+  // A bare fake context has no config editor service and no loader entry: the
+  // composition callback must report that instead of importing anything.
+  const { directory, journalPath } = migrationJournal();
+  try {
+    const { ctx, capture } = fakeContext();
+    apply(ctx, { databasePath: fixture.path, journalPath });
+
+    const response = await postMigration(capture);
+    assert.equal(response.status, 500);
+    assert.equal(response.headers.get('content-type'), 'application/json; charset=utf-8');
+    const body = (await response.json()) as { error: string };
+    assert.match(body.error, /cannot run the one-time Dayflow migration/);
+    assert.match(body.error, /journal_import/);
+    assert.equal(existsSync(journalPath), false, 'a profile that cannot cut over imports nothing');
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('a migration whose import fails writes no configuration', async () => {
+  const { directory, journalPath } = migrationJournal();
+  try {
+    const { ctx, capture } = fakeContext();
+    const { edits } = installConfigEditor(ctx);
+    apply(ctx, { databasePath: join(tmpdir(), `dsh-dayflow-missing-db-${randomUUID()}.sqlite`), journalPath });
+
+    const response = await postMigration(capture);
+    assert.equal(response.status, 503, 'a missing source database is a database_error');
+    const body = (await response.json()) as { error: string };
+    assert.equal(typeof body.error, 'string');
+    assert.equal(edits.length, 0, 'a failed import never touches the profile');
+    assert.equal(existsSync(journalPath), false, 'a failed import creates no owned journal');
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });
