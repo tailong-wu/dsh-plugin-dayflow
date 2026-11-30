@@ -67,16 +67,19 @@
 > enabling analysis** / **完成分析启用**). The second is its **reachability.**
 > The panel opens on the **month** calendar, and the card lives only in
 > **Journal insights**, so a fresh profile opened the panel on a view with no
-> setup card and no reason to guess the third one; while the capture-status read
-> reports `first_run` and the reader has not switched views themselves, the panel
-> now selects **insights**, the reader's own choice is never overridden, and a
-> failed status read stays silent on the month view — with no view preference
-> persisted, the default view literal is still `month`. **Both fixes are
-> client-only** and add no route, no schema or default change, no new entry
-> point, and no new copy. **They are bugfix commits after `v0.11.0`, on `main`,
-> untagged:** `v0.11.0` stays the Latest tag and GitHub Release and the package
-> stays **0.11.0**. Whether the fixes get a tag of their own is the lead's call;
-> the recommendation is **no separate tag** — land them before 0.11.1's real week
+> setup card and no reason to guess the third one; a mount-time read of the
+> existing capture status now selects **insights** when it reports `first_run`
+> and the reader has not switched views themselves — the probe never blocks the
+> first paint, the reader's own choice is never overridden, a failed read stays
+> silent on the month view, and no view preference is persisted, so the default
+> view literal is still `month`. **Both fixes are client-only** and add no route,
+> no schema or default change, no new entry point, and no new copy (fix 2 adds
+> one extra read of the existing capture-status route at mount). The two-fix
+> tree measures **618/618** with typecheck, build, and `check:package` green.
+> **They are bugfix commits after `v0.11.0`, on `main`, untagged:** `v0.11.0`
+> stays the Latest tag and GitHub Release and the package stays **0.11.0**.
+> Whether the fixes get a tag of their own is the lead's call; the
+> recommendation is **no separate tag** — land them before 0.11.1's real week
 > and fold them into 0.11.1 — recorded in
 > [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §0.11.0 post-tag fixes 1–2.
 >
@@ -133,13 +136,13 @@
 > [`PATCH_PLAN_0.10.md`](PATCH_PLAN_0.10.md) and §0.10.x below. **Two post-tag
 > first-run bugfixes are also recorded** — both client-only, no
 > route/schema/default change, **untagged**: the **visibility** fix keeps the card
-> after its own capture action (tested at **616/616** on its fixed tree), and the
-> **reachability** fix opens the panel on **insights** instead of **month** while
-> the capture status reports `first_run`, so a fresh profile sees the card
-> without guessing the view. `v0.11.0` stays Latest and the package stays 0.11.0;
-> the lead decides whether they get a tag, with the recommendation to fold both
-> into 0.11.1 (§1.0.x, [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §0.11.0 post-tag
-> fixes 1–2).
+> after its own capture action (**616/616** on its own fixed tree), and the
+> **reachability** fix opens the panel on **insights** instead of **month** from
+> a mount-time capture-status read reporting `first_run`, so a fresh profile sees
+> the card without guessing the view; the two-fix tree measures **618/618**.
+> `v0.11.0` stays Latest and the package stays 0.11.0; the lead decides whether
+> they get a tag, with the recommendation to fold both into 0.11.1 (§1.0.x,
+> [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §0.11.0 post-tag fixes 1–2).
 
 ## Where this starts
 
@@ -1399,23 +1402,27 @@ guard. Recorded in [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §0.11.0 post-tag fi
 panel opens — it is untagged too.** The panel opens on the **month** calendar,
 and the first-run card lives only in **Journal insights**, so a fresh profile saw
 an empty month with no setup guidance and no hint that the card was one view
-away. The client now selects **insights** while the capture-status read reports
-`first_run` and the reader has not switched views themselves; the reader's own
-switch wins for the rest of the session, a failed status read stays silent on the
-month view, and no view preference is persisted — the default view literal is
-still `month`, and a profile that is not on a first run opens on month as before.
-It is **client-only** and adds **no route (still 20)**, no capture-status field
-(the contract is untouched), no schema change (**v10**), no default change, and
-no new entry point, view, or copy. The two fixes compose: fix 2 brings the reader
-to the card's view, fix 1 keeps the card reachable there until the setup
-finishes; the fix-1 tree's **616/616** gains fix 2's two client cases, so the
-current tree measures **618/618**, with typecheck, build, and `check:package`
-green. **No tag is cut for it either:**
-`v0.11.0` stays the Latest tag and GitHub Release, the package stays **0.11.0**,
-and **the tagged tree keeps both bugs**. The recommendation is **no separate
-tag** — land both fix commits before 0.11.1's real week and fold them into
-0.11.1 (a hotfix on the 0.11.0 line would still become the 24th tag and shift
-`v0.11.1`/`v1.0.0` in §7). Recorded in
+away. The panel body now reads the existing capture status once at mount —
+through an injected `loadCaptureStatus` reader and the pure
+`shouldOpenSetup(capture)` rule in `src/client/setup.ts` — and selects
+**insights** when that read reports `first_run` while the reader has not
+switched views themselves; the probe never blocks the first paint, the reader's
+own switch wins for the rest of the session, a failed read stays silent on the
+month view, a host whose status predates `first_run` keeps month, and no view
+preference is persisted — the default view literal is still `month`, and a
+profile that is not on a first run opens on month as before. It is
+**client-only** and adds **no route (still 20)**, no capture-status field (the
+contract is untouched), no schema change (**v10**), no default change, and no
+new entry point, view, or copy; the one added request is a mount-time read of
+the existing capture-status route. The two fixes compose: fix 2 brings the
+reader to the card's view, fix 1 keeps the card reachable there until the setup
+finishes; the fix-1 tree's **616/616** gains fix 2's two client cases, so the current tree
+measures **618/618**, with typecheck, build, and `check:package` green. **No tag
+is cut for it either:** `v0.11.0` stays the Latest tag and GitHub Release, the
+package stays **0.11.0**, and **the tagged tree keeps both bugs**. The
+recommendation is **no separate tag** — land both fix commits before 0.11.1's
+real week and fold them into 0.11.1 (a hotfix on the 0.11.0 line would still
+become the 24th tag and shift `v0.11.1`/`v1.0.0` in §7). Recorded in
 [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §0.11.0 post-tag fix 2.
 
 | Patch | Theme | Roadmap item | Status |
