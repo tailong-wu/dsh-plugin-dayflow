@@ -55,6 +55,22 @@
 > `capture.enabled` is still `false` and `analysis.consent` still `none` by
 > default, and analysis stays **text-only** while D11 is open.
 >
+> **One post-tag bugfix sits on `main`, untagged, and it is not part of the
+> tagged tree.** The first-run card rendered only while `first_run` was true, so
+> its own **Start native capture** action — which writes `capture.enabled: true`
+> and clears `first_run` on the next start — took the card away with **Enable
+> cloud analysis** still unclicked: the fresh profile the card exists for could
+> not finish the two-step setup from the panel. The fix keeps the card visible
+> after capture is on until analysis has both a consent and a model (the
+> already-done capture action hidden, the analysis action left, and the
+> analysis-only title **Finish enabling analysis** / **完成分析启用**); it is
+> client-only, adds no route, and changes no schema or default. **It is a bugfix
+> commit after `v0.11.0`, on `main`, untagged:** `v0.11.0` stays the Latest tag
+> and GitHub Release and the package stays **0.11.0**. Whether the fix gets a tag
+> of its own is the lead's call; the recommendation is **no separate tag** — land
+> it before 0.11.1's real week and fold it into 0.11.1 — recorded in
+> [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §0.11.0 post-tag fix.
+>
 > **What is next, in order.** **0.11.1 — real-capture validation**: the owner's
 > real week on a throwaway profile with the Dayflow database absent from that
 > profile's view, the first-run walkthrough recorded, and zero data loss across
@@ -105,7 +121,12 @@
 > (**610** tests, **20** routes, schema v10); and the next steps (0.11.1's real
 > week, then 1.0.0's unchanged gate) written into §1.0.x and
 > [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md). The 0.10.0 record stays frozen in
-> [`PATCH_PLAN_0.10.md`](PATCH_PLAN_0.10.md) and §0.10.x below.
+> [`PATCH_PLAN_0.10.md`](PATCH_PLAN_0.10.md) and §0.10.x below. **A post-tag
+> first-run visibility bugfix is also recorded** — client-only, no
+> route/schema/default change, tested at **616/616** on the fixed tree, and
+> **untagged**: `v0.11.0` stays Latest and the package stays 0.11.0; the lead
+> decides whether it gets a tag, with the recommendation to fold it into 0.11.1
+> (§1.0.x, [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §0.11.0 post-tag fix).
 
 ## Where this starts
 
@@ -1334,9 +1355,36 @@ provider page) and these cutover mechanics — the hard gate for both is the
 recorded real-cloud smoke PASS (see the status header and §0.10.x). The cut
 re-measured the suite at **610** and the route set at **20**.
 
+**A post-tag bugfix on `main` restores the first-run card's second step — it is
+untagged.** In the tagged tree the card rendered on `first_run` alone, so
+**Start native capture** — the action that writes `capture.enabled: true` and
+clears `first_run` on the next start — made the card disappear before **Enable
+cloud analysis** could be pressed: the fresh profile the card exists for could not
+finish the walkthrough from the panel. The fix is **client-only** and lives after
+the tag on `main`: a pure `needsAnalysisSetup(capture, analysis)` helper
+(`src/client/setup.ts`) answers "setup has begun and analysis is still missing",
+read from the **analysis status route** (`analysis.consent === 'none'` or no
+`model` summary) together with the capture status; the card then renders while
+`first_run` is true **or** that predicate holds, hides the capture action once
+`capture.enabled` is true and the analysis action once analysis is configured, and
+switches its title/body to the analysis-only copy (**Finish enabling analysis** /
+**完成分析启用**) when capture is already on. It adds **no route (still 20)**, no
+capture-status field (the contract is untouched), no schema change (**v10**), and
+no default change; the fixed tree measures **616/616** (610 + 6 new client cases),
+with typecheck, build, and `check:package` green. **No tag is cut for it**:
+`v0.11.0` stays the Latest tag and GitHub Release, the package stays **0.11.0**,
+and **the tagged tree keeps the bug**. The lead decides whether a hotfix tag is
+cut; the recommendation is **no separate tag** — land the fix before 0.11.1's real
+week and fold it into 0.11.1 (a hotfix on the 0.11.0 line would become the 24th
+tag and shift `v0.11.1`/`v1.0.0` in §7). One known edge is recorded rather than
+hidden: a failed analysis-status read falls back to the unconfigured shape, so the
+second-state card can appear as a prompt even when analysis is actually
+configured; the action stays harmless and a success flag is a possible later
+guard. Recorded in [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §0.11.0 post-tag fix.
+
 | Patch | Theme | Roadmap item | Status |
 | --- | --- | --- | --- |
-| 0.11.0 | Cutover mechanics: `source: owned` auto-selected for a capture-enabled profile with no Dayflow database (an explicit `source` still wins, a present database keeps `dayflow`, a non-capturing profile is unchanged), the three additive capture-status fields (`source`, `dayflow_database_present`, `first_run`), the panel's source segment, the first-run guide **and its two setup actions** (`POST /api/dayflow/capture/enable`, the 19th route, and `POST /api/dayflow/analysis/setup`, the 20th), docs and tests; schema **v10**, commands/tools/skills unchanged, capture/consent defaults unchanged, route set **18 → 20** (two `POST`s) | Native port Phase 4 mechanics | **landed — cut at `v0.11.0` in this release round (the 23rd tag and Release).** It includes the folded 0.10.0 scope (cloud analysis + multi-model selection, option A, provider setup) as well as the cutover mechanics; the tree measures **610** tests / **20** routes / schema v10, and the recorded provider-level real-cloud smoke PASS meets the release gate; no npm publish (separate owner-confirmed step) |
+| 0.11.0 | Cutover mechanics: `source: owned` auto-selected for a capture-enabled profile with no Dayflow database (an explicit `source` still wins, a present database keeps `dayflow`, a non-capturing profile is unchanged), the three additive capture-status fields (`source`, `dayflow_database_present`, `first_run`), the panel's source segment, the first-run guide **and its two setup actions** (`POST /api/dayflow/capture/enable`, the 19th route, and `POST /api/dayflow/analysis/setup`, the 20th), docs and tests; schema **v10**, commands/tools/skills unchanged, capture/consent defaults unchanged, route set **18 → 20** (two `POST`s) | Native port Phase 4 mechanics | **landed — cut at `v0.11.0` in this release round (the 23rd tag and Release).** It includes the folded 0.10.0 scope (cloud analysis + multi-model selection, option A, provider setup) as well as the cutover mechanics; the tree measures **610** tests / **20** routes / schema v10, and the recorded provider-level real-cloud smoke PASS meets the release gate; no npm publish (separate owner-confirmed step). **A post-tag client-only first-run visibility fix now sits on `main` (untagged, no route/schema/default change; the tagged tree keeps the bug — see [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §0.11.0 post-tag fix).** |
 | 0.11.1 | Real-capture validation: the owner's real week on a throwaway profile with the Dayflow database absent (`databasePath` pointed at a nonexistent path, or the app's support directory moved aside with a backup — never deleted), zero data loss across restarts, the first-run walkthrough recorded, the `journal_import` migration path exercised, docs; code frozen through the week, blocking fixes before PASS | Native port Phase 4 acceptance / 1.0.0 prerequisite | **planned** — after 0.11.0 |
 | 1.0.0 | Replacement release: the first release whose fresh-install story is "the plugin owns the journal", with honest text-only / capture-opt-in / explicit-migration copy; a release commit only (no functional diff from 0.11.1), npm publication only as a separate owner-confirmed step | The owner's 2026-11-30 replacement goal | **planned** — after 0.11.1's week PASS; not cut |
 
@@ -1355,7 +1403,9 @@ tags are `v0.11.0` (23rd), `v0.11.1` (24th), and `v1.0.0` (25th).
 23rd tag and Release).** Before it the trail was **22 tags / 22 Releases** with
 `v0.9.2` Latest; after the cut it is **23 tags / 23 GitHub Releases** with
 `v0.11.0` Latest. `v0.11.1` would be the 24th and `v1.0.0` the 25th; npm still
-answers **404** (D7 answered, publish not executed).
+answers **404** (D7 answered, publish not executed). **The post-tag first-run fix
+adds no tag**, so the trail stays **23 tags / 23 Releases** and `v0.11.0` remains
+Latest unless the lead decides on a hotfix (§ above).
 
 **What 1.0.0 can and cannot claim** — the release copy's source: it can claim a
 fresh capture-enabled profile records, analyses (text-only), and reads the

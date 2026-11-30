@@ -134,12 +134,19 @@ card placed at its time and tinted with its category colour.
 
 ### First-run setup
 
-- The first-run card appears under the capture strip, above the analysis line,
-  and only while the host reports `first_run` — capture off, no Dayflow database
-  at the configured path, and no plugin-owned journal yet. A default profile, an
-  existing Dayflow user, and any profile that has already recorded never see it.
-  It is part of the same **Journal insights** view, so it adds no tab, no header
-  button, and no second entry point.
+- The first-run card appears under the capture strip, above the analysis line.
+  It is shown in the two states where the setup still owes something: while the
+  host reports `first_run` — capture off, no Dayflow database at the configured
+  path, and no plugin-owned journal yet — and after the setup has begun, while
+  capture is on but analysis has **neither a consent nor a model**. The second
+  state keeps the card reachable: enabling capture clears `first_run` on the next
+  start, so a card gated on `first_run` alone would vanish with its analysis
+  action still unclicked. A default profile, an existing Dayflow user, a profile
+  that has finished both steps, and a profile whose capture is deliberately off
+  after the first run never see it (turning capture off does not resurrect the
+  prompt). It is part of the same **Journal insights** view, so it adds no tab,
+  no header button, and no second entry point, and its state is derived from the
+  host's two status reads on every render, never persisted.
 - The card lists the four setup acts — the macOS Screen Recording permission,
   `capture.enabled`, `analysis.consent` with a provider/model pair, and the
   automatic switch of the source to the owned journal once no Dayflow database
@@ -148,13 +155,24 @@ card placed at its time and tinted with its category colour.
   act, and a `local` consent, a specific provider/model pair, a named
   `analysis.models` entry, and the source selector stay profile edits; **the
   card performs two of the steps itself** — the capture switch, and the analysis
-  consent with the host's default model pair.
-- **Start native capture** is the card's first control, in both languages. While
-  the request is in flight the button is disabled and says it is enabling; on
-  success the card says capture is enabled and that the plugin restarts, and
-  asks the user to reload the panel (the action does not force a reload);
-  a failure shows the host's short reason inline, shortened to one line, and
-  the button stays usable so a retry is one click.
+  consent with the host's default model pair. In the card's first state both
+  actions are offered; in the second state only the step that is left is
+  rendered.
+- **The card's title and body name the step that is left.** While capture is off
+  it keeps the full first-run copy — **Set up native capture** /
+  **设置原生采集**. Once the reloaded status reports `capture.enabled: true` it
+  switches to **Finish enabling analysis** / **完成分析启用**, with a body that
+  says native capture is already on and the button turns analysis on. The four
+  setup steps, the docs links, and the footnote stay in both states; only the
+  actions and the analysis note for steps already done are dropped.
+- **Start native capture** is the card's first control, in both languages. It is
+  rendered only while the host reports `capture.enabled: false`, so the card's
+  second state never offers the write that is already done. While the request is
+  in flight the button is disabled and says it is enabling; on success the card
+  says capture is enabled and that the plugin restarts, and asks the user to
+  reload the panel (the action does not force a reload); a failure shows the
+  host's short reason inline, shortened to one line, and the button stays usable
+  so a retry is one click.
 - The first button submits `POST /api/dayflow/capture/enable` (see
   [Panel routes and icons](#panel-routes-and-icons)). It writes only
   `capture.enabled: true` into the current profile patch through the host's
@@ -163,7 +181,9 @@ card placed at its time and tinted with its category colour.
   names a provider or model, pauses capture, or touches the journal. A profile
   that cannot save configuration answers `{error}` JSON and the card shows that
   failure instead of pretending the switch changed.
-- **Enable cloud analysis** is the card's second control, in both languages. Its
+- **Enable cloud analysis** is the card's second control, in both languages, and
+  it is the only action the second state renders. It is hidden once analysis has
+  both a consent and a model summary, so a done step is never offered again. Its
   copy says what the act does: analysis sends only window metadata — the
   frontmost app, window title, and frame hash, never the image — to the model
   DSH is configured to use by default, and the click writes
@@ -188,10 +208,17 @@ card placed at its time and tinted with its category colour.
   journal. A profile that cannot save configuration (or a host with no default
   model selection) answers `{error}` JSON and the card shows that failure
   instead of pretending the setting changed.
-- Nothing is persisted for the first run itself: once capture is enabled (by the
-  button or by a profile edit) and the plugin restarts, the derived `first_run`
-  is false and the card is gone; turning capture off later does not bring it
-  back, because the journal exists.
+- Nothing is persisted for the first run itself, and the card adds no state of its
+  own: its visibility is derived from the host's two status reads on every
+  render. It disappears only when `first_run` is false **and** analysis has both
+  a consent and a model — after the analysis action (or an equivalent profile
+  edit) the same way it used to disappear after the capture action. A profile
+  that turns capture off again before finishing the analysis step keeps the card
+  hidden (it is not a re-entry point for a setup the user backed out of), and a
+  profile that has already finished both steps never sees it again. If the
+  analysis-status read fails, the host falls back to the unconfigured shape, so
+  the card can prompt for the analysis step even when it is configured; the
+  action is harmless and a reload reconciles the card with the status.
 
 ### Decisions in the panel
 

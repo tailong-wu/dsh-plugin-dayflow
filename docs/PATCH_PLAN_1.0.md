@@ -148,6 +148,14 @@
 > counts are re-measured (**610** tests, **20** routes, schema v10), and the tag
 > order is rewritten (`v0.11.0` 23rd, `v0.11.1` 24th, `v1.0.0` 25th); the
 > release commit is `8a45ffa` on annotated tag `v0.11.0`.
+> **Fifth revision, same round, after the tag:** the **post-tag first-run
+> visibility fix** is recorded (§0.11.0 post-tag fix) — the tagged card rendered
+> only on `first_run`, so enabling capture removed the card before its analysis
+> action could be pressed; the fix keeps it visible until analysis is configured,
+> hides the action already done, and switches to the analysis-only title, as a
+> **client-only change on `main`, untagged**, with **616/616** tests on the fixed
+> tree and no route/schema/default change. Whether it gets its own tag is the
+> lead's call; the record recommends no separate tag and a fold into 0.11.1.
 
 ## 1. Starting point, measured
 
@@ -233,7 +241,7 @@ first-run setup actions included — are in that tag, cut from `main` `5e302b3`.
 
 | Patch | Theme | Roadmap item | Status |
 | --- | --- | --- | --- |
-| 0.11.0 | **Cutover mechanics**: the `source: owned` auto-selection rule, the panel naming the active source, the first-run guide **and its two setup actions** (`POST /api/dayflow/capture/enable`, the 19th route, and `POST /api/dayflow/analysis/setup`, the 20th), the docs/tests for the rule, and the route budget moved **18 → 20**; the tag also carries the **folded 0.10.0 scope** (cloud analysis + the named `analysis.models` list + provider setup) | Native port Phase 4 (mechanics) + the folded analysis line | **landed — cut at `v0.11.0` in this release round (23rd tag and Release).** 610 tests / 20 routes / schema v10; the recorded provider-level real-cloud smoke PASS meets the release gate; no npm publish. The 0.10.0 fold is recorded in §7 |
+| 0.11.0 | **Cutover mechanics**: the `source: owned` auto-selection rule, the panel naming the active source, the first-run guide **and its two setup actions** (`POST /api/dayflow/capture/enable`, the 19th route, and `POST /api/dayflow/analysis/setup`, the 20th), the docs/tests for the rule, and the route budget moved **18 → 20**; the tag also carries the **folded 0.10.0 scope** (cloud analysis + the named `analysis.models` list + provider setup) | Native port Phase 4 (mechanics) + the folded analysis line | **landed — cut at `v0.11.0` in this release round (23rd tag and Release).** 610 tests / 20 routes / schema v10; the recorded provider-level real-cloud smoke PASS meets the release gate; no npm publish. The 0.10.0 fold is recorded in §7. **A post-tag client-only first-run visibility fix sits on `main`, untagged** (no route/schema/default change; the tagged tree keeps the bug — §0.11.0 post-tag fix) |
 | 0.11.1 | **Real-capture validation**: the owner's real week on the flipped default (throwaway profile, Dayflow database absent), the first-run walkthrough recorded, the week's record in the rehearsal doc, any blocking fixes | Native port Phase 4 (acceptance) / 1.0.0 prerequisite | **planned** — next after the 0.11.0 cut; would be the 24th tag |
 | 1.0.0 | **Replacement release**: the first release whose fresh-install story is "the plugin owns the journal"; version bump, honest release copy, tag and GitHub Release; npm publication only if separately confirmed | The owner's 2026-11-30 goal | **planned** — cut only after 0.11.1's week PASS; would be the 25th tag |
 
@@ -313,6 +321,9 @@ act, and they are the line's whole route addition:**
   Dayflow user, and a profile that already recorded never see it. It is the
   same **Journal insights** view: no new tab, header button, settings page, or
   second entry point, and the panel's one entry / three views are unchanged.
+  **This is the tagged condition; the post-tag fix below supersedes it on
+  `main`** (the card also shows while a begun setup still owes its analysis
+  step).
 - **The writes are two single-purpose edits.** The capture button writes only
   `capture.enabled`; the analysis button writes only `consent`, the
   provider/model pair, and `models: []` inside the `analysis` block. Neither
@@ -375,7 +386,8 @@ act, and they are the line's whole route addition:**
   without the editor or without the selection throws `bridge_error`.
 - `tests/client-format.test.ts` / the client bundle test — locale parity for the
   new copy and the guide's presence only when `first_run` is true, both buttons
-  included.
+  included. (As tagged: the post-tag fix below adds the second visibility state
+  and its client cases.)
 - Docs that travel with the tag (R6): README + README.zh (the replacement
   scope, "native vs imported", the source rule and the first-run actions),
   [`CONFIGURATION.md`](CONFIGURATION.md) (the decision table),
@@ -418,7 +430,8 @@ act, and they are the line's whole route addition:**
       a thrown or missing callback (or a host with no default selection) answers
       `{ error }` JSON with `500`, the route creates no journal and calls no
       model, and the panel route never reads or writes the profile file.
-- [ ] The first-run card renders only while `first_run`; both dictionaries carry
+- [ ] The first-run card renders only while `first_run` (as tagged; the post-tag
+      fix below adds the analysis-only state on `main`); both dictionaries carry
       every key; its **two setup buttons** are the only new controls (each
       disabled while pending, success copy naming the restart and reload, inline
       error on failure) and no new tab, header entry, view, or settings page
@@ -438,6 +451,98 @@ act, and they are the line's whole route addition:**
       from the CHANGELOG section, carrying the folded 0.10.0 scope (there is no
       0.10.0 tag); no npm publish. Cut by the lead in this release round; the
       recorded real-cloud smoke PASS meets the shared gate.
+
+### 0.11.0 post-tag fix — the first-run card survives its own first action (on `main`, no tag)
+
+**One theme:** the two-step first-run setup stays reachable from the panel, so a
+fresh profile can be walked from "nothing yet" to "capture and analysis
+configured" without a hand-edit of the profile.
+
+**The defect, in the tagged tree.** The card rendered on
+`capture-status.first_run === true` alone. `first_run` is the safe-cutover signal
+— capture off, no Dayflow database, no owned journal — so pressing **Start native
+capture** writes `capture.enabled: true`, the plugin restarts, and the reloaded
+panel derives `first_run: false`. The card disappeared with **Enable cloud
+analysis** still unclicked, and on exactly the profile it exists for (a fresh
+profile with no Dayflow database) the second act could only be reached by
+hand-editing `analysis.consent` — the profile edit the card was added to avoid. No
+host surface was wrong: both routes, the payload, and both writes behaved as
+recorded; the client's visibility condition was.
+
+**The fix (client only).** A pure predicate in a new `src/client/setup.ts` —
+`needsAnalysisSetup(capture, analysis)`:
+
+- `setupStarted = capture.enabled === true || capture.first_run === true`;
+- `analysisMissing = analysis.consent === 'none' || analysis.model === undefined`,
+  read from the **analysis status route** — not the capture payload's
+  `analysis_consent` / `analysis_enabled`, and not `analysis.enabled`;
+- the card renders while `first_run === true || needsAnalysisSetup(...)`, once
+  both status reads have answered. The second term is what survives the restart;
+  the net effect is `first_run || (capture.enabled && analysis still missing)`.
+
+Inside the card:
+
+- **Start native capture** is rendered only while `capture.enabled` is false, so
+  the second state never offers the write that is already done.
+- **Enable cloud analysis** is rendered only while analysis is unconfigured; it is
+  the second state's only action.
+- The title and body switch when `capture.enabled` is true: the full first-run
+  copy (**Set up native capture** / **设置原生采集**) on a true first run, and
+  **Finish enabling analysis** / **完成分析启用** — *"Native capture is on. The
+  button below turns analysis on; the remaining settings stay manual:"* — once
+  capture is already on. The four setup steps, the docs links, and the footnote
+  stay in both states; only the actions and the analysis note for steps already
+  done are dropped.
+- A profile that is not on its first run and has capture deliberately off keeps
+  the card hidden, so disabling capture does not resurrect the prompt; the card
+  closes only when `first_run` is false **and** analysis has both a consent and a
+  model.
+- One known edge is recorded rather than hidden: a failed analysis-status read
+  falls back to the unconfigured shape, so the second-state card can appear as a
+  prompt even when analysis is actually configured; the action is harmless and a
+  read-success flag is a possible later guard.
+
+**No host surface moves.** No route (still **20**: 9 `GET` + 11 `POST`), no
+capture-status field (the panel contract is untouched), no schema change
+(**v10**), no configuration default (`capture.enabled: false`,
+`analysis.consent: 'none'`), no new dependency, and both setup writes and their
+failure paths are unchanged. Only `src/client/` (the helper, the view, and the two
+locale keys) and the client tests change. The fixed tree measures **616/616**
+(610 + the 5 predicate cases and the locale case), and `npm run typecheck`,
+`npm run build`, and `npm run check:package` are green.
+
+**Tag disposition — no new tag; the lead decides if that changes.** This is a
+**bugfix commit after `v0.11.0`, on `main`, untagged**. `package.json` stays
+**0.11.0**, `v0.11.0` stays the Latest tag and GitHub Release, and the **tagged
+tree keeps the bug** — the mismatch is recorded here rather than hidden.
+**Recommendation: no separate tag** — land the fix before 0.11.1's real week and
+fold it into **0.11.1**, because the week records the first-run walkthrough and
+that walkthrough should be the fixed two-step one; a real week validated on a
+walkthrough that dead-ends after step one would test the wrong tree. If the lead
+prefers a hotfix on the 0.11.0 line, that tag becomes the **24th** and shifts
+`v0.11.1` → 25th and `v1.0.0` → 26th; §7's tag order and the ROADMAP's tag counts
+would move with it. Until the lead decides, no tag is created and no version
+moves.
+
+**Acceptance (assertions, not intentions).**
+
+- [ ] On a true first run both actions render; the card does not depend on
+      `analysis.enabled` or the capture payload's `analysis_consent`.
+- [ ] After the capture action and the reload, with `analysis.consent: 'none'`
+      (or a consent without a model), the card still renders — the capture
+      action is gone and **Enable cloud analysis** is the one action, under the
+      **Finish enabling analysis** title/body.
+- [ ] With capture on and analysis configured (a consent plus a model summary)
+      the card does not render; a profile with capture off that is not a first
+      run does not render it either.
+- [ ] No route addition (**20**), no payload/schema/default change; the route
+      union assertion and the schema version are unchanged.
+- [ ] Suite green (**616/616**), with `npm run typecheck`, `npm run build`, and
+      `npm run check:package` green.
+- [ ] Not tagged: `package.json` **0.11.0**, `v0.11.0` still the Latest tag and
+      Release, and the fix recorded as on `main`, untagged, in
+      [`ROADMAP.md`](ROADMAP.md) §1.0.x and [`PANEL.md`](PANEL.md)
+      §First-run setup.
 
 ### 0.11.1 — real-capture validation and close-out
 
