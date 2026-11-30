@@ -30,12 +30,33 @@
  * as denied. That does not move the card or change the step it owes — the
  * permission gates one action, not the setup — so it is its own predicate: the
  * card warns and disables its capture action, while the migration import stays
- * reachable because it reads the Dayflow database rather than the screen.
+ * reachable because it reads the Dayflow database rather than the screen. The
+ * constant below is the deep link that warning offers: it opens the Screen
+ * Recording pane of System Settings directly, so the user does not have to walk
+ * the path the copy names.
  * @module dsh-plugin-dayflow/client/setup
  */
 
 /** The macOS Screen Recording permission the setup card reads. */
 export type CapturePermission = 'granted' | 'denied' | 'unknown';
+
+/**
+ * The System Settings deep link that opens the Screen Recording pane.
+ *
+ * macOS answers the `x-apple.systempreferences:` scheme with the pane named by
+ * its legacy preference id, and `Privacy_ScreenCapture` is the Screen Recording
+ * pane the card's warning names. The warning therefore offers one click straight
+ * to the switch that has to change, instead of leaving the user to walk System
+ * Settings → Privacy & Security → Screen Recording. The href is a constant, not
+ * localized copy: the view and the formatting suite read the same string, while
+ * the label stays in `locale.ts`.
+ *
+ * A browser that does not know the scheme treats the click as a no-op rather than
+ * failing, which costs nothing: the warning still names the path, so the copy
+ * stays usable without the link. That is why no fallback control is rendered.
+ */
+export const SYSTEM_SETTINGS_SCREEN_RECORDING_URL =
+  'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture';
 
 /** The capture status fields the setup rule reads. */
 export interface CaptureSetupState {

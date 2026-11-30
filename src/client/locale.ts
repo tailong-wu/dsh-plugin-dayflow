@@ -164,6 +164,7 @@ export const ZH: Record<string, string> = {
   firstRunPermissionBody:
     '在「系统设置 → 隐私与安全性 → 屏幕录制」里给 DeepSeek Harness 授权，然后重新加载面板。授权之前原生采集无法录制这台 Mac。',
   firstRunPermissionButton: '屏幕录制权限未开启',
+  firstRunOpenSettings: '打开系统设置',
   firstRunDocsHint: '设置说明：',
   firstRunReadme: 'README',
   firstRunConfiguration: 'CONFIGURATION',
@@ -391,6 +392,7 @@ export const EN: Record<string, string> = {
   firstRunPermissionBody:
     'Allow Screen Recording for DeepSeek Harness in System Settings → Privacy & Security → Screen Recording, then reload the panel. Until it is allowed, native capture cannot record this Mac.',
   firstRunPermissionButton: 'Screen Recording permission is off',
+  firstRunOpenSettings: 'Open System Settings',
   firstRunDocsHint: 'Setup notes:',
   firstRunReadme: 'README',
   firstRunConfiguration: 'CONFIGURATION',

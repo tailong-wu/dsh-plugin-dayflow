@@ -2427,8 +2427,9 @@ export const PANEL_CSS = `
 
 /* The blocked-permission warning inside the card: a tinted box that names the
  * exact System Settings path and the host app, in the warning tone the capture
- * strip already uses for the same condition. It is copy only — the disabled
- * action underneath is the card's one control, and it says nothing new. */
+ * strip already uses for the same condition. It carries one link — the deep
+ * link that opens the Screen Recording pane — drawn in the warning tone so the
+ * action reads as part of the warning rather than as a second card control. */
 
 .dfp-first-run-warning {
   display: flex;
@@ -2455,6 +2456,34 @@ export const PANEL_CSS = `
   font-size: 11px;
   line-height: 16px;
   overflow-wrap: anywhere;
+}
+
+/* The warning's one link: an ordinary anchor into the Screen Recording pane.
+ * It sits at its own width so its focus ring hugs the label, and it takes the
+ * amber tone rather than the guides' blue so it is not read as another action
+ * button. The href is the view's constant, not copy, so nothing here changes
+ * with the language. */
+
+.dfp-first-run-warning-link {
+  align-self: flex-start;
+  color: var(--dsw-static-amber-600);
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+  text-underline-offset: 2px;
+  overflow-wrap: anywhere;
+}
+
+.dfp-first-run-warning-link:hover {
+  color: color-mix(in srgb, var(--dsw-static-amber-600) 78%, var(--dsw-alias-label-primary));
+}
+
+.dfp-first-run-warning-link:focus-visible {
+  border-radius: 3px;
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color);
+  outline-offset: 1px;
 }
 
 .dfp-first-run-steps {

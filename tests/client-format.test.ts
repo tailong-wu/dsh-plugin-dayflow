@@ -37,6 +37,7 @@ import {
 } from '../src/client/format.js';
 import type { PanelCard, PanelGoal, PanelRating } from '../src/panel-contract.js';
 import { EN, ZH } from '../src/client/locale.js';
+import { SYSTEM_SETTINGS_SCREEN_RECORDING_URL } from '../src/client/setup.js';
 
 const en = (key: string): string => EN[key] ?? key;
 const zh = (key: string): string => ZH[key] ?? key;
@@ -931,12 +932,14 @@ test('the existing-Dayflow migration card copy exists in both languages', () => 
 test('the permission-blocked setup card copy exists in both languages', () => {
   // The card's amber state when macOS reports Screen Recording as denied: a
   // warning title, the guidance naming the System Settings path, the disabled
-  // capture action's label, and the migration note that keeps the import
-  // reachable. None of them interpolates a value, because the card passes none.
+  // capture action's label, the deep-link label that opens that pane, and the
+  // migration note that keeps the import reachable. None of them interpolates a
+  // value, because the card passes none.
   const keys = [
     'firstRunPermissionTitle',
     'firstRunPermissionBody',
     'firstRunPermissionButton',
+    'firstRunOpenSettings',
     'migrationPermissionNote',
   ];
   for (const key of keys) {
@@ -984,4 +987,44 @@ test('the permission-blocked setup card copy exists in both languages', () => {
     assert.ok(!existingEn.has(EN[key] ?? ''), `English copy for ${key} does not duplicate existing copy`);
     assert.ok(!existingZh.has(ZH[key] ?? ''), `Chinese copy for ${key} does not duplicate existing copy`);
   }
+});
+
+test('the permission warning links straight to the Screen Recording pane', () => {
+  // The warning's one actionable line is a plain anchor, not another host write:
+  // it opens the Screen Recording pane of System Settings through the legacy
+  // x-apple scheme, so the user does not have to walk the path the body names.
+  // The href is a constant rather than localized copy, so this suite asserts the
+  // exact value the view renders.
+  assert.equal(
+    SYSTEM_SETTINGS_SCREEN_RECORDING_URL,
+    'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture',
+  );
+  assert.match(SYSTEM_SETTINGS_SCREEN_RECORDING_URL, /^x-apple\.systempreferences:/);
+  assert.ok(
+    SYSTEM_SETTINGS_SCREEN_RECORDING_URL.includes('Privacy_ScreenCapture'),
+    'the deep link lands on the Screen Recording pane the warning names',
+  );
+  // It is an app scheme, not an http(s) URL, so it cannot be mistaken for the
+  // setup notes' web links and needs no fallback control.
+  assert.doesNotMatch(SYSTEM_SETTINGS_SCREEN_RECORDING_URL, /^https?:/);
+  // The label is localized and names the action in both languages; the href is
+  // not translated and no copy doubles as it.
+  assert.equal(enT('firstRunOpenSettings'), 'Open System Settings');
+  assert.equal(zhT('firstRunOpenSettings'), '打开系统设置');
+  for (const dictionary of [EN, ZH]) {
+    const label = dictionary['firstRunOpenSettings'] ?? '';
+    assert.ok(label.length > 0, 'the deep-link label is not empty');
+    assert.doesNotMatch(label, /\{\w+\}/, 'the deep-link label has no placeholder');
+    assert.notEqual(label, SYSTEM_SETTINGS_SCREEN_RECORDING_URL, 'the label is copy, not the href');
+    assert.ok(
+      !Object.values(dictionary).includes(SYSTEM_SETTINGS_SCREEN_RECORDING_URL),
+      'no localized copy doubles as the href',
+    );
+  }
+  // The link label must read differently from the disabled capture action it
+  // sits above, so the amber box offers one click and one explanation.
+  assert.notEqual(EN['firstRunOpenSettings'], EN['firstRunPermissionButton']);
+  assert.notEqual(ZH['firstRunOpenSettings'], ZH['firstRunPermissionButton']);
+  assert.notEqual(EN['firstRunOpenSettings'], EN['firstRunPermissionTitle']);
+  assert.notEqual(ZH['firstRunOpenSettings'], ZH['firstRunPermissionTitle']);
 });

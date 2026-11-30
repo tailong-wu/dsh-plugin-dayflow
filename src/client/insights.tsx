@@ -23,9 +23,10 @@
  * one-write actions that ask the host to run the migration or turn capture or
  * analysis on; it adds no tab and no second entry point. When macOS reports the
  * Screen Recording permission as denied, the card turns amber, names the System
- * Settings path to allow it, and replaces its capture action with a disabled
- * label; the migration import stays reachable because importing history does not
- * read the screen, and the card says capture starts once permission is allowed.
+ * Settings path to allow it, links straight to that pane, and replaces its
+ * capture action with a disabled label; the migration import stays reachable
+ * because importing history does not read the screen, and the card says capture
+ * starts once permission is allowed.
  *
  * Under it, a second read-only line reports the analysis worker: whether
  * analysis is enabled, what the consent gate is still waiting for, whether the
@@ -105,7 +106,13 @@ import {
 } from './data.js';
 import { formatClock, formatDuration, formatShare, panelLanguage, shortDate, weekdayLabels, weekRangeLabel } from './format.js';
 import type { Translate } from './format.js';
-import { captureBlockedByPermission, needsAnalysisSetup, needsMigration, showSetupCard } from './setup.js';
+import {
+  captureBlockedByPermission,
+  needsAnalysisSetup,
+  needsMigration,
+  showSetupCard,
+  SYSTEM_SETTINGS_SCREEN_RECORDING_URL,
+} from './setup.js';
 import type { Phase } from './types.js';
 
 const REFRESH_GLYPH = (
@@ -944,10 +951,12 @@ function importedRowCount(imported: unknown): number {
  * The card also reads the macOS Screen Recording permission. When it is denied,
  * the capture switch is not something the user can usefully turn on yet, so the
  * card turns amber, adds the System Settings path to allow it, and swaps the
- * capture action for its disabled blocked label; the migration import stays
- * but its card says capture begins after the permission is allowed. A granted
- * permission, or an unknown one the host could not probe, renders the shipped
- * card unchanged.
+ * capture action for its disabled blocked label; the warning also links the
+ * path's deep link so one click opens the Screen Recording pane, and a browser
+ * that ignores the scheme loses nothing because the copy still names the path.
+ * The migration import stays but its card says capture begins after the
+ * permission is allowed. A granted permission, or an unknown one the host could
+ * not probe, renders the shipped card unchanged.
  * @param props - the translator, whether capture is already on, whether the analysis step is configured, whether the Dayflow database still needs importing, and the macOS Screen Recording permission.
  * @returns the guide card.
  */
@@ -1050,6 +1059,14 @@ function FirstRunGuide(props: {
         <div className="dfp-first-run-warning" role="alert">
           <p className="dfp-first-run-warning-title">{t('firstRunPermissionTitle')}</p>
           <p className="dfp-first-run-warning-body">{t('firstRunPermissionBody')}</p>
+          <a
+            className="dfp-first-run-warning-link"
+            href={SYSTEM_SETTINGS_SCREEN_RECORDING_URL}
+            target="_blank"
+            rel="noreferrer"
+          >
+            {t('firstRunOpenSettings')}
+          </a>
           {migrationNeeded && (
             <p className="dfp-first-run-warning-body">{t('migrationPermissionNote')}</p>
           )}
