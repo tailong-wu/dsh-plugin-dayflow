@@ -240,7 +240,14 @@ card placed at its time and tinted with its category colour.
   Recording, then reload the panel, because until it is allowed native capture
   cannot record this Mac), and renders **Start native capture** **disabled**,
   labelled **Screen Recording permission is off** / **屏幕录制权限未开启**. The
-  action stays on screen rather than vanishing, so the card keeps the step and
+  warning also links straight to that pane: **Open System Settings** /
+  **打开系统设置** is an anchor to
+  `x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture`
+  that opens System Settings' Screen Recording pane in a new tab
+  (`rel="noreferrer"`). It is a browser navigation to the macOS URL scheme, not a
+  fetch — the panel sends no request and the route set stays **21** — and the
+  written path stays for a host that does not handle the scheme. The action stays
+  on screen rather than vanishing, so the card keeps the step and
   says why it cannot be pressed: the route's write would still set
   `capture.enabled: true` by design, but macOS would hand the recorder no frames,
   so a switch that cannot record would look enabled anyway. After the permission

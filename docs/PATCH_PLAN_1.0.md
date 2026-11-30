@@ -242,7 +242,18 @@
 > 21-route record stands) and **not tagged separately**: it rides a later cut
 > (`v0.11.2` if the real week produces one; otherwise the lead decides at the
 > next cut), and the fix alone adds no tag and leaves the recorded 0.11.2/1.0.0
-> plan as written. The fixed tree's suite adds three client cases (**631 → 634**).
+> plan as written. The fixed tree's suite adds three client cases (**631 → 634**), and fix 4a's link case takes the current tree to **635/635**.
+> **Tenth revision, same round, after the `v0.11.1` cut:** the permission-aware
+> card gains its **deep-link follow-up (fix 4a)** — the denied warning's box now
+> carries **Open System Settings** / **打开系统设置**, an anchor to
+> `x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture`
+> that opens the macOS Screen Recording pane directly, so the path the warning
+> names is one click instead of a sentence to retype (§0.11.1 post-tag fix 4a).
+> It is **client-only and adds no route or fetch** (still **21** routes; the link
+> is a browser navigation to the macOS URL scheme), no capture-status field, no
+> schema or default change, and no new state; it is on `main` after the `v0.11.1`
+> cut, **untagged, and not tagged separately** either — it rides the same later
+> cut fix 4 rides.
 
 ## 1. Starting point, measured
 
@@ -1127,6 +1138,72 @@ the fix alone adds no tag and leaves the recorded 0.11.2/1.0.0 plan as written.
 - [ ] Suite green at **634/634** (631 plus three client cases; measured 634 pass /
       0 fail), with `npm run typecheck`, `npm run build`, and
       `npm run check:package` green; the `v0.11.1` tag's record is unchanged.
+
+### 0.11.1 post-tag fix 4a — the denied warning deep-links to the Screen Recording setting (on `main`, rides fix 4)
+
+**One theme:** the card that says permission is off also opens the one settings
+pane where it can be allowed. Fix 4 names the macOS path; fix 4a makes that path
+one click away instead of a sentence to retype.
+
+**What it adds (client only).** The permission-denied warning fix 4 renders gains
+one link — **Open System Settings** / **打开系统设置** — a plain anchor inside the
+warning that opens the URL scheme
+`x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture`
+in a new tab (`target="_blank"`, `rel="noreferrer"`), landing on **System
+Settings → Privacy & Security → Screen Recording**, the pane the warning names.
+The URL is one exported client constant (`SYSTEM_SETTINGS_SCREEN_RECORDING_URL`
+in `src/client/setup.ts`), so the warning, its locale pair, and the tests cite a
+single string; the existing sentence that names the path and the **DeepSeek
+Harness** app stays in place, so a host or browser that does not handle the
+`x-apple.` scheme still has the written instructions rather than a dead card —
+deliberately no fallback button.
+
+The link appears only in the denied warning — the amber state fix 4 defines for
+`permission === 'denied'`; `granted` and `unknown` keep the shipped card with no
+link, and the migration state's warning carries it while **Import Dayflow history
+and switch** stays usable, because that action never records the screen. The two
+locale dictionaries gain the one pair, and the client cases assert the pair is
+non-empty in both languages and that the exported constant is the scheme URL.
+
+**What it does not touch.** No route and no fetch: the link is a browser
+navigation to a macOS URL scheme, so clicking it sends no request to the host, the
+panel route set stays **21** (9 `GET` + 12 `POST`), and no capture-status field,
+schema (**v10**), command/tool/skill count (**5/23/8**), default, entry point,
+view, or stored preference moves. The disabled **Start native capture** action and
+its click guard, the warning copy fix 4 wrote, and the migration import's
+behaviour are unchanged; only `src/client/` (the constant, the warning markup, one
+locale pair, and a link style inside the warning) and the client tests change.
+
+**Counts on the fixed tree.** Fix 4's record stands as written for the tree it
+described (**634/634**, 21 routes, v10); fix 4a's client cases land in the same
+`tests/client-format.test.ts`, and the combined tree's suite is re-measured at the
+cut, with `npm run typecheck`, `npm run build`, and `npm run check:package` green
+as before.
+
+**Tag disposition — none of its own, rides fix 4.** Same post-`v0.11.1`,
+client-only band: untagged on `main`, **not in the `v0.11.1` tag** (the tag was cut
+before either change and keeps its 631/631 / 21-route record), and **not tagged
+separately** — it rides the cut fix 4 rides (`v0.11.2` if the real week produces
+one; otherwise the lead decides at the next cut), so the recorded 0.11.2/1.0.0
+plan is unchanged and the link adds no tag of its own.
+
+**Acceptance (assertions, not intentions).**
+
+- [ ] With `permission: 'denied'` the warning renders **Open System Settings** /
+      **打开系统设置** as an anchor whose `href` is exactly
+      `x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture`,
+      opened `target="_blank"` with `rel="noreferrer"`; the URL comes from the
+      exported client constant rather than an inline literal.
+- [ ] The link is present only in the denied warning: `granted` and `unknown`
+      render the shipped card with no link, and the migration state's warning
+      carries it with **Import Dayflow history and switch** still enabled.
+- [ ] No route and no fetch: the route set stays **21** (9 `GET` + 12 `POST`),
+      the click issues no request to the host, and no capture-status field,
+      schema, default, entry point, view, or persisted state is added.
+- [ ] Both dictionaries carry the pair (the client tests assert non-empty EN and
+      ZH), and `tests/client-format.test.ts` asserts the constant's scheme URL.
+- [ ] Typecheck, build, and `check:package` green at the cut; the `v0.11.1` tag's
+      631/631 / 21-route record is untouched.
 
 ### 0.11.1's real week — real-capture validation and close-out (a 1.0.0 prerequisite, run on the tagged `v0.11.1`)
 

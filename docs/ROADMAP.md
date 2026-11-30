@@ -152,7 +152,12 @@
 > **屏幕录制权限未开启** — instead of offering a switch that would set
 > `capture.enabled` but record nothing; the migration state's import stays
 > usable (it copies the app's database, not the screen) and its copy says
-> capture begins once the permission is allowed. A `granted` permission keeps
+> capture begins once the permission is allowed. The denied warning also links
+> straight to that pane (fix 4a): **Open System Settings** / **打开系统设置** is
+> an anchor to the macOS URL scheme
+> `x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture`,
+> a browser navigation with no route and no fetch, and the written path stays
+> for a host that does not handle the scheme. A `granted` permission keeps
 > the shipped card, and `unknown` is not treated as a denial. It is
 > **client-only**: no route (still **21**), no capture-status field
 > (`permission` already existed), no schema (**v10**) or default change, and no
@@ -160,10 +165,11 @@
 > the tag was cut before this change and its 631/631 / 21-route record stands, so
 > the owner's real week still runs on the tag as cut — and it is **not tagged
 > separately**: it rides a later cut (`v0.11.2` if the real week produces one,
-> otherwise the lead decides at the next cut); the fix alone adds no tag and
-> leaves the recorded 0.11.2/1.0.0 plan as written. The fixed tree measures
-> **634/634** (631 plus the three new client cases); recorded in
-> [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §0.11.1 post-tag fix 4.
+> otherwise the lead decides at the next cut); the fix and its deep-link
+> follow-up add no tag and leave the recorded 0.11.2/1.0.0 plan as written. The
+> fix-4 tree measures **634/634** (631 plus the three client cases), and fix 4a's
+> single client case brings the later tree to **635/635**; recorded in
+> [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §0.11.1 post-tag fixes 4 and 4a.
 >
 > **What is next, in order.** **The owner's real week on the tagged `v0.11.1`
 > install-ready tree** — a throwaway profile with the Dayflow database absent
@@ -241,9 +247,12 @@
 > `denied`, warns with the Screen Recording path and disables the capture action
 > (**Screen Recording permission is off** / **屏幕录制权限未开启**) while the
 > migration import stays usable and says capture starts after authorization; the
-> fixed tree measures **634/634**, no route or default changes, on `main`
-> untagged, and no separate tag (§1.0.x,
-> [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §0.11.1 post-tag fix 4).
+> warning links to that pane with **Open System Settings** / **打开系统设置**
+> (`x-apple.systempreferences:...Privacy_ScreenCapture`, fix 4a — an anchor, no
+> route or fetch), and the fix-4 tree measures **634/634** (**635/635** with the
+> link's single case), no route or default changes, on `main` untagged, and no
+> separate tag (§1.0.x,
+> [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §0.11.1 post-tag fixes 4 and 4a).
 
 ## Where this starts
 
@@ -1625,6 +1634,24 @@ and it is **not tagged separately**: it rides a later cut (`v0.11.2` if the real
 week produces one; otherwise the lead decides at the next cut); the fix alone adds
 no tag and leaves the recorded 0.11.2/1.0.0 plan as written; recorded in
 [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §0.11.1 post-tag fix 4.
+
+**The deep-link follow-up (fix 4a) rides the same untagged band.** The denied
+warning now carries **Open System Settings** / **打开系统设置**, a plain anchor to
+`x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture`
+that opens macOS's Screen Recording pane in a new tab (`target="_blank"`,
+`rel="noreferrer"`), with the URL held in one exported client constant
+(`SYSTEM_SETTINGS_SCREEN_RECORDING_URL`) so the card and its tests cite the same
+string. It is a browser navigation to the macOS URL scheme, not a fetch: the panel
+sends no request, the route set stays **21**, and no capture-status field, schema,
+default, entry point, view, or stored state moves; the written path fix 4 added
+stays for a host that does not handle the scheme, and `granted` / `unknown` keep
+the shipped card with no link. The fix-4 tree's **634/634** stands as its own
+measure, and fix 4a's client case joins the same `tests/client-format.test.ts`, so
+the current tree measures **635/635** (re-measured at the cut). **It is not in the `v0.11.1` tag and not tagged
+separately** — it rides the cut fix 4 rides (`v0.11.2` if the real week produces
+one; otherwise the lead decides at the next cut), so the recorded 0.11.2/1.0.0
+plan is unchanged; recorded in
+[`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §0.11.1 post-tag fix 4a.
 
 | Patch | Theme | Roadmap item | Status |
 | --- | --- | --- | --- |
