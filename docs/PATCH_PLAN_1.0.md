@@ -149,13 +149,24 @@
 > order is rewritten (`v0.11.0` 23rd, `v0.11.1` 24th, `v1.0.0` 25th); the
 > release commit is `8a45ffa` on annotated tag `v0.11.0`.
 > **Fifth revision, same round, after the tag:** the **post-tag first-run
-> visibility fix** is recorded (§0.11.0 post-tag fix) — the tagged card rendered
-> only on `first_run`, so enabling capture removed the card before its analysis
-> action could be pressed; the fix keeps it visible until analysis is configured,
-> hides the action already done, and switches to the analysis-only title, as a
-> **client-only change on `main`, untagged**, with **616/616** tests on the fixed
-> tree and no route/schema/default change. Whether it gets its own tag is the
-> lead's call; the record recommends no separate tag and a fold into 0.11.1.
+> visibility fix (fix 1)** is recorded (§0.11.0 post-tag fix 1) — the tagged card
+> rendered only on `first_run`, so enabling capture removed the card before its
+> analysis action could be pressed; the fix keeps it visible until analysis is
+> configured, hides the action already done, and switches to the analysis-only
+> title, as a **client-only change on `main`, untagged**, with **616/616** tests
+> on the fixed tree and no route/schema/default change. Whether it gets its own
+> tag is the lead's call; the record recommends no separate tag and a fold into
+> 0.11.1.
+> **Sixth revision, same round, after the tag:** the **post-tag first-run
+> reachability fix (fix 2)** is recorded (§0.11.0 post-tag fix 2) — the panel
+> opens on the **month** calendar, but the first-run card lives only in
+> **Journal insights**, so a fresh profile could open the panel and never see its
+> setup card without guessing the third view; the fix selects **insights** while
+> the capture-status read reports `first_run` and the reader has not switched
+> views themselves, leaves the reader's own choice alone, and fails silently, as
+> a **second client-only change on `main`, untagged**, with no new route, view,
+> entry, copy, or default. **The two fixes land together (current tree 618/618) and fold into 0.11.1**
+> (or into 1.0.0 if the fold point moves); neither is tagged separately.
 
 ## 1. Starting point, measured
 
@@ -241,7 +252,7 @@ first-run setup actions included — are in that tag, cut from `main` `5e302b3`.
 
 | Patch | Theme | Roadmap item | Status |
 | --- | --- | --- | --- |
-| 0.11.0 | **Cutover mechanics**: the `source: owned` auto-selection rule, the panel naming the active source, the first-run guide **and its two setup actions** (`POST /api/dayflow/capture/enable`, the 19th route, and `POST /api/dayflow/analysis/setup`, the 20th), the docs/tests for the rule, and the route budget moved **18 → 20**; the tag also carries the **folded 0.10.0 scope** (cloud analysis + the named `analysis.models` list + provider setup) | Native port Phase 4 (mechanics) + the folded analysis line | **landed — cut at `v0.11.0` in this release round (23rd tag and Release).** 610 tests / 20 routes / schema v10; the recorded provider-level real-cloud smoke PASS meets the release gate; no npm publish. The 0.10.0 fold is recorded in §7. **A post-tag client-only first-run visibility fix sits on `main`, untagged** (no route/schema/default change; the tagged tree keeps the bug — §0.11.0 post-tag fix) |
+| 0.11.0 | **Cutover mechanics**: the `source: owned` auto-selection rule, the panel naming the active source, the first-run guide **and its two setup actions** (`POST /api/dayflow/capture/enable`, the 19th route, and `POST /api/dayflow/analysis/setup`, the 20th), the docs/tests for the rule, and the route budget moved **18 → 20**; the tag also carries the **folded 0.10.0 scope** (cloud analysis + the named `analysis.models` list + provider setup) | Native port Phase 4 (mechanics) + the folded analysis line | **landed — cut at `v0.11.0` in this release round (23rd tag and Release).** 610 tests / 20 routes / schema v10; the recorded provider-level real-cloud smoke PASS meets the release gate; no npm publish. The 0.10.0 fold is recorded in §7. **Two post-tag client-only first-run fixes sit on `main`, untagged** (no route/schema/default change; the tagged tree keeps both bugs — §0.11.0 post-tag fixes 1–2): fix 1 keeps the card after its own capture action, and fix 2 opens the panel on **insights** instead of **month** while the capture status reports `first_run`, so the card is on screen on a first run |
 | 0.11.1 | **Real-capture validation**: the owner's real week on the flipped default (throwaway profile, Dayflow database absent), the first-run walkthrough recorded, the week's record in the rehearsal doc, any blocking fixes | Native port Phase 4 (acceptance) / 1.0.0 prerequisite | **planned** — next after the 0.11.0 cut; would be the 24th tag |
 | 1.0.0 | **Replacement release**: the first release whose fresh-install story is "the plugin owns the journal"; version bump, honest release copy, tag and GitHub Release; npm publication only if separately confirmed | The owner's 2026-11-30 goal | **planned** — cut only after 0.11.1's week PASS; would be the 25th tag |
 
@@ -321,9 +332,9 @@ act, and they are the line's whole route addition:**
   Dayflow user, and a profile that already recorded never see it. It is the
   same **Journal insights** view: no new tab, header button, settings page, or
   second entry point, and the panel's one entry / three views are unchanged.
-  **This is the tagged condition; the post-tag fix below supersedes it on
+  **This is the tagged condition; post-tag fix 1 below supersedes it on
   `main`** (the card also shows while a begun setup still owes its analysis
-  step).
+  step, and fix 2 opens the panel on the card's view on a first run).
 - **The writes are two single-purpose edits.** The capture button writes only
   `capture.enabled`; the analysis button writes only `consent`, the
   provider/model pair, and `models: []` inside the `analysis` block. Neither
@@ -386,8 +397,8 @@ act, and they are the line's whole route addition:**
   without the editor or without the selection throws `bridge_error`.
 - `tests/client-format.test.ts` / the client bundle test — locale parity for the
   new copy and the guide's presence only when `first_run` is true, both buttons
-  included. (As tagged: the post-tag fix below adds the second visibility state
-  and its client cases.)
+  included. (As tagged: post-tag fix 1 below adds the second visibility state
+  and its client cases, and fix 2 adds the opening-view rule and its cases.)
 - Docs that travel with the tag (R6): README + README.zh (the replacement
   scope, "native vs imported", the source rule and the first-run actions),
   [`CONFIGURATION.md`](CONFIGURATION.md) (the decision table),
@@ -430,8 +441,9 @@ act, and they are the line's whole route addition:**
       a thrown or missing callback (or a host with no default selection) answers
       `{ error }` JSON with `500`, the route creates no journal and calls no
       model, and the panel route never reads or writes the profile file.
-- [ ] The first-run card renders only while `first_run` (as tagged; the post-tag
-      fix below adds the analysis-only state on `main`); both dictionaries carry
+- [ ] The first-run card renders only while `first_run` (as tagged; post-tag fix
+      1 below adds the analysis-only state on `main`, and fix 2 makes the card's
+      view the panel's opening view on a first run); both dictionaries carry
       every key; its **two setup buttons** are the only new controls (each
       disabled while pending, success copy naming the restart and reload, inline
       error on failure) and no new tab, header entry, view, or settings page
@@ -452,7 +464,7 @@ act, and they are the line's whole route addition:**
       0.10.0 tag); no npm publish. Cut by the lead in this release round; the
       recorded real-cloud smoke PASS meets the shared gate.
 
-### 0.11.0 post-tag fix — the first-run card survives its own first action (on `main`, no tag)
+### 0.11.0 post-tag fix 1 — the first-run card survives its own first action (on `main`, no tag)
 
 **One theme:** the two-step first-run setup stays reachable from the panel, so a
 fresh profile can be walked from "nothing yet" to "capture and analysis
@@ -541,6 +553,100 @@ moves.
       `npm run check:package` green.
 - [ ] Not tagged: `package.json` **0.11.0**, `v0.11.0` still the Latest tag and
       Release, and the fix recorded as on `main`, untagged, in
+      [`ROADMAP.md`](ROADMAP.md) §1.0.x and [`PANEL.md`](PANEL.md)
+      §First-run setup.
+
+### 0.11.0 post-tag fix 2 — the first-run card is reachable when the panel opens (on `main`, no tag)
+
+**One theme:** a fresh profile meets the setup card on the panel's first screen,
+without having to know that the card lives in a third view.
+
+**The defect, after fix 1.** The panel opens on **Month** — the calendar is the
+default view (`useState('month')`), and a fresh profile has no recorded days to
+fill it. The first-run card is part of **Journal insights**, the month/week
+switch's third view, so the tagged tree and fix 1's fixed tree both put the card
+one view switch away from the opening screen. A user who installs on a clean
+profile sees an empty month and no setup guidance, and nothing on that screen
+says a setup card exists elsewhere; the card's state was correct and its
+visibility rule was correct, but the reader had no reason to switch to a view
+named "insights" to look for setup. Fix 1 answers "does the card stay after its
+first action"; fix 2 answers the separate question "does the user ever see it".
+
+**The fix (client only).** The initial view stays **month**; the panel body gains
+one mount-time probe and one in-memory rule:
+
+- a pure predicate, `shouldOpenSetup(capture)` in `src/client/setup.ts`, answers
+  `capture.first_run === true` — the host's existing signal for "capture off, no
+  Dayflow database, no owned journal" — and answers false when the field is
+  absent, so a host that predates the additive 0.11.0 status keeps the calendar
+  default;
+- the panel body receives the capture status through a new injected
+  `loadCaptureStatus` reader; `src/client/index.ts` registers it over the
+  existing `GET /api/dayflow/capture/status` route and hands the body
+  `answer.capture` (the insights view keeps its own read for the capture line, so
+  this is one extra read of an existing route, not a new route);
+- the probe runs once at mount in an effect, never blocks the first paint, is
+  aborted on unmount, and when it answers `first_run` true while the reader has
+  not switched views themselves it selects **insights** — the card's view;
+- the reader's own switch (to **Month**, **Week**, or **Journal insights**) sets
+  an in-memory "a view was picked" flag, so a probe that answers afterwards does
+  not override the choice; once the probe has settled it never runs again for
+  that mount;
+- a profile that is not on a first run keeps the month calendar it always had,
+  and once `first_run` goes false (capture enabled, restart) the panel opens on
+  month again — no view preference is persisted;
+- a failed, thrown, or rejected probe is silent: the panel stays on month, no
+  error line is raised for the switch, and no retry loop is added; the reload the
+  capture flow already asks for re-runs the probe.
+
+**What it does not touch.** No route (still **20**: 9 `GET` + 11 `POST`), no
+capture-status field (the panel contract is untouched), no schema change
+(**v10**), no configuration default (`capture.enabled: false`,
+`analysis.consent: 'none'`), no new dependency, no new tab, header control,
+settings surface, entry point, or copy, and no persisted view preference. The
+panel does make **one additional read** of the existing
+`GET /api/dayflow/capture/status` at mount — one request, not a route. Only
+`src/client/` (the view, the helper, and the reader injection) and the client
+tests change. Fix 1's card, actions, and writes keep their recorded behaviour;
+the two fixes compose: fix 2 brings the reader to the card's view, fix 1 keeps
+the card reachable there until the setup is finished.
+
+**Tag disposition — same as fix 1; the lead decides.** A second **bugfix commit
+after `v0.11.0`, on `main`, untagged**. `package.json` stays **0.11.0**,
+`v0.11.0` stays the Latest tag and GitHub Release, and the **tagged tree keeps
+the bug** — recorded here rather than hidden. **Recommendation: no separate
+tag** — the two fixes land together before 0.11.1's real week and are folded into
+**0.11.1**, because the first-run walkthrough that week records must be the fixed
+one: on the tagged tree it opens on a month view with no setup card and, once the
+card is found, dead-ends after the capture step. A hotfix on the 0.11.0 line
+would still become the **24th** tag and shift `v0.11.1` → 25th and `v1.0.0` →
+26th; §7's tag order and the ROADMAP's tag counts would move with it. Until the
+lead decides, no tag is created and no version moves.
+
+**Acceptance (assertions, not intentions).**
+
+- [ ] Opening the panel on a profile whose capture status reports
+      `first_run: true` moves the opening view to **Journal insights** once the
+      mount-time read answers, without a click, and the first-run card is on
+      screen.
+- [ ] A profile that is not on a first run opens on **Month**, and no automatic
+      view change happens; a host whose status predates the additive `first_run`
+      field also keeps month.
+- [ ] A view chosen by hand before the probe answers wins — the probe does not
+      override it — and after the probe has settled no later read moves the
+      reader; the chosen view stands for the rest of the panel session.
+- [ ] A failed or thrown capture-status probe leaves the view on month, shows no
+      error from the rule, and adds no retry loop; unmount aborts it.
+- [ ] The default view is still `month`, no view preference is persisted, and no
+      route/payload/schema/default change is made (**20** routes, schema **v10**,
+      `capture.enabled: false`, `analysis.consent: 'none'`); the only added traffic
+      is one mount-time read of the existing capture-status route.
+- [ ] Suite green: the fix-1 tree's **616/616** plus the two `shouldOpenSetup`
+      cases and the bundle test's injected-reader assertions (the exact count is
+      re-measured when the two fixes are folded into 0.11.1), with
+      `npm run typecheck`, `npm run build`, and `npm run check:package` green.
+- [ ] Not tagged: `package.json` **0.11.0**, `v0.11.0` still the Latest tag and
+      Release, and both fixes recorded as on `main`, untagged, in
       [`ROADMAP.md`](ROADMAP.md) §1.0.x and [`PANEL.md`](PANEL.md)
       §First-run setup.
 
