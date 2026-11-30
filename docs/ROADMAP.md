@@ -9,11 +9,11 @@
 > when the panel opens, and an existing Dayflow user can import their history
 > and switch to the owned journal from that card in one click. The tag order is
 > **`v0.11.0` (23rd), `v0.11.1` (24th), `v1.0.0` (25th)** — there is no
-> `v0.10.0`. **The `v0.11.1` cut belongs to this round:** the release commit sets
-> package version **0.11.1**, `v0.11.0` is the previous tag, and `v0.11.1` is
-> Latest from the cut; the tag object and GitHub Release record are the cut's to
-> create — this revision records the decision, the gate evidence, and the counts,
-> not a hash it has not seen. **The `v0.11.0` cut is the previous tag (23rd):**
+> `v0.10.0`. **The `v0.11.1` cut belongs to this round:** release commit
+> **`535de57`** (`chore(release): 0.11.1`) sets package version **0.11.1**,
+> annotated tag **`v0.11.1`** (tag object `0b2d380`), GitHub Release **Latest**;
+> `v0.11.0` is the previous tag. This revision records the decision, the gate
+> evidence, the counts, and the cut hashes. **The `v0.11.0` cut is the previous tag (23rd):**
 > release commit **`8a45ffa`** (`chore(release): 0.11.0`), annotated tag
 > **`v0.11.0`** (tag object `a0b44fb`), package version **0.11.0** — cut on
 > 2026-11-30 from `main` `5e302b3` (the inspected head), and it **folds the

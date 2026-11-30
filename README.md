@@ -20,15 +20,18 @@ cloud analysis.
 > **Status:** `v0.11.1` is tagged in this repository and is the latest GitHub
 > Release; the npm registry still answers `404`, so nothing is published — D7
 > authorises a publish, but it is a separate, owner-confirmed step after a tag.
-> `v0.11.1` adds the install-ready fixes and migration onboarding on top of the `v0.11.0` fold of the 0.10.0 cloud analysis work (the optional named
-> `analysis.models` list, D2's A baseline) into the **install-and-replace**
-> cutover mechanics: a capture-enabled profile with no Dayflow database resolves
-> `source: owned`, the capture-status line names the backend and first-run state,
-> and the first-run card can enable native capture and cloud analysis with the
-> host's default model — and an existing Dayflow user can import their history and switch to the owned journal from the same card — 21 host Fetch routes, text-only, with capture and
-> consent still off until the user clicks. Image admission (D11) remains open;
-> the real-week validation and `1.0.0` follow. Install from a checkout; see
-> [CHANGELOG.md](CHANGELOG.md) andInstall from a checkout; see [CHANGELOG.md](CHANGELOG.md) and
+> The release is **install-ready**: `v0.11.0` folded the 0.10.0 cloud analysis
+> work (the optional named `analysis.models` list, D2's A baseline) into the
+> cutover mechanics, and `v0.11.1` adds the two first-run fixes and the
+> existing-Dayflow **migration onboarding**. A capture-enabled profile with no
+> Dayflow database resolves `source: owned`; the capture-status line names the
+> backend and first-run state; and the first-run card can enable native capture,
+> enable cloud analysis with the host's default model, or — when a Dayflow
+> database exists — import its history and switch to the owned journal, all from
+> the same card. **21 host Fetch routes**, text-only, with capture and consent
+> still off until the user clicks. Image admission (D11) remains open; the
+> real-week validation and `1.0.0` follow.
+> Install from a checkout; see [CHANGELOG.md](CHANGELOG.md) and
 > [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## What it is
