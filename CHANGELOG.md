@@ -4,11 +4,19 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.12.0] - 2026-11-30
+
+The panel-entry completion release. Without the Dayflow app, an owned profile can
+now set a day goal, edit the plugin's own configuration in a **Settings** view,
+review cards in place (edit or delete), and inspect and prune its frame storage.
+All four entries write the owned journal natively; a Dayflow-backed profile keeps
+the bridge and the app's **Allow edits** gate. No schema, command, tool, skill, or
+privacy-default change; capture and consent stay off until the user acts, and the
+npm registry still answers `404`.
 
 ### Added
 
-- **Day-goal editing entry (0.12.0, in progress — not tagged).** The day view's
+- **Day-goal editing entry (0.12.0).** The day view's
   goal card gains **Set goal**/**Edit goal**: focus minutes, an optional
   distraction limit, and the day's focus/distraction categories, saved through a
   new `POST /api/dayflow/goals` (the 22nd host Fetch route). On the owned backend
@@ -18,7 +26,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   its **Allow edits** gate are unchanged. The suite measured **657/657** when
   the goal entry landed; typecheck, build, and `check:package` are green. No
   schema, command, tool, skill, or privacy-default change.
-- **Settings view (0.12.1, in progress — not tagged).** The panel gains a
+- **Settings view (0.12.1).** The panel gains a
   **fourth view**, **Settings**, that edits the plugin's own configuration in
   place, so a shipped switch no longer needs a hand edit of the profile patch.
   It covers `source`; the `capture` group (enabled, interval, idle gate, frame
@@ -41,7 +49,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   the panel's own switch), no schema change, no new configuration key, and no
   journal write. The suite measured **693/693** when the settings view
   landed; typecheck, build, and `check:package` are green.
-- **Card review/edit entry (0.12.2, in progress — not tagged).** The day view
+- **Card review/edit entry (0.12.2).** The day view
   gains per-card review, so the panel can change or remove a card without the
   Dayflow app: **Edit** opens an inline title input and a category select drawn
   from the day's own categories with **Save**/**Cancel**, and **Delete** replaces
@@ -76,7 +84,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   command, tool, skill, or configuration key, and no privacy-default change.
   The suite measures **723/723** in the current tree; typecheck, build, and
   `check:package` are green.
-- **Frame storage management (0.12.3, in progress — not tagged).** The
+- **Frame storage management (0.12.3).** The
   **Journal insights** view gains a compact, lazy **Storage** block after its
   three status lines: collapsed until the reader opens it, it sends
   `GET /api/dayflow/storage` only then — not on panel mount and not inside the
@@ -1037,7 +1045,8 @@ default change; the npm registry still answers `404`.
   panel payload and routes, panel formatting, and the built client bundle's
   registration contract (67 tests).
 
-[Unreleased]: https://github.com/tailong-wu/dsh-plugin-dayflow/compare/v0.11.2...HEAD
+[Unreleased]: https://github.com/tailong-wu/dsh-plugin-dayflow/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/tailong-wu/dsh-plugin-dayflow/compare/v0.11.2...v0.12.0
 [0.11.2]: https://github.com/tailong-wu/dsh-plugin-dayflow/compare/v0.11.1...v0.11.2
 [0.11.1]: https://github.com/tailong-wu/dsh-plugin-dayflow/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/tailong-wu/dsh-plugin-dayflow/compare/v0.9.2...v0.11.0

@@ -1,4 +1,4 @@
-# The real week on `v0.11.2` — the seven-day replacement validation
+# The real week on `v0.12.0` — the seven-day replacement validation
 
 [← Back to README](../README.md) · [Migration](MIGRATION.md) · [Runbook](RUNBOOK.md) ·
 [Panel](PANEL.md) · [Native capture](NATIVE_CAPTURE.md) ·
@@ -6,8 +6,8 @@
 
 > **Status: the manual to run before 1.0.0; not yet run.** This page is the
 > owner-facing record for **seven consecutive Dayflow days on the tagged
-> `v0.11.2` tree**. Its completion —
-> **"REAL_WEEK.md completed on v0.11.2 with 7 PASS days"** — is the 1.0.0
+> `v0.12.0` tree**. Its completion —
+> **"REAL_WEEK.md completed on v0.12.0 with 7 PASS days"** — is the 1.0.0
 > prerequisite and the 1.0.0 gate
 > ([`ROADMAP.md`](ROADMAP.md) §1.0.x, [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md)
 > §0.11.2's real week). The week is a **manual record**: the fixture rehearsal
@@ -15,10 +15,10 @@
 > smoke ([`MIGRATION.md`](MIGRATION.md) §2), and CI prove the code paths; none of
 > them can prove that an **installed** plugin records a real week, analyses it,
 > closes the days, restarts, and loses nothing. A FAIL day is a blocking finding:
-> it produces `v0.11.3` (the 26th tag) and a re-validated window, and 1.0.0 is
+> it produces `v0.12.1` (the 27th tag) and a re-validated window, and 1.0.0 is
 > not cut.
 >
-> **What the week proves.** The plugin, installed from the `v0.11.2` tag into a
+> **What the week proves.** The plugin, installed from the `v0.12.0` tag into a
 > profile, either (a) imports an existing Dayflow app's history and switches to
 > its own journal in one panel click, or (b) starts as a fresh capture-enabled
 > profile with no Dayflow database; then for seven full Dayflow days it captures,
@@ -42,26 +42,26 @@ the finding the week exists to avoid.
 
 ```sh
 git fetch --tags
-git checkout v0.11.2
-git describe --tags --exact-match            # v0.11.2
+git checkout v0.12.0
+git describe --tags --exact-match            # v0.12.0
 node -p "require('./package.json').version"  # 0.11.2
 npm ci
 npm run build
-npm test                                     # 635 pass / 0 fail on v0.11.2
+npm test                                     # 757 pass / 0 fail on v0.12.0
 npm run typecheck                            # exit 0
 npm run check:package                        # check-package: ok
 ```
 
 Record in the week file: the tag, the commit it points at
-(`git rev-parse 'v0.11.2^{commit}'`), `git status --porcelain`, Node version,
+(`git rev-parse 'v0.12.0^{commit}'`), `git status --porcelain`, Node version,
 macOS version, and the DSH host version. The build must come from the tag:
-`git diff v0.11.2 -- src/ scripts/` should be empty (the version line above
+`git diff v0.12.0 -- src/ scripts/` should be empty (the version line above
 covers `package.json`), and a source change under the record is the finding this
 freeze exists to avoid (later
 **docs-only** commits on `main` do not matter, but if you want the cleanest
-record, build a pristine worktree — `git worktree add /tmp/dayflow-v0.11.2
-v0.11.2` — and point the profile's symlink at it). The shipped shape to
-confirm: **635/635** tests, **21** host Fetch routes (9 `GET` + 12 `POST`),
+record, build a pristine worktree — `git worktree add /tmp/dayflow-v0.12.0
+v0.12.0` — and point the profile's symlink at it). The shipped shape to
+confirm: **757/757** tests, **26** unique host Fetch routes (27 method entries: 11 `GET` + 16 `POST`),
 schema **v10**, 5 commands, 23 tools, 8 skills. A different number on the tag is
 a finding, not a routine bump. Installation from the checkout is in the
 [README](../README.md#install); the operator health checks are
@@ -122,7 +122,7 @@ in [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §4 Q4):
   app's support directory — reports `first_run` and shows the first-run card. The
   Day 1–7 checks are identical.
 
-Either route runs **on the tagged `v0.11.2` build**, and either way the Dayflow
+Either route runs **on the tagged `v0.12.0` build**, and either way the Dayflow
 app is **quit for the week** after the import, so the week proves the replacement
 rather than a mirror. If the app is left running, say so in the record and expect
 its own writes to its database (§5).
@@ -137,7 +137,7 @@ Day 0 is setup, not part of the seven counted days. Record each act's result in
 the week file and in the Day 0 row of the sign-off table (§7).
 
 1. **Start the host and open the panel.** Restart `dsh web` (or quit/reopen the
-   Desktop App) so the freshly built `v0.11.2` plugin loads, then open the header
+   Desktop App) so the freshly built `v0.12.0` plugin loads, then open the header
    **Dayflow** button. On a pending migration the panel opens on **Journal
    insights** by itself, where the setup card lives ([`PANEL.md`](PANEL.md)
    § First-run setup).
@@ -148,7 +148,7 @@ the week file and in the Day 0 row of the sign-off table (§7).
    analysis line and the close-state line. This is the "before" snapshot.
 3. **Grant Screen Recording first.** System Settings → Privacy & Security →
    **Screen Recording** → allow **DeepSeek Harness**, then reload. If it is
-   denied, the `v0.11.2` card turns amber, names that path, links **Open System
+   denied, the `v0.12.0` card turns amber, names that path, links **Open System
    Settings** / **打开系统设置**, and renders **Start native capture** disabled as
    **Screen Recording permission is off** / **屏幕录制权限未开启** — record that
    state and the round trip, because it is the permission-aware card the tag
@@ -438,7 +438,7 @@ A day is **FAIL** if any of these happened, and the **week is FAIL** with it:
   stack is mounted.
 
 **Any FAIL day means 1.0.0 is not cut.** The finding is a **blocking fix** —
-`v0.11.3` (the 26th tag) with the affected window **re-validated**, which shifts
+`v0.12.1` (the 27th tag) with the affected window **re-validated**, which shifts
 `v1.0.0` to the 27th tag. A week with a fix in it restarts the seven counted days
 on the fixed tree. This is the same rule the fixture rehearsal states: data loss
 is a blocking finding, not a note.
@@ -468,7 +468,7 @@ rehearsal, or the migration smoke substitutes for it.
 | Field | Value |
 | --- | --- |
 | Week window (Day 1 start 04:00 → Day 7 end 04:00, local) | |
-| Validated tag / commit | `v0.11.2` / |
+| Validated tag / commit | `v0.12.0` / |
 | Package version · DSH host · Node · macOS | 0.11.2 · · · |
 | Profile under test (web/desktop) and route (A migration / B fresh first run) | |
 | Days PASS | / 7 |
@@ -485,8 +485,8 @@ rehearsal, or the migration smoke substitutes for it.
 
 **GO** moves the line to the 1.0.0 release patch
 ([`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §1.0.0: a release commit and docs, no
-functional diff from `v0.11.2`). **NO-GO** keeps the tree frozen, opens
-`v0.11.3` with the blocking fix, and restarts the week after the fix. A GO with
+functional diff from `v0.12.0`). **NO-GO** keeps the tree frozen, opens
+`v0.12.1` with the blocking fix, and restarts the week after the fix. A GO with
 deviations is allowed only when every deviation is written down here and in
 [`CUTOVER_REHEARSAL.md`](CUTOVER_REHEARSAL.md)'s deviations paragraph, and none
 of them is a loss.
@@ -509,7 +509,7 @@ of them is a loss.
   brief, reflection, proposals, restart loss, verdict) and into
   [`ROADMAP.md`](ROADMAP.md) §1.0.x and
   [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md)'s real-week section as "completed on
-  `v0.11.2` with 7 PASS days". Do not commit the `/tmp` file itself; the raw
+  `v0.12.0` with 7 PASS days". Do not commit the `/tmp` file itself; the raw
   record may be kept in the owner's private storage.
 - **One record per attempt.** A failed week keeps its file (rename it
   `<start-date>-attempt-<n>.md`); the re-validated window starts a new one. The
@@ -522,7 +522,7 @@ of them is a loss.
 - [`RUNBOOK.md`](RUNBOOK.md) — the health checks (§1), the safe switches, the
   data/backup paths and the restore procedure (§4), upgrades, and rollback (§6).
 - [`PANEL.md`](PANEL.md) — the month/week/day/insights views, the three status
-  lines, the first-run/migration card and its exact copy, and the 21 routes.
+  lines, the first-run/migration card and its exact copy, and the 26 unique routes / 27 method entries.
 - [`NATIVE_CAPTURE.md`](NATIVE_CAPTURE.md) — what the engine records, the gates
   that make a tick skip, retention, the analysis ledger, and the closes.
 - [`CUTOVER_REHEARSAL.md`](CUTOVER_REHEARSAL.md) — the fixture chain (20/20) and
