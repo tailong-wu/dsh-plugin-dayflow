@@ -18,13 +18,14 @@
 ![dsh Web GUI 中的 Dayflow 面板：月历圆环、带悬停卡片的周泳道，以及展开的一天](docs/demo.zh.gif)
 
 > **状态：** `v0.11.2` 已在仓库打 tag，是当前最新的 GitHub Release；npm registry 仍然返回 `404`，
-> 即尚未发布——D7 已授权发布，但它是在 tag 之后单独执行、需 owner 确认版本的一步。`v0.11.0`
-> 在 `v0.11.0` 的 0.10.0 cloud analysis 之上（`v0.11.2` 增加权限感知的 first-run 卡与迁移指南）（可选具名 `analysis.models` 列表，D2 的 A 基线）折叠进
-> **装上即取代** 的 cutover 机制：capture 已启用且没有 Dayflow 数据库时 source 自动为 `owned`，
-> 面板显示当前 backend 与 first-run 状态，first-run 卡可一键开启原生采集，并用 DSH 默认模型
-> 一键启用 cloud 分析——21 条 host Fetch 路由、text-only；在你点击前 capture 与 consent 仍关闭。
-> 图像 admit（D11）仍 open；真实一周验证与 `1.0.0` 随后。请从源码 checkout 安装；详见请从源码 checkout 安装；详见
-> [CHANGELOG.md](CHANGELOG.md) 与 [docs/ROADMAP.md](docs/ROADMAP.md)。
+> 即尚未发布——D7 已授权发布，但它是 tag 之后单独执行、需 owner 确认版本的一步。`v0.11.2` 是
+> **install-and-replace 可安装版**：`v0.11.0` 把 0.10.0 的 cloud analysis（可选具名
+> `analysis.models` 列表，D2 的 A 基线）折叠进 cutover 机制，`v0.11.1`/`v0.11.2` 增加 first-run
+> 两键设置、权限感知提示与现有 Dayflow 用户的一键迁移（导入历史、切换 owned、开启 capture）。
+> capture 已启用且没有 Dayflow 数据库时 source 自动为 `owned`；面板显示 backend 与 first-run
+> 状态；迁移与分析动作均可一键完成——21 条 host Fetch 路由、text-only；在你点击前 capture 与
+> consent 仍关闭。图像 admit（D11）仍 open；真实一周验证与 `1.0.0` 随后。请从源码 checkout
+> 安装；详见 [CHANGELOG.md](CHANGELOG.md) 与 [docs/ROADMAP.md](docs/ROADMAP.md)。
 
 ## 它是什么
 
