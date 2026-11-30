@@ -927,3 +927,61 @@ test('the existing-Dayflow migration card copy exists in both languages', () => 
   assert.notEqual(EN['migrationFailed'], EN['firstRunEnableFailed']);
   assert.notEqual(ZH['migrationFailed'], ZH['firstRunEnableFailed']);
 });
+
+test('the permission-blocked setup card copy exists in both languages', () => {
+  // The card's amber state when macOS reports Screen Recording as denied: a
+  // warning title, the guidance naming the System Settings path, the disabled
+  // capture action's label, and the migration note that keeps the import
+  // reachable. None of them interpolates a value, because the card passes none.
+  const keys = [
+    'firstRunPermissionTitle',
+    'firstRunPermissionBody',
+    'firstRunPermissionButton',
+    'migrationPermissionNote',
+  ];
+  for (const key of keys) {
+    assert.ok((EN[key] ?? '').length > 0, `English copy for ${key} is not empty`);
+    assert.ok((ZH[key] ?? '').length > 0, `Chinese copy for ${key} is not empty`);
+    assert.doesNotMatch(EN[key] ?? '', /\{\w+\}/, `English copy for ${key} has no placeholder`);
+    assert.doesNotMatch(ZH[key] ?? '', /\{\w+\}/, `Chinese copy for ${key} has no placeholder`);
+  }
+  // The disabled action says what is off, not what to press: its wording is the
+  // mandated blocked label in both languages, distinct from the enabled action.
+  assert.equal(enT('firstRunPermissionButton'), 'Screen Recording permission is off');
+  assert.equal(zhT('firstRunPermissionButton'), '屏幕录制权限未开启');
+  assert.notEqual(EN['firstRunPermissionButton'], EN['firstRunStartCapture']);
+  assert.notEqual(ZH['firstRunPermissionButton'], ZH['firstRunStartCapture']);
+  assert.notEqual(EN['firstRunPermissionTitle'], EN['firstRunPermissionButton']);
+  assert.notEqual(ZH['firstRunPermissionTitle'], ZH['firstRunPermissionButton']);
+  // The guidance must carry the whole unlock path plus the host app name: a
+  // "grant permission" line without either would send the user hunting.
+  for (const [dictionary, path] of [
+    [EN, ['System Settings', 'Privacy & Security', 'Screen Recording']],
+    [ZH, ['系统设置', '隐私与安全性', '屏幕录制']],
+  ] as const) {
+    const body = dictionary['firstRunPermissionBody'] ?? '';
+    assert.ok(body.includes('DeepSeek Harness'), 'the guidance names the host app');
+    for (const part of path) {
+      assert.ok(body.includes(part), `the guidance names ${part}`);
+    }
+  }
+  assert.match(EN['firstRunPermissionBody'] ?? '', /reload/i);
+  assert.match(ZH['firstRunPermissionBody'] ?? '', /重新加载/);
+  // Only the migration card renders the import note, and it must say both that
+  // the import still works and that capture waits for the permission.
+  assert.match(EN['migrationPermissionNote'] ?? '', /capture/i);
+  assert.match(ZH['migrationPermissionNote'] ?? '', /采集/);
+  assert.match(EN['migrationPermissionNote'] ?? '', /permission/i);
+  assert.match(ZH['migrationPermissionNote'] ?? '', /授权/);
+  // The new lines are new copy: none repeats a pre-existing line, so the amber
+  // state cannot read as the strip's permission warning or as the enabled
+  // action. (A key that collided with an existing one would also fail the
+  // dictionary key-set test above.)
+  const newKeys = new Set(keys);
+  const existingEn = new Set(Object.entries(EN).filter(([key]) => !newKeys.has(key)).map(([, value]) => value));
+  const existingZh = new Set(Object.entries(ZH).filter(([key]) => !newKeys.has(key)).map(([, value]) => value));
+  for (const key of keys) {
+    assert.ok(!existingEn.has(EN[key] ?? ''), `English copy for ${key} does not duplicate existing copy`);
+    assert.ok(!existingZh.has(ZH[key] ?? ''), `Chinese copy for ${key} does not duplicate existing copy`);
+  }
+});

@@ -1,14 +1,21 @@
 /**
  * The setup rules the panel reads without React: when the insights view's setup
  * card still owes the analysis action, when an existing Dayflow database owes
- * its one-shot migration, when the card belongs on screen at all, and when a
- * first run or a pending migration should open the insights view.
+ * its one-shot migration, when the card belongs on screen at all, when a first
+ * run or a pending migration should open the insights view, and when a denied
+ * macOS Screen Recording permission blocks the card's capture action.
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { needsAnalysisSetup, needsMigration, showSetupCard, shouldOpenSetup } from '../src/client/setup.js';
-import type { AnalysisSetupState, CaptureSetupState } from '../src/client/setup.js';
+import {
+  captureBlockedByPermission,
+  needsAnalysisSetup,
+  needsMigration,
+  showSetupCard,
+  shouldOpenSetup,
+} from '../src/client/setup.js';
+import type { AnalysisSetupState, CapturePermission, CaptureSetupState } from '../src/client/setup.js';
 
 /** A capture status carrying only the fields the rule reads. */
 function capture(fields: Partial<CaptureSetupState>): CaptureSetupState {
@@ -253,4 +260,34 @@ test('the migration card keeps the analysis step after the restart', () => {
     showSetupCard(afterRestart, analysis({ consent: 'cloud', model: { provider: 'deepseek', model: 'chat' } })),
     false,
   );
+});
+
+test('only a denied Screen Recording permission blocks the capture action', () => {
+  // The card's capture button writes capture.enabled, but macOS still has to
+  // allow recording: with the permission denied the button would be pressed and
+  // record nothing, so only that answer disables it and shows the guidance.
+  const rows: Array<{ permission: CapturePermission; expected: boolean }> = [
+    { permission: 'denied', expected: true },
+    { permission: 'granted', expected: false },
+    // Unknown is the honest answer when the host could not probe the permission:
+    // the shipped action stays reachable rather than being hidden behind a guess.
+    { permission: 'unknown', expected: false },
+  ];
+  for (const row of rows) {
+    assert.equal(captureBlockedByPermission(row.permission), row.expected, row.permission);
+  }
+});
+
+test('a denied permission does not block the migration import', () => {
+  // The migration import reads the Dayflow app's database, not the screen, so a
+  // denied Screen Recording permission must leave that action reachable while
+  // the capture action is blocked. The permission gates one action only: it is
+  // not part of the card-visibility or migration rules, which answer as before.
+  assert.equal(captureBlockedByPermission('denied'), true);
+  const pendingMigration = capture({ enabled: false, first_run: false, migration_needed: true });
+  assert.equal(needsMigration(pendingMigration), true);
+  assert.equal(showSetupCard(pendingMigration, analysis({ consent: 'none' })), true);
+  // A machine that already imported keeps its analysis-only card, and the
+  // permission never hides or invents a card step.
+  assert.equal(showSetupCard(capture({ enabled: true }), analysis({ consent: 'none' })), true);
 });

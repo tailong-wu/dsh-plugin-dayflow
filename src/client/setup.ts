@@ -25,8 +25,17 @@
  * setup entry, so a first run or a pending migration opens on the insights view
  * instead of a calendar that cannot show the one action still owed. That rule
  * lives here too, for the same reason.
+ *
+ * One rule sits beside those: macOS may report the Screen Recording permission
+ * as denied. That does not move the card or change the step it owes — the
+ * permission gates one action, not the setup — so it is its own predicate: the
+ * card warns and disables its capture action, while the migration import stays
+ * reachable because it reads the Dayflow database rather than the screen.
  * @module dsh-plugin-dayflow/client/setup
  */
+
+/** The macOS Screen Recording permission the setup card reads. */
+export type CapturePermission = 'granted' | 'denied' | 'unknown';
 
 /** The capture status fields the setup rule reads. */
 export interface CaptureSetupState {
@@ -84,6 +93,25 @@ export function shouldOpenSetup(capture: CaptureSetupState): boolean {
  */
 export function needsMigration(capture: CaptureSetupState): boolean {
   return capture.migration_needed === true;
+}
+
+/**
+ * Whether macOS Screen Recording permission blocks the setup card's capture
+ * action.
+ *
+ * The card's capture button writes `capture.enabled`, but that switch alone does
+ * not let macOS record the screen: with the permission denied the recorder has
+ * no frames to offer, so the button would be pressed and appear to do nothing.
+ * Only `denied` blocks it. `granted` keeps the shipped action, and `unknown` — the
+ * host could not probe the permission — also keeps it rather than hiding a
+ * working step behind a guess. This rule only gates the capture action and the
+ * guidance above it; the migration import reads the Dayflow app's database, not
+ * the screen, so it stays available either way.
+ * @param permission - the macOS Screen Recording permission from the capture status.
+ * @returns whether the card should warn and disable its capture action.
+ */
+export function captureBlockedByPermission(permission: CapturePermission): boolean {
+  return permission === 'denied';
 }
 
 /**

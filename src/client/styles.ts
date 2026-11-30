@@ -2399,6 +2399,15 @@ export const PANEL_CSS = `
   box-shadow: var(--dsw-elevation-soft);
 }
 
+/* A denied Screen Recording permission is the card's one amber state: the
+ * permission, not the profile switch, is what has to change first, so the left
+ * accent and the warning box below take the warning tone while the capture
+ * action stays on screen as a disabled label saying why. */
+
+.dfp-first-run.is-blocked {
+  border-left-color: var(--dsw-static-amber-600);
+}
+
 .dfp-first-run-title {
   margin: 0;
   color: var(--dsw-alias-label-primary);
@@ -2413,6 +2422,38 @@ export const PANEL_CSS = `
   color: var(--dsw-alias-label-secondary);
   font-size: 11.5px;
   line-height: 17px;
+  overflow-wrap: anywhere;
+}
+
+/* The blocked-permission warning inside the card: a tinted box that names the
+ * exact System Settings path and the host app, in the warning tone the capture
+ * strip already uses for the same condition. It is copy only — the disabled
+ * action underneath is the card's one control, and it says nothing new. */
+
+.dfp-first-run-warning {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 9px;
+  border: 0.5px solid color-mix(in srgb, var(--dsw-static-amber-500) 38%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--dsw-static-amber-500) 12%, transparent);
+}
+
+.dfp-first-run-warning-title {
+  margin: 0;
+  color: var(--dsw-static-amber-600);
+  font-size: 11.5px;
+  line-height: 17px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.dfp-first-run-warning-body {
+  margin: 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11px;
+  line-height: 16px;
   overflow-wrap: anywhere;
 }
 

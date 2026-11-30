@@ -160,6 +160,10 @@ export const ZH: Record<string, string> = {
   firstRunEnabling: '正在开启…',
   firstRunEnabled: '已开启采集——插件会重启，请重新加载面板。',
   firstRunEnableFailed: '无法开启采集',
+  firstRunPermissionTitle: '屏幕录制未获授权',
+  firstRunPermissionBody:
+    '在「系统设置 → 隐私与安全性 → 屏幕录制」里给 DeepSeek Harness 授权，然后重新加载面板。授权之前原生采集无法录制这台 Mac。',
+  firstRunPermissionButton: '屏幕录制权限未开启',
   firstRunDocsHint: '设置说明：',
   firstRunReadme: 'README',
   firstRunConfiguration: 'CONFIGURATION',
@@ -178,6 +182,7 @@ export const ZH: Record<string, string> = {
   migrationImported: '已向原生日志（owned）导入 {rows} 行记录。',
   migrationRestart: '插件会重启并改用原生日志（owned）作为来源；重启后请重新加载面板。',
   migrationFailed: '无法导入 Dayflow 历史',
+  migrationPermissionNote: '下面的导入在未授权时仍可用；屏幕录制授权后采集才会开始。',
   analysisOff: '分析未启用',
   analysisOffHint: '默认关闭，可在 profile 里打开',
   analysisWaitingConsent: '分析等待授权',
@@ -382,6 +387,10 @@ export const EN: Record<string, string> = {
   firstRunEnabling: 'Enabling…',
   firstRunEnabled: 'Capture enabled — the plugin restarts; reload the panel.',
   firstRunEnableFailed: 'Could not enable capture',
+  firstRunPermissionTitle: 'Screen Recording is blocked',
+  firstRunPermissionBody:
+    'Allow Screen Recording for DeepSeek Harness in System Settings → Privacy & Security → Screen Recording, then reload the panel. Until it is allowed, native capture cannot record this Mac.',
+  firstRunPermissionButton: 'Screen Recording permission is off',
   firstRunDocsHint: 'Setup notes:',
   firstRunReadme: 'README',
   firstRunConfiguration: 'CONFIGURATION',
@@ -400,6 +409,8 @@ export const EN: Record<string, string> = {
   migrationImported: 'Imported {rows} rows into the owned journal.',
   migrationRestart: 'The plugin restarts with the owned journal as its source; reload the panel once it is back.',
   migrationFailed: 'Could not import the Dayflow history',
+  migrationPermissionNote:
+    'The import below still works without the permission; capture starts once Screen Recording is allowed.',
   analysisOff: 'Analysis is off',
   analysisOffHint: 'Off by default — turn it on in the profile',
   analysisWaitingConsent: 'Analysis waits for consent',

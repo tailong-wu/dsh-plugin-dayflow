@@ -21,7 +21,11 @@
  * still lacks its consent or model after setup began. The card lists the
  * settings that switch the setup on, links the setup notes, and carries the
  * one-write actions that ask the host to run the migration or turn capture or
- * analysis on; it adds no tab and no second entry point.
+ * analysis on; it adds no tab and no second entry point. When macOS reports the
+ * Screen Recording permission as denied, the card turns amber, names the System
+ * Settings path to allow it, and replaces its capture action with a disabled
+ * label; the migration import stays reachable because importing history does not
+ * read the screen, and the card says capture starts once permission is allowed.
  *
  * Under it, a second read-only line reports the analysis worker: whether
  * analysis is enabled, what the consent gate is still waiting for, whether the
@@ -101,7 +105,7 @@ import {
 } from './data.js';
 import { formatClock, formatDuration, formatShare, panelLanguage, shortDate, weekdayLabels, weekRangeLabel } from './format.js';
 import type { Translate } from './format.js';
-import { needsAnalysisSetup, needsMigration, showSetupCard } from './setup.js';
+import { captureBlockedByPermission, needsAnalysisSetup, needsMigration, showSetupCard } from './setup.js';
 import type { Phase } from './types.js';
 
 const REFRESH_GLYPH = (
@@ -936,7 +940,15 @@ function importedRowCount(imported: unknown): number {
  * success, and shows a short truncated reason on failure; the analysis
  * disclosure names exactly what would leave this Mac (text-only window
  * metadata) and where it goes (the default model).
- * @param props - the translator, whether capture is already on, whether the analysis step is configured, and whether the Dayflow database still needs importing.
+ *
+ * The card also reads the macOS Screen Recording permission. When it is denied,
+ * the capture switch is not something the user can usefully turn on yet, so the
+ * card turns amber, adds the System Settings path to allow it, and swaps the
+ * capture action for its disabled blocked label; the migration import stays
+ * but its card says capture begins after the permission is allowed. A granted
+ * permission, or an unknown one the host could not probe, renders the shipped
+ * card unchanged.
+ * @param props - the translator, whether capture is already on, whether the analysis step is configured, whether the Dayflow database still needs importing, and the macOS Screen Recording permission.
  * @returns the guide card.
  */
 function FirstRunGuide(props: {
@@ -944,8 +956,14 @@ function FirstRunGuide(props: {
   captureEnabled: boolean;
   analysisConfigured: boolean;
   migrationNeeded: boolean;
+  permission: PanelCaptureStatus['permission'];
 }): ReactNode {
-  const { t, captureEnabled, analysisConfigured, migrationNeeded } = props;
+  const { t, captureEnabled, analysisConfigured, migrationNeeded, permission } = props;
+  // macOS may report Screen Recording as denied even though the profile's
+  // capture switch can be written: the button would appear to work but record
+  // nothing, so the card warns and withholds that one action. The migration
+  // import is unaffected — it reads the Dayflow database, not the screen.
+  const captureBlocked = captureBlockedByPermission(permission);
   const [state, setState] = useState<'idle' | 'pending' | 'done'>('idle');
   const [error, setError] = useState('');
   const [analysisState, setAnalysisState] = useState<'idle' | 'pending' | 'done'>('idle');
@@ -956,8 +974,10 @@ function FirstRunGuide(props: {
 
   // The host owns the profile write: the panel sends the one request and only
   // reports what came back. A failure keeps the button so the user can retry.
+  // A denied permission is the one state where there is no write to send: the
+  // switch would be written but macOS would record nothing.
   const startCapture = (): void => {
-    if (state !== 'idle') return;
+    if (captureBlocked || state !== 'idle') return;
     setState('pending');
     setError('');
     void enableNativeCapture().then(
@@ -1018,11 +1038,23 @@ function FirstRunGuide(props: {
       : t('firstRunBody');
 
   return (
-    <section className="dfp-first-run" aria-labelledby="dfp-first-run-title">
+    <section
+      className={`dfp-first-run${captureBlocked ? ' is-blocked' : ''}`}
+      aria-labelledby="dfp-first-run-title"
+    >
       <p className="dfp-first-run-title" id="dfp-first-run-title">
         {title}
       </p>
       <p className="dfp-first-run-body">{body}</p>
+      {captureBlocked && (
+        <div className="dfp-first-run-warning" role="alert">
+          <p className="dfp-first-run-warning-title">{t('firstRunPermissionTitle')}</p>
+          <p className="dfp-first-run-warning-body">{t('firstRunPermissionBody')}</p>
+          {migrationNeeded && (
+            <p className="dfp-first-run-warning-body">{t('migrationPermissionNote')}</p>
+          )}
+        </div>
+      )}
       {!migrationNeeded && (
         <ol className="dfp-first-run-steps">
           <li className="dfp-first-run-step">{t('firstRunStepPermission')}</li>
@@ -1063,6 +1095,13 @@ function FirstRunGuide(props: {
             <p className="dfp-first-run-result" role="status">
               {t('firstRunEnabled')}
             </p>
+          ) : captureBlocked ? (
+            // The action stays on screen so the card does not silently lose its
+            // step, but it is disabled and says why: the permission, not the
+            // profile switch, is what has to change first.
+            <button type="button" className="dfp-first-run-action" disabled>
+              {t('firstRunPermissionButton')}
+            </button>
           ) : (
             <button type="button" className="dfp-first-run-action" onClick={startCapture} disabled={state === 'pending'}>
               {state === 'pending' ? t('firstRunEnabling') : t('firstRunStartCapture')}
@@ -1777,6 +1816,7 @@ export function InsightsPanel({ loadInsights, t }: InsightsPanelProps): ReactNod
           captureEnabled={captureStatus.enabled}
           analysisConfigured={!analysisNeedsSetup}
           migrationNeeded={migrationNeeded}
+          permission={captureStatus.permission}
         />
       )}
 
