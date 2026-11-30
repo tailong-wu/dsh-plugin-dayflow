@@ -23,7 +23,7 @@
 > `analysis.models` 列表，D2 的 A 基线）折叠进 cutover 机制，`v0.11.1`/`v0.11.2` 增加 first-run
 > 两键设置、权限感知提示与现有 Dayflow 用户的一键迁移（导入历史、切换 owned、开启 capture）。
 > capture 已启用且没有 Dayflow 数据库时 source 自动为 `owned`；面板显示 backend 与 first-run
-> 状态；迁移与分析动作均可一键完成——21 条 host Fetch 路由、text-only；在你点击前 capture 与
+> 状态；迁移与分析动作均可一键完成——22 条 host Fetch 路由、text-only；在你点击前 capture 与
 > consent 仍关闭。图像 admit（D11）仍 open；真实一周验证与 `1.0.0` 随后。请从源码 checkout
 > 安装；详见 [CHANGELOG.md](CHANGELOG.md) 与 [docs/ROADMAP.md](docs/ROADMAP.md)。
 
@@ -44,7 +44,7 @@ Dayflow 只看屏幕：前台是哪个应用或网站、上面有什么、持续
   `journal_memory`、`journal_reflection` 和 6 个编辑工具。全表 → [docs/TOOLS.md](docs/TOOLS.md)。
 - **8 个技能**：`dayflow`、`onboarding`、`standup`、`weekly-review`、`review-queue`、`long-task`、`memory`、`reflection`。
 - **可选 Web 面板**：月历分段圆环、周泳道、日视图，以及 **Journal insights（洞察）** 视图；只有一个头部按钮、
-  一个标签页和 21 条 host Fetch 路由。月视图与周泳道也会标出用户自己设置的当日目标（day goal）与回顾标记
+  一个标签页和 22 条 host Fetch 路由。月视图与周泳道也会标出用户自己设置的当日目标（day goal）与回顾标记
   （review ratings）——只读，与日视图显示的是同一份记录，不新增请求或路由。回顾队列可在面板里直接决定，
   任务 session 可直接关联或解绑，无需 agent turn。细节 → [docs/PANEL.md](docs/PANEL.md)。
 - **快速记录**：三条斜杠命令（`/dayflow-task`、`/dayflow-remember`、`/dayflow-reflect`），洞察视图里的内联添加行，
@@ -144,7 +144,7 @@ profile 也可以把入口整个关掉。
 ![dsh 右侧栏中的 Dayflow 月历](docs/panel.zh.png)
 
 - 从对话头部的 **Dayflow** 按钮打开，头部空间不够时收成图标；所有内容都是同一个面板标签页里的视图。
-- **21 条 host Fetch 路由**支撑这些视图：月、周、日、洞察、启用探测和图标，加上三条内联添加、
+- **22 条 host Fetch 路由**支撑这些视图：月、周、日、洞察、启用探测和图标，加上三条内联添加、
   历史扫描与关联、回顾决定与任务 session 的 attach/detach、采集状态与暂停，以及 analysis 与
   automation 状态行。面板自己从不直接访问数据库。
 - **不会把缺失数据画成零活动**：没有录屏的日期画淡点线，有录屏但无活动的日期画浅色轨道，
@@ -154,7 +154,7 @@ profile 也可以把入口整个关掉。
   反思块都支持内联添加，回顾队列与任务 session 则可在面板内就地决定/解绑，不需要 agent turn。视图还能
   阅读已保存的 day/week **briefs**：折叠行展开就是正文，周 brief 的记忆健康摘要也在正文内；以及最近的
   **收盘记录**（定时日收盘、周收盘和每周检查的状态、尝试次数与错误），全部只读，仍然只有一个标签页、
-  一个头部按钮和 21 条 host Fetch 路由。
+  一个头部按钮和 22 条 host Fetch 路由。
 
 ![面板中展开的一天](docs/day.zh.png)
 
@@ -301,7 +301,7 @@ capture/analysis/automation 配置块见 [docs/CONFIGURATION.md](docs/CONFIGURAT
 ```sh
 npm install
 npm run build                # TypeScript → lib/，以及 client bundle
-npm test                     # 构建、类型检查并运行 635 个测试
+npm test                     # 构建、类型检查并运行 657 个测试
 npm run typecheck            # 同时类型检查源码与测试
 npm run smoke                # 读取本机真实 Dayflow 数据库
 npm run native:smoke         # 只测采集 provider，不写入任何数据

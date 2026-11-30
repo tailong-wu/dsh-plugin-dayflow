@@ -6,6 +6,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **Day-goal editing entry (0.12.0, in progress — not tagged).** The day view's
+  goal card gains **Set goal**/**Edit goal**: focus minutes, an optional
+  distraction limit, and the day's focus/distraction categories, saved through a
+  new `POST /api/dayflow/goals` (the 22nd host Fetch route). On the owned backend
+  the goal and its category rows are written natively in one transaction, with
+  the manual row taking precedence over imported data so a re-import cannot
+  overwrite a goal set in the panel; on the Dayflow backend the bridge path and
+  its **Allow edits** gate are unchanged. The suite measures **657/657** at this
+  revision; typecheck, build, and `check:package` are green. No schema, command,
+  tool, skill, or privacy-default change.
+
 ## [0.11.2] - 2026-11-30
 
 The install-ready follow-up: the first-run card now explains a denied Screen

@@ -8,9 +8,10 @@
 > **plus the permission-aware first-run card, its Open System Settings deep
 > link, and the migration smoke tooling** — the card refuses a capture switch
 > macOS cannot honour and names the pane that can, and the operator check makes
-> the one-click import repeatable before it is trusted. The tag order is
-> **`v0.11.0` (23rd), `v0.11.1` (24th), `v0.11.2` (25th), `v1.0.0` (26th)** —
-> there is no `v0.10.0`. **The `v0.11.2` cut belongs to this round:** package
+> the one-click import repeatable before it is trusted. The tag order at this
+> cut is **`v0.11.0` (23rd), `v0.11.1` (24th), `v0.11.2` (25th)** — there is no
+> `v0.10.0`; the planned `0.12.x` panel-entry line then inserts the **26th–28th**
+> cuts before the real week, so **`v1.0.0` is planned as the 29th** (§0.12.x). **The `v0.11.2` cut belongs to this round:** package
 > version **0.11.2**, an annotated tag **`v0.11.2`** and a GitHub Release
 > **Latest**; the release commit and annotated tag are the lead's cut in this
 > round and their hashes are not pre-written here. **The `v0.11.1` cut is the
@@ -208,8 +209,38 @@
 > [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §0.11.0 post-tag feature 3 (operator
 > validation) and §3's 0.11.2 section.
 >
-> **What is next, in order.** **The owner's real week on the tagged `v0.11.2`
-> install-ready follow-up tree** — an installed profile with the Dayflow app
+> **A third finding plans a follow-on line: the panel-entry completion line.**
+> Reading the installed replacement against the app it replaces, the owner found
+> **three daily entries the app has and the replacement does not** — **goal
+> setting** (the app sets a day's focus goal; the panel's goal card is read-only
+> and the owned backend has no native goal write), **card review/edit** (the app
+> edits and deletes activity cards; the owned backend has no native card write
+> and the panel has no control), and **storage management** (frames live in
+> `$DSH_HOME/dayflow/frames` under `capture.keepFramesDays`, but the panel
+> exposes only `frames_today` — no count, size, path, retention readout, or
+> clean-up). They are **replacement-parity gaps, not features**: D10's claim is
+> that the installed plugin replaces the app, and the owned backend — the
+> install-and-replace default path — has no app and no bridge to fall back on.
+> The line is **planned** as **0.12.0 goal setting**, **0.12.1 card
+> review/edit**, and **0.12.2 storage management**, each a native owned write
+> plus its panel entry and its own tag, in
+> [`PATCH_PLAN_0.12.md`](PATCH_PLAN_0.12.md): route set **21 → 22 → 23 → 25**,
+> schema **v10** throughout, tools/commands/skills **23/5/8** unchanged, one
+> entry and three views, no privacy default moved, and **text-only** (D11 is
+> closed for this line in the text-only sense — not reopened; the image line's
+> `0.12.0` candidate label in
+> [`DECISION_BRIEFS.md`](DECISION_BRIEFS.md) is a placeholder, and this line
+> assigns `0.12.x` to replacement parity). **Nothing on it is committed, tagged,
+> or landed**, no `0.12.x` tag hash or test count is pre-written, `v0.11.2`
+> remains Latest until the `v0.12.0` cut, and **the real week moves to the tree
+> that carries the three entries** (§0.12.x).
+>
+> **What is next, in order.** **The `0.12.x` line first** — the three panel
+> entries the install-and-replace review found missing, planned in
+> [`PATCH_PLAN_0.12.md`](PATCH_PLAN_0.12.md) and **not tagged or landed** — and
+> **then the owner's real week on the tree that carries them**, the `v0.12.2`
+> tree (`v0.11.2` keeps its record and remains Latest until the `v0.12.0` cut):
+> an installed profile with the Dayflow app
 > migrated (or, on the fresh-install route, with the Dayflow database absent from
 > that profile's view), the first-run/migration walkthrough recorded (including
 > the permission-denied card and its **Open System Settings** link), and zero
@@ -217,12 +248,15 @@
 > [`OWNER_DECISIONS.md`](OWNER_DECISIONS.md), and the only gate before release.
 > The week's owner-facing manual and sign-off are
 > [`REAL_WEEK.md`](REAL_WEEK.md); its completion —
-> **"REAL_WEEK.md completed on v0.11.2 with 7 PASS days"** — is the 1.0.0 gate.
+> **"REAL_WEEK.md completed on the `v0.12.2` tree with 7 PASS days"** (the
+> manual's sign-off tree is updated in the 0.12.2 patch) — is the 1.0.0 gate.
 > It is the real-capture validation the plan used to call 0.11.1, now an
-> activity on the tag rather than another patch: a blocking finding during the
-> week would produce **0.11.3** (the 26th tag) and re-validation, shifting 1.0.0
-> to the 27th; with no blocking finding **1.0.0 — the replacement release** is
-> the **26th** tag, cut only after that week's PASS; its gate set is unchanged
+> activity on the tree rather than another patch (no seven-day window has been
+> spent on `v0.11.2`, so the move costs no validated days): a blocking finding
+> during the week would produce **`v0.12.3`** (the 29th tag) and re-validation,
+> shifting 1.0.0 to the 30th; with no blocking finding **1.0.0 — the replacement
+> release** is the **29th** tag (the 26th–28th are the three `0.12.x` cuts), cut
+> only after that week's PASS; its gate set is unchanged
 > (text-only, capture opt-in, runs inside the DSH host, Dayflow optional and
 > imported explicitly). **D7 is
 > answered `yes` but nothing is published**: the registry still answers **404**
@@ -248,12 +282,15 @@
 > with all seven tags released, and 0.7.0 (`v0.7.0`, `45a7e42`) remains the phase
 > baseline. Phase 4 was **rehearsed only** before this line — the fixture chain
 > is **20/20** in [`CUTOVER_REHEARSAL.md`](CUTOVER_REHEARSAL.md) and
-> `npm run rehearsal`; the **real** week now runs on the install-ready
-> `v0.11.2` tag, and no `source: owned`
+> `npm run rehearsal`; the **real** week is planned for the `0.12.x` tree that
+> carries the panel entries (§0.12.x; `v0.11.2` keeps its record), and no
+> `source: owned`
 > default was flipped in a tagged tree before `v0.11.0`.
 >
-> **What remains after this line:** the owned-journal write path (the editing
-> tools still go through Dayflow), the `dsh dayflow import` CLI (queued after
+> **What remains after this line:** the owned-journal write path — the planned
+> `0.12.x` line's native goal and card writes take the two daily acts (not
+> landed), while the category store stays bridge-only — the `dsh dayflow import`
+> CLI (queued after
 > 1.0.0, [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §4.Q5), the `review.cards`
 > switch (the plugin never had a card stack, so the switch has no surface), task
 > tagging from the summarization prompt, automatic activity attribution, goal
@@ -272,7 +309,13 @@
 > permission-aware first-run card (fix 4), its **Open System Settings** deep link
 > (fix 4a), and the migration smoke tooling, with the counts re-measured on that
 > tree (**635** tests, **21** routes, schema v10) and the next step restated as
-> the owner's real week **on `v0.11.2`**, then 1.0.0 as the 26th tag.
+> the owner's real week **on `v0.11.2`**, then 1.0.0 as the 26th tag; **then a
+> planning round records the owner's install-and-replace finding and plans the
+> `0.12.x` panel-entry line** — goal setting (**0.12.0**), card review/edit
+> (**0.12.1**), and storage management (**0.12.2**), each a native owned write
+> plus its panel entry, **none committed or tagged**, route set **21 → 25**,
+> schema v10, no privacy default moved, and the real week moved to the `v0.12.2`
+> tree with 1.0.0 the **29th** tag (§0.12.x).
 > The 0.10.0 record stays frozen in
 > [`PATCH_PLAN_0.10.md`](PATCH_PLAN_0.10.md) and §0.10.x below. **The two
 > post-tag first-run bugfixes are recorded with their own trees** — both
@@ -1249,8 +1292,9 @@ tagged**, the smoke PASS is recorded, and the cutover mechanics ship beside the
 analysis work), the **install-ready `v0.11.1`** (24th; the two post-tag
 first-run fixes and the existing-Dayflow migration onboarding), and the
 **install-ready follow-up `v0.11.2`** (25th; fix 4, fix 4a, and the migration
-smoke tooling) — the owner's real week on `v0.11.2` and **1.0.0** (the 26th tag)
-remain after it, not released;
+smoke tooling) — the planned `0.12.x` panel-entry line (§0.12.x), the owner's
+real week on the `v0.12.2` tree, and **1.0.0** (the 29th tag) remain after it,
+not released;
 the decisions and their current status are on
 [`OWNER_DECISIONS.md`](OWNER_DECISIONS.md).
 
@@ -1491,13 +1535,14 @@ answered, but **D2 vision-capable entries and D11** are not), the Phase 4
 `source: owned` cutover (**D10** plus a real captured week — since 2026-11-30
 that work is the planned 1.0.x cutover line, not this one), D2's **B**
 (fallback) and **C** (custom `baseURL`) forms, the `dsh dayflow import` CLI
-(queued after 1.0.0), the owned-journal write path, and the **npm publish
-execution** itself (a separate owner-confirmed step, see the plan §4). The
-remaining 1.0.0 gates are the cutover line's: the real week on `v0.11.2`, with D11
-open but off the text-only line and D2's option A sufficient for the analysed
-week.
+(queued after 1.0.0), the owned-journal write path (the planned 0.12.x line
+takes goals and card edits; the category store stays bridge-only), and the **npm
+publish execution** itself (a separate owner-confirmed step, see the plan §4).
+The remaining 1.0.0 gates are the cutover line's: the real week on the `v0.12.x`
+tree (the planned `v0.12.2` tree), with D11 open but off the text-only line and
+D2's option A sufficient for the analysed week.
 
-## 1.0.x iterations — the cutover line (`v0.11.0` 23rd, the install-ready `v0.11.1` 24th, and the install-ready follow-up `v0.11.2` 25th cut in this release round; the real week on `v0.11.2`, then 1.0.0 planned)
+## 1.0.x iterations — the cutover line (`v0.11.0` 23rd, the install-ready `v0.11.1` 24th, and the install-ready follow-up `v0.11.2` 25th cut in this release round; the real week on the `0.12.x` tree [plan §0.12.x], then 1.0.0 planned as the 29th tag)
 
 **The line is open by the owner's goal; `v0.11.0` (23rd), the install-ready
 `v0.11.1` (24th), and the install-ready follow-up `v0.11.2` (25th) are cut in
@@ -1525,6 +1570,19 @@ setup ship with the cutover mechanics in `v0.11.0` (the fold is the recorded
 lead decision of [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §7; the tag order is
 `v0.11.0` 23rd → `v0.11.1` 24th → `v0.11.2` 25th → `v1.0.0` 26th, with no
 `v0.10.0`).
+
+**The validation tree moves with the panel-entry line (§0.12.x): the week runs
+on the `v0.12.2` tree, not on `v0.11.2`, and `v1.0.0` is the 29th tag.** No
+seven-day window has been spent on `v0.11.2`, so the move costs no validated
+days: the owner's install-and-replace review found three panel entries the
+replacement lacks (goal setting, card review/edit, storage management) and the
+replacement the week validates must carry them, so **0.12.0/0.12.1/0.12.2 (the
+26th–28th tags) are planned before the week**, and the `v0.11.3` contingency
+named below is superseded by **`v0.12.3`** (the 29th tag, with 1.0.0 then the
+30th). The paragraphs and rows below keep the release round's record as
+written; their validation-tree and tag arithmetic wording is superseded by this
+paragraph and by §0.12.x.
+
 **`v0.11.1` was cut earlier in the same round as the 24th tag — the install-ready
 tag** that puts the two first-run fixes and the existing-Dayflow migration
 onboarding into a tagged tree (below), because the owner's real week has to run
@@ -1771,9 +1829,9 @@ validation) and §3's 0.11.2 section.
 | --- | --- | --- | --- |
 | 0.11.0 | Cutover mechanics: `source: owned` auto-selected for a capture-enabled profile with no Dayflow database (an explicit `source` still wins, a present database keeps `dayflow`, a non-capturing profile is unchanged), the three additive capture-status fields (`source`, `dayflow_database_present`, `first_run`), the panel's source segment, the first-run guide **and its two setup actions** (`POST /api/dayflow/capture/enable`, the 19th route, and `POST /api/dayflow/analysis/setup`, the 20th), docs and tests; schema **v10**, commands/tools/skills unchanged, capture/consent defaults unchanged, route set **18 → 20** (two `POST`s) | Native port Phase 4 mechanics | **landed — cut at `v0.11.0` in this release round (the 23rd tag and Release).** It includes the folded 0.10.0 scope (cloud analysis + multi-model selection, option A, provider setup) as well as the cutover mechanics; the tree measures **610** tests / **20** routes / schema v10, and the recorded provider-level real-cloud smoke PASS meets the release gate; no npm publish (separate owner-confirmed step). **The two post-tag client-only first-run fixes and the post-tag feature (feature 3) are not in this tag** (no route/schema/default change; the tagged `v0.11.0` tree keeps both bugs and its 20 routes — [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §0.11.0 post-tag fixes 1–2 and post-tag feature 3): fix 1 keeps the card after its own capture action, fix 2 opens the panel on **insights** on a first run so the card is on screen, and feature 3 is the existing-Dayflow migration onboarding (the **21st** route `POST /api/dayflow/setup/migrate`, 9 `GET` + 12 `POST`, the three additive capture-status fields, and the migration card). All three are **cut in the `v0.11.1` row below** |
 | 0.11.1 | **Install-ready hotfix**: the two post-tag first-run fixes (card visibility after its own action; insights auto-open on a first run) and the existing-Dayflow migration onboarding (the **21st** route `POST /api/dayflow/setup/migrate`, 20 → 21, 9 `GET` + 12 `POST`; the three additive capture-status fields `owned_journal_present` / `owned_activity_count` / `migration_needed`; the **Replace the Dayflow app** card that imports read-only and idempotently and writes `source: owned` + `capture.enabled: true` in one edit); no schema, command, tool, skill, entry point, privacy default, or persisted-state change; **631/631** tests, typecheck/build/`check:package` green | Native port Phase 4 (install-ready cut) | **cut earlier in this release round — the 24th tag and GitHub Release, Latest until the `v0.11.2` cut.** It was the **install-and-replace installable version**: the first tag whose install carries the fixed two-step first-run walkthrough and the one-click move off the Dayflow app. The follow-up row below supersedes it as the validation tree. The release gate is the folded 0.10.0 scope's recorded provider-level real-cloud smoke PASS (no key; the record may be re-run on the release commit); no npm publish (registry 404, no login — separate owner-confirmed step) |
-| 0.11.2 | **Install-ready follow-up**: fix 4 (permission-aware first-run card — a `denied` Screen Recording permission turns the card amber, names the System Settings path and **DeepSeek Harness** to allow, and renders **Start native capture** disabled as **Screen Recording permission is off** / **屏幕录制权限未开启**, with the click guarded; `granted`/`unknown` keep the shipped card and the migration import stays usable), fix 4a (**Open System Settings** / **打开系统设置** anchor to `x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture`, a browser navigation with no route or fetch), and the migration smoke tooling (`scripts/migration-smoke.mjs` read-only into a temporary journal with a `MIGRATION SMOKE PASS`/`FAIL` verdict + `docs/MIGRATION.md`); **no** route (still 21), schema, default, command, tool, skill, entry point, or persisted-state change; **635/635** tests, typecheck/build/`check:package` green | Native port Phase 4 (install-ready follow-up) | **cut in this release round — the 25th tag and GitHub Release, Latest from the cut.** It is the **install-and-replace installable version** and the tree the owner's real week validates: **635/635** tests, **21** routes, schema v10; the recorded provider-level real-cloud smoke PASS (no key; the record may be re-run on the release commit) is the release gate; no npm publish (registry 404, no login). The `v0.11.1` tag keeps its own 631/631 / 21-route record; a blocking finding during the real week is the only thing that adds `v0.11.3` (26th), shifting `v1.0.0` to the 27th |
-| (real week on `v0.11.2`) | **Real-capture validation** (the former 0.11.1 patch, now an activity on the tag): the owner's real week on the tagged `v0.11.2` install-ready follow-up tree — an installed profile with the Dayflow app migrated through the panel's **Import Dayflow history and switch** card (or, on the fresh-install route, a throwaway profile with the Dayflow database absent: `databasePath` pointed at a nonexistent path, or the app's support directory moved aside with a backup — never deleted), zero data loss across restarts, the first-run/migration walkthrough recorded (including the permission-denied card and its **Open System Settings** link), the `journal_import` path exercised, docs; code frozen at the tag, blocking fixes before PASS. **The manual and the sign-off are [`REAL_WEEK.md`](REAL_WEEK.md)** (prerequisites, Day 0 switch, Day 1–7 table, restarts, data integrity, rollback drill) | Native port Phase 4 acceptance / 1.0.0 prerequisite | **not a tag of its own** — the week runs on `v0.11.2`; its completion, **"REAL_WEEK.md completed on `v0.11.2` with 7 PASS days"**, is the 1.0.0 gate; a blocking finding during it produces **`v0.11.3`** (the 26th tag) and a re-validated window, shifting `v1.0.0` to the 27th |
-| 1.0.0 | Replacement release: the first release whose fresh-install story is "the plugin owns the journal", with honest text-only / capture-opt-in / explicit one-click-migration copy; a release commit only (no functional diff from `v0.11.2`), npm publication only as a separate owner-confirmed step | The owner's 2026-11-30 replacement goal | **planned** — cut only after **"REAL_WEEK.md completed on v0.11.2 with 7 PASS days"** ([`REAL_WEEK.md`](REAL_WEEK.md)); the **26th** tag (the 27th if a blocking fix needed `v0.11.3`); not cut |
+| 0.11.2 | **Install-ready follow-up**: fix 4 (permission-aware first-run card — a `denied` Screen Recording permission turns the card amber, names the System Settings path and **DeepSeek Harness** to allow, and renders **Start native capture** disabled as **Screen Recording permission is off** / **屏幕录制权限未开启**, with the click guarded; `granted`/`unknown` keep the shipped card and the migration import stays usable), fix 4a (**Open System Settings** / **打开系统设置** anchor to `x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture`, a browser navigation with no route or fetch), and the migration smoke tooling (`scripts/migration-smoke.mjs` read-only into a temporary journal with a `MIGRATION SMOKE PASS`/`FAIL` verdict + `docs/MIGRATION.md`); **no** route (still 21), schema, default, command, tool, skill, entry point, or persisted-state change; **635/635** tests, typecheck/build/`check:package` green | Native port Phase 4 (install-ready follow-up) | **cut in this release round — the 25th tag and GitHub Release, Latest from the cut.** It is the **install-and-replace installable version** at the release round: **635/635** tests, **21** routes, schema v10; the recorded provider-level real-cloud smoke PASS (no key; the record may be re-run on the release commit) is the release gate; no npm publish (registry 404, no login). The `v0.11.1` tag keeps its own 631/631 / 21-route record. **Its validation-tree and `v0.11.3` wording is superseded by the paragraph above and by §0.12.x**: the week is planned for the `v0.12.2` tree, and a blocking finding adds `v0.12.3` (the 29th tag, with `v1.0.0` then the 30th) |
+| (real week on the `0.12.x` tree; formerly `v0.11.2`) | **Real-capture validation** (the former 0.11.1 patch, now an activity on the tag): the owner's real week on the tagged `v0.11.2` install-ready follow-up tree — an installed profile with the Dayflow app migrated through the panel's **Import Dayflow history and switch** card (or, on the fresh-install route, a throwaway profile with the Dayflow database absent: `databasePath` pointed at a nonexistent path, or the app's support directory moved aside with a backup — never deleted), zero data loss across restarts, the first-run/migration walkthrough recorded (including the permission-denied card and its **Open System Settings** link), the `journal_import` path exercised, docs; code frozen at the tag, blocking fixes before PASS. **The manual and the sign-off are [`REAL_WEEK.md`](REAL_WEEK.md)** (prerequisites, Day 0 switch, Day 1–7 table, restarts, data integrity, rollback drill) | Native port Phase 4 acceptance / 1.0.0 prerequisite | **not a tag of its own** — planned to run on the `v0.12.2` tree, which carries the panel-entry completion (§0.12.x); the earlier `v0.11.2` assignment is superseded **before any week ran**, so no validated days are lost. Its completion, **"REAL_WEEK.md completed on the `v0.12.2` tree with 7 PASS days"**, is the 1.0.0 gate; a blocking finding during it produces **`v0.12.3`** (the 29th tag) and a re-validated window, shifting `v1.0.0` to the 30th |
+| 1.0.0 | Replacement release: the first release whose fresh-install story is "the plugin owns the journal", with honest text-only / capture-opt-in / explicit one-click-migration copy; a release commit only (no functional diff from `v0.11.2`), npm publication only as a separate owner-confirmed step | The owner's 2026-11-30 replacement goal | **planned** — cut only after **"REAL_WEEK.md completed on the `v0.12.2` tree with 7 PASS days"** ([`REAL_WEEK.md`](REAL_WEEK.md)); the **29th** tag (the 26th–28th are the three `0.12.x` cuts; the 30th if a blocking fix needed `v0.12.3`); not cut |
 
 Order rationale: 0.11.0 goes first because the flip is small and config-only,
 but it must be **visible** (the panel names the active source and the first-run
@@ -1824,14 +1882,139 @@ The replacement runs inside the
 DSH host, so capture stops when the host stops; that limitation is stated, not
 hidden.
 
+## 0.12.x iterations — the panel-entry completion line (`0.12.0`/`0.12.1`/`0.12.2` planned, none committed or tagged; the real week on the `v0.12.2` tree, then 1.0.0 as the 29th tag)
+
+**The line is planned, not started, and it is a parity line rather than a new
+product line.** The owner's 2026-11-30 goal **"装上即取代 Dayflow app"** — *installed, it
+replaces the Dayflow app* — answered **D10** and produced the 1.0.x cutover line
+(`v0.11.0` 23rd, the install-ready `v0.11.1` 24th, the install-ready follow-up
+`v0.11.2` 25th). Reading the installed replacement against the app it replaces,
+the owner then found **three daily entries the app has and the replacement does
+not**: **goal setting** (the app sets a day's focus goal with a distraction
+budget and focus/distraction category lists; the panel's goal card is read-only
+and the owned backend has no native goal write — `dayflow_set_goal` goes through
+the Dayflow write bridge, needs the app running, and needs its "Allow edits"
+switch), **card review/edit** (the app changes a card's title/category and
+deletes a card with its observations; the owned backend's only *card* writes
+are that same bridge, and the panel tells every owned day
+`edits_enabled: false` with no per-card control), and **storage management** (frames live in
+`$DSH_HOME/dayflow/frames` under `capture.keepFramesDays`, but the panel exposes
+only `frames_today` — no total count, size, oldest/newest frame, path, retention
+readout, last sweep, or clean-up). **These are replacement-parity gaps, not
+features.** The install-and-replace default path is the owned backend (a
+capture-enabled profile with no Dayflow database resolves `source: owned`), so a
+replacement that only edits through the app sends the user back to the app for
+three daily acts — and on a Mac where the app is uninstalled, it cannot edit at
+all. The line's execution plan — decisions, file-level scope, wire contracts,
+acceptance at the assertion level, the route budget, risks, rollback, and tag
+order — is [`PATCH_PLAN_0.12.md`](PATCH_PLAN_0.12.md).
+
+**The line is three single-theme patches, one per entry, each a native owned
+write plus its panel entry, and each its own release commit, annotated tag, and
+GitHub Release.** **0.12.0 — goal setting**: a `src/goals.ts` store writes the
+owned `goals` / `goal_categories` rows (manual source so an import cannot
+displace a panel-set goal; the owned read gains a manual-row preference), a
+**22nd** route `POST /api/dayflow/goals` (21 → 22, **9** `GET` + **13** `POST`)
+accepts the goal body, and the day view's goal card gains an inline edit form
+(focus minutes, distraction limit, focus/distraction categories) plus a set-goal
+empty state; the dayflow backend keeps the shipped bridge `goal_set` and its
+"Allow edits" gate, and `dayflow_set_goal` becomes dual-backend. **0.12.1 — card
+review/edit**: a `src/activities.ts` store updates a card's title/category and
+soft-deletes a card with its observations, a **23rd** route
+`POST /api/dayflow/activities` (22 → 23, 9 `GET` + 14 `POST`, body action
+`update` or `delete`, delete demands `confirm: true`) serves both, the day view
+gains per-card edit and inline-confirmed delete, and the owned day payload
+reports `edits_enabled: true` (there is no app switch to consult); the patch also
+adds local-edit/local-delete markers and an importer skip rule so a repeat
+`journal_import` or migration re-run cannot overwrite a user's card edit or
+resurrect a deleted card; the two editing tools become dual-backend.
+**0.12.2 — storage management**: a `src/storage.ts` read model reports the
+plugin's own frames (count, bytes, day count, oldest/newest, the frames
+directory, `capture.keepFramesDays` / `capture.retentionCheckMinutes`, the last
+sweep, today's native count) and prunes them, exposed as a **24th** route
+`GET /api/dayflow/storage` (10 `GET`) and a **25th** route
+`POST /api/dayflow/storage/prune` (10 `GET` + 15 `POST`) with two explicit modes —
+retention window (never younger than the engine's one-day floor) or everything —
+mandatory `confirm: true`, path containment, and the journal rows kept; Journal
+insights gains a storage section under the capture strip. **No schema change:
+the journal stays v10** through all three (every write uses existing tables), the
+tool/command/skill counts stay **23 / 5 / 8** (the editing tools become
+dual-backend, nothing is added), the panel keeps **one entry and three views**
+(the storage surface is a section), and **no privacy default moves** — capture
+stays opt-in, analysis consent stays `none` by default, and the line stays
+**text-only** (D11 is not reopened by it; no attachment peer, `includeImages`, or
+`privacy_apps` is added, and the `0.12.0` *candidate* label the image line
+carries in [`DECISION_BRIEFS.md`](DECISION_BRIEFS.md) §2.6/§5 is a placeholder,
+not a reservation — that page says the version is assigned when a line opens,
+and this line assigns `0.12.x` to replacement parity).
+
+| Patch | Theme | Roadmap item | Status |
+| --- | --- | --- | --- |
+| 0.12.0 | **Goal setting entry**: the day's goal becomes editable in the panel and native on the owned backend — a new `src/goals.ts` store writes the owned `goals` / `goal_categories` rows with replace semantics, a manual `source_id` so a later import cannot displace a panel-set goal, and a read-preference fix that prefers manual rows; `POST /api/dayflow/goals` (**22nd** route, 21 → 22, 9 `GET` + 13 `POST`) validates the body (`focus_minutes` required 0–1440, optional `distraction_limit_minutes`, optional focus/distraction category name lists, date defaulting to the current Dayflow day) and writes the owned journal natively when the backend is owned, while the dayflow backend keeps the shipped bridge `goal_set` with the "Allow edits" gate (an edits-off profile answers the edits instruction as JSON `{ error }`); the day view's goal card gains an inline edit form (prefilled focus minutes / distraction limit / focus and distraction category chips) and an empty-state set-goal action, bilingual and without a new view or mount-time fetch; `dayflow_set_goal` becomes dual-backend. No schema, tool, command, skill, or view change | Replacement parity for the app's daily focus goal (D10, 2026-11-30) | **planned — not implemented and not tagged.** The plan is [`PATCH_PLAN_0.12.md`](PATCH_PLAN_0.12.md) §3.2; the cut records its own route/test counts (no count or hash is pre-written). It is the first native owned write of the line, so it proves the store + route + dual-backend + inline-form pattern on a non-destructive act |
+| 0.12.1 | **Card review/edit entry**: an owned profile can change a card's title/category and delete a card from the panel with no Dayflow app, and the change survives a later import — a new `src/activities.ts` store updates the `activities` row in place (title ≤ 200 chars, category ≤ 80 chars) and soft-deletes the card and its observations, both stamping `_local_edit` / `_local_deleted` markers into `payload_json`; `POST /api/dayflow/activities` (**23rd** route, 22 → 23, 9 `GET` + 14 `POST`) takes action `update` or `delete` (delete demands `confirm: true`; invalid or missing fields answer `400`, a missing/soft-deleted id `404`) and uses the bridge for the dayflow backend (edits-off answers the JSON `{ error }`); the importer's activity update path skips rows carrying the markers; the day view gains per-card edit (title input + category select from the day's categories) and inline-confirmed delete, and the owned day payload reports `edits_enabled: true`; the two editing tools become dual-backend. No schema change; the category tools stay bridge-only | Replacement parity for the app's card review/edit (D10, 2026-11-30) | **planned — not implemented and not tagged.** The plan is [`PATCH_PLAN_0.12.md`](PATCH_PLAN_0.12.md) §3.3; its import-consistency rule is part of the patch, not a follow-up. The cut records its own route/test counts |
+| 0.12.2 | **Storage management entry**: the panel shows and prunes the plugin's own frame storage — a new `src/storage.ts` read model (frames on disk, total bytes, day directories, oldest/newest frame, the frames directory, `capture.keepFramesDays` / `capture.retentionCheckMinutes`, the last sweep, today's native count, native-only journal rows) and a prune (retention window at the engine's one-day floor, or everything) that deletes only inside the plugin's frames directory, keeps the journal rows and clears their `file_path`, and never touches `~/Library/Application Support/Dayflow`; `GET /api/dayflow/storage` (**24th** route, lazily fetched, not on the mount-time capture-status probe) and `POST /api/dayflow/storage/prune` (**25th** route, 10 `GET` + 15 `POST`, modes `retention` / `all`, mandatory `confirm: true`, filesystem failure `503`); Journal insights gains a storage section (counts, size, oldest/newest, path, retention, last sweep) with two inline-confirmed clean-up choices and result copy that says the deletion cannot be undone; `capture.keepFramesDays` stays a profile edit in this patch. No schema, config default, or other-route change | Replacement parity for the app's storage management (D10, 2026-11-30) | **planned — not implemented and not tagged.** The plan is [`PATCH_PLAN_0.12.md`](PATCH_PLAN_0.12.md) §3.4; the line's only irreversible act is here, so it ships last and its cut records the route/test counts |
+| (real week on the `0.12.x` tree; formerly `v0.11.2`) | **Real-capture validation** (the activity that gates 1.0.0, now on the tree that carries the three entries): the owner's real week on the tagged `v0.12.2` tree — an installed profile with the Dayflow app migrated through the panel's **Import Dayflow history and switch** card (or the fresh-install route with the app absent), zero data loss across restarts, the first-run/migration walkthrough recorded, the `journal_import` path exercised, and the new entries checked: setting a goal, editing and deleting a card, reading and pruning storage. Code frozen at the tag, blocking fixes before PASS. **The manual and sign-off are [`REAL_WEEK.md`](REAL_WEEK.md)**, whose tree name and Day 1–7 table are updated in the 0.12.2 patch | Native port Phase 4 acceptance / 1.0.0 prerequisite | **not a tag of its own** — planned to run on `v0.12.2`; the earlier `v0.11.2` assignment is superseded **before any week ran** (no validated days are lost), because the validated replacement must carry the panel-entry completion. Its completion — **"REAL_WEEK.md completed on the `v0.12.2` tree with 7 PASS days"** — is the 1.0.0 gate; a blocking finding during it produces **`v0.12.3`** (the 29th tag) and a re-validated window, shifting `v1.0.0` to the 30th |
+| 1.0.0 | Replacement release: the first release whose fresh-install story is "the plugin owns the journal" **and its panel does the app's three daily acts natively** (goals, card review/edit, storage), with honest text-only / capture-opt-in / explicit one-click-migration copy; a release commit only (no functional diff from `v0.12.2`), npm publication only as a separate owner-confirmed step | The owner's 2026-11-30 replacement goal | **planned** — cut only after **"REAL_WEEK.md completed on the `v0.12.2` tree with 7 PASS days"** ([`REAL_WEEK.md`](REAL_WEEK.md)); the **29th** tag (the 30th if a blocking fix needed `v0.12.3`); not cut |
+
+Order rationale: **0.12.0 first** because it is the smallest native owned write
+and it proves the whole pattern the other two reuse — a store module, a route
+with a dual backend, the "Allow edits" gate preserved for dayflow, and an inline
+panel form — on a **non-destructive** act; it also closes the most frequently
+used of the three entries (a goal is set each morning, a card is corrected less
+often). **0.12.1 second** because card review is the entry with the one real
+data-consistency constraint: native edits must agree with the importer, so the
+patch carries the marker plus skip rule and the first destructive act, and it
+builds directly on the goal patch's route and form pattern. **0.12.2 third**
+because storage is independent of the other two but needs the same route and
+panel-section pattern, and putting the line's **only irreversible act last**
+means the two earlier cuts are already validated before the panel grows a file
+deletion button. **The week comes after all three** because it validates the
+replacement, and a replacement that cannot set a goal, cannot correct a card,
+and cannot see or prune its own frames is exactly the gap the owner found; the
+plan's tag order therefore is **`v0.12.0` (26th), `v0.12.1` (27th), `v0.12.2`
+(28th) → the real week on `v0.12.2` → `v1.0.0` (29th; 30th with a `v0.12.3`)**
+— no `v0.11.3` is planned any more, because the `v0.11.2` window it was the
+contingency for was never spent. `v0.11.2` remains **Latest** until the
+`v0.12.0` cut.
+
+**The line's tags at this revision: none — `0.12.x` is planned and nothing on it
+is committed, tagged, or released.** It is not a renumbering of the deferred
+image line either: D11 remains its own unopened theme, and the line's
+text-only scope is a property of replacement parity, not a decision on pixels.
+`v0.11.2` (25th) stays Latest; the trail becomes **26 / 27 / 28** with the three
+`0.12.x` cuts and **29** with `v1.0.0`, and npm still answers **404** and this
+machine is not logged in (D7 answered, publish not executed), so each cut is an
+annotated tag and GitHub Release only. **No `0.12.x` release commit, tag object,
+or measured test count is pre-written in this page** — the cuts record them.
+**The rows in §1.0.x keep the 2026-11-30 release round's record; this section
+supersedes their validation-tree assignment and 1.0.0's tag number:** the week
+runs on `v0.12.2`, not `v0.11.2`, and 1.0.0 is the 29th tag, not the 26th.
+
+**Not on 0.12.x (deferred, gated, or a separate act):** image admission (D11 —
+the line is text-only; the image theme keeps its own unopened line and the
+`0.12.0` candidate label in [`DECISION_BRIEFS.md`](DECISION_BRIEFS.md) is a
+placeholder this plan supersedes), the owned category store
+(`dayflow_create_category` / `update_category` / `delete_category` stay
+bridge-only), the "skip this goal" act and a clear-a-goal control, a
+retention-value form for `capture.keepFramesDays` (it stays a profile edit; the
+clean-up action covers the need with the configured window), bulk edit or undo
+stacks, the `review.cards` switch (the plugin never had a card stack), the
+`dsh dayflow import` CLI (queued after 1.0.0), and the npm publish itself (a
+separate owner-confirmed step — [`PUBLISH_PLAN.md`](PUBLISH_PLAN.md)). The
+replacement still runs inside the DSH host, so capture stops when the host stops;
+that limitation is stated, not hidden.
+
 ## Next line (1.0.0)
 
 The 1.0.0 line now **exists as the cutover line above (§1.0.x)**: the
 owner's 2026-11-30 replacement goal answered **D10**, and that line's cuts
 (0.11.0 mechanics, the install-ready 0.11.1, the install-ready follow-up 0.11.2,
-the real week on `v0.11.2`, the 1.0.0 release) are its plan
+the real week on the `0.12.x` tree that carries the panel-entry completion, the
+1.0.0 release) are its plan
 ([`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md)), with the week's owner-facing manual
-and sign-off in [`REAL_WEEK.md`](REAL_WEEK.md). This section keeps the cross-line
+and sign-off in [`REAL_WEEK.md`](REAL_WEEK.md) and the panel-entry line
+(§0.12.x: goal setting, card review/edit, storage management — planned, not
+landed) between the follow-up cut and the week. This section keeps the cross-line
 checklist and the engineering-prep record, updated to that goal — the 0.9.x
 line's two functional patches landed without a functional default change, its
 one maintenance patch 0.9.2 changed none of these prerequisites, the folded
@@ -1840,12 +2023,16 @@ authorised (option A implemented; its real-cloud smoke PASS is recorded), and
 the **install-ready `v0.11.1`** carries the two first-run fixes and the
 migration onboarding, and the **install-ready follow-up `v0.11.2`** carries the
 permission-aware card, its deep link, and the migration tooling — while still
-changing no capture, import, or cutover default:
+changing no capture, import, or cutover default; the planned `0.12.x` line then
+adds the three panel entries natively with no schema, privacy-default, tool,
+command, skill, or view change:
 
 1. **1.0.0 prerequisites (all required):** `v0.11.0` (23rd), the install-ready
    `v0.11.1` (24th), and the install-ready follow-up `v0.11.2` (25th) tagged in
-   this release round; the **real captured week on `v0.11.2`** — recorded and
-   signed off as **"REAL_WEEK.md completed on `v0.11.2` with 7 PASS days"**
+   this release round; the planned `0.12.x` cuts (26th–28th) carrying the panel
+   entries (§0.12.x); the **real captured week on the `v0.12.2` tree** — recorded
+   and signed off as **"REAL_WEEK.md completed on the `v0.12.2` tree with 7 PASS
+   days"**
    ([`REAL_WEEK.md`](REAL_WEEK.md): the Day 0 migration/analysis switch, seven
    consecutive Dayflow days with capture and text-only analysis on `source:
    owned`, at least two restarts with zero data loss, the data-integrity
@@ -1862,21 +2049,23 @@ changing no capture, import, or cutover default:
    on the real cutover, extending [`RUNBOOK.md`](RUNBOOK.md).
 2. **Not without the owner:** image admission (D11, with vision-capable D2
    entries), the publish execution itself (D7's reviewed step), and the
-   owned-journal write path. **The default flip is no longer on this list** —
-   D10 is answered and the flip landed in `v0.11.0`.
-3. **The next action:** engineering runs the remaining cutover steps (the
-   owner's real week on `v0.11.2` against [`REAL_WEEK.md`](REAL_WEEK.md), then
-   1.0.0 as the 26th tag); the owner's remaining
+   owned-journal write path beyond the `0.12.x` goal and card writes (the
+   category store stays bridge-only). **The default flip is no longer on this
+   list** — D10 is answered and the flip landed in `v0.11.0`.
+3. **The next action:** engineering runs the planned `0.12.x` cuts (goal
+   setting, card review/edit, storage management — §0.12.x), then the owner's
+   real week on the `v0.12.2` tree against [`REAL_WEEK.md`](REAL_WEEK.md), then
+   1.0.0 as the **29th** tag; the owner's remaining
    decisions are D11 (only if the image path is wanted) and D2's A/B/C form
    (only if B/C is wanted). The consolidated list, with each question's options,
    safe default, unlocked patch, and the cost of not answering, is
    [`OWNER_DECISIONS.md`](OWNER_DECISIONS.md).
 4. **No 1.0.0 without the week.** `v0.11.0` ships the flip as a pre-1.0 minor
    behind config (cut in this release round), but 1.0.0 — the claim that a fresh
-   install replaces the app — is cut only after the real week on `v0.11.2` is
-   **"REAL_WEEK.md completed on `v0.11.2` with 7 PASS days"**, with zero data
-   loss. A failing
-   week is a fix patch (`v0.11.3`) and another window, never a release.
+   install replaces the app — is cut only after the real week on the `v0.12.2`
+   tree is **"REAL_WEEK.md completed on the `v0.12.2` tree with 7 PASS days"**,
+   with zero data loss. A failing
+   week is a fix patch (`v0.12.3`) and another window, never a release.
 
 **Engineering prep and its standing.** The four items on or beside the 1.0.0
 checklist are now scheduled rather than waiting on an answer:
@@ -1884,25 +2073,25 @@ checklist are now scheduled rather than waiting on an answer:
 - **The operator runbook** ([`RUNBOOK.md`](RUNBOOK.md)) is written for the
   machine as it is today; 0.11.0 extended it with the first-run setup, the
   Dayflow→owned conversion, and the migration operator page
-  ([`MIGRATION.md`](MIGRATION.md)) ships with `v0.11.2`; the real week on
-  `v0.11.2` records the
+  ([`MIGRATION.md`](MIGRATION.md)) ships with `v0.11.2`; the real week on the
+  `v0.12.2` tree records the
   walkthrough against a real
   cutover in [`REAL_WEEK.md`](REAL_WEEK.md) (the prerequisite that still needs
   the week).
 - **The rehearsal** ([`CUTOVER_REHEARSAL.md`](CUTOVER_REHEARSAL.md),
   `npm run rehearsal`, **20/20** fixture checks) already exists; the real week on
-  `v0.11.2` keeps its own day-by-day record and sign-off in
+  the `v0.12.2` tree keeps its own day-by-day record and sign-off in
   [`REAL_WEEK.md`](REAL_WEEK.md), and its summary row fills the rehearsal's
   real-profile row under `source: owned` with the week's deviations paragraph.
 - **The real-week manual** ([`REAL_WEEK.md`](REAL_WEEK.md)) is written this
   round: the prerequisites and backups, the Day 0 migration/analysis switch, the
   Day 1–7 check table, the restart and data-integrity evidence, the rollback
   drill, and the owner sign-off. **It is the 1.0.0 gate** — "REAL_WEEK.md
-  completed on `v0.11.2` with 7 PASS days" — and no fixture run, migration smoke,
+  completed on the `v0.12.2` tree with 7 PASS days" — and no fixture run, migration smoke,
   or CI pass substitutes for it.
 - **The `dsh dayflow import` CLI is queued after 1.0.0**, not on the cutover
   line: migration already works through the `journal_import` tool plus an
-  explicit `source: owned`/`dayflow: false`, the real week on `v0.11.2`
+  explicit `source: owned`/`dayflow: false`, the real week on the `v0.12.2` tree
   exercises that path and
   records it, and the CLI (5 → 6 commands) is convenience whose acceptance
   belongs with the post-release migration story — [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md)
@@ -1988,8 +2177,10 @@ line the owner's replacement goal opened — `v0.11.0` (23rd), the
 install-ready `v0.11.1` (24th), and the install-ready follow-up `v0.11.2` (25th)
 cut in the 2026-11-30 release round (the folded 0.10.0 scope, the two first-run
 fixes and the migration onboarding, then the permission-aware card, its deep
-link, and the migration tooling), then
-the owner's real week on `v0.11.2` and 1.0.0 as the 26th tag
+link, and the migration tooling), then the
+planned `0.12.x` panel-entry line (§0.12.x: goal setting, card review/edit,
+storage management — not landed), the owner's real week on the `v0.12.2` tree,
+and 1.0.0 as the 29th tag
 (§1.0.x) — with D11 and D2's B/C form as post-1.0 topics rather
 than gates for the text-only replacement — not this list; it stays because the
 reasoning still explains why the early work was sequenced that way.*
@@ -2049,7 +2240,8 @@ open, with option A implemented and sufficient for the validation week). Those
 answers opened the 0.10.x line — closed by the fold into `v0.11.0` — and, with
 D10, the 1.0.x cutover line above (`v0.11.0` 23rd, the install-ready `v0.11.1`
 24th, and the install-ready follow-up `v0.11.2` 25th cut in this release round;
-the real week on `v0.11.2` next, then `1.0.0` as the 26th tag); D11 is the only
+the planned `0.12.x` panel-entry line next (§0.12.x, not landed), the real week
+on the `v0.12.2` tree, then `1.0.0` as the 29th tag); D11 is the only
 decision still gating a product surface, and it
 gates the image line, not the replacement. The
 five release-gating decisions are consolidated, with options, safe defaults, and

@@ -73,7 +73,9 @@ card placed at its time and tinted with its category colour.
 - In the day view, `‹`/`›` step days, `⟳` refreshes, and the back arrow (or
   Escape) returns to the calendar with that day still marked as selected.
 - The day view also shows the user's own records for that day: the focus goal
-  with its focus and distraction categories, or a quiet "no goal" line, and the
+  with its focus and distraction categories, or a quiet "no goal" line, with a
+  **Set goal**/**Edit goal** form (focus minutes, optional distraction limit, and
+  the day's focus/distraction categories) that writes the goal; and the
   review marks they made on the timeline. The month and week answers carry the
   same records per day (see above), so their views mark them without another
   fetch; opening a day still shows the full goal card and the review-mark list.
@@ -461,8 +463,16 @@ card placed at its time and tinted with its category colour.
   `GET /api/dayflow/analysis/status`, and the close-state line adds
   `GET /api/dayflow/automation/status` (see
   [Native capture](NATIVE_CAPTURE.md)). Together with the icon route
-  below, those are the panel's host Fetch routes — **twenty-one** in all, nine
-  `GET` and twelve `POST`. The insights answer carries every section of the view,
+  below, those are the panel's host Fetch routes — **twenty-two** in all, nine
+  `GET` and thirteen `POST`.
+- The day-goal form adds `POST /api/dayflow/goals`: it takes
+  `{date?, focus_minutes, distraction_limit_minutes?, focus_categories?,
+  distraction_categories?}`, validates the minutes as whole numbers in 0–1440
+  and the category lists (trimmed, deduplicated, at most 20 each), and answers
+  `{goal}`. On the owned backend it writes the goal and its category rows in one
+  transaction (a manual row that a re-import does not overwrite); on the Dayflow
+  backend it keeps the bridge path and still requires the app's **Allow edits**
+  switch. The insights answer carries every section of the view,
   the additive `briefs` and `closes` lists included, in that one response, so
   the Briefs and Close history blocks add no request. It never touches the
   database itself.
