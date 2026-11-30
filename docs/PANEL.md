@@ -104,9 +104,11 @@ card placed at its time and tinted with its category colour.
   consent lets analysis call a model it also states, in one quiet sentence,
   what leaves the machine — the frontmost app, window title, and frame hash,
   never the image — and a `cloud` consent adds that this metadata leaves the
-  Mac while no image is sent. It has **no button** — analysis is enabled and
-  consented in the profile — so the panel keeps its single entry point and adds
-  no second control surface. When the status payload's additive
+  Mac while no image is sent. It has **no button** of its own — the analysis
+  consent is written in the profile, or by the first-run card's one-click
+  analysis action (see [First-run setup](#first-run-setup)) — so the panel
+  keeps its single entry point and the line stays status. When the status
+  payload's additive
   `tokenBudgetExhausted` is true, the line turns **amber** and reads
   **Daily token budget reached**, with the hint that analysis resumes tomorrow
   or immediately if `analysis.dailyTokenBudget` is raised — the call that
@@ -142,15 +144,18 @@ card placed at its time and tinted with its category colour.
   `capture.enabled`, `analysis.consent` with a provider/model pair, and the
   automatic switch of the source to the owned journal once no Dayflow database
   is present — and links the README, [CONFIGURATION.md](CONFIGURATION.md), and
-  [PROVIDERS.md](PROVIDERS.md). The permission, the consent, and the model pair
-  stay profile edits; **the card performs exactly one of the steps itself.**
-- **Start native capture** is the card's one control, in both languages. While
+  [PROVIDERS.md](PROVIDERS.md). The Screen Recording permission stays a macOS
+  act, and a `local` consent, a specific provider/model pair, a named
+  `analysis.models` entry, and the source selector stay profile edits; **the
+  card performs two of the steps itself** — the capture switch, and the analysis
+  consent with the host's default model pair.
+- **Start native capture** is the card's first control, in both languages. While
   the request is in flight the button is disabled and says it is enabling; on
   success the card says capture is enabled and that the plugin restarts, and
   asks the user to reload the panel (the action does not force a reload);
   a failure shows the host's short reason inline, shortened to one line, and
   the button stays usable so a retry is one click.
-- The button submits `POST /api/dayflow/capture/enable` (see
+- The first button submits `POST /api/dayflow/capture/enable` (see
   [Panel routes and icons](#panel-routes-and-icons)). It writes only
   `capture.enabled: true` into the current profile patch through the host's
   config editor, which the plugin composition injects — the panel route never
@@ -158,6 +163,31 @@ card placed at its time and tinted with its category colour.
   names a provider or model, pauses capture, or touches the journal. A profile
   that cannot save configuration answers `{error}` JSON and the card shows that
   failure instead of pretending the switch changed.
+- **Enable cloud analysis** is the card's second control, in both languages. Its
+  copy says what the act does: analysis sends only window metadata — the
+  frontmost app, window title, and frame hash, never the image — to the model
+  DSH is configured to use by default, and the click writes
+  `analysis.consent: cloud` plus that provider/model pair, then restarts the
+  plugin. While the request is in flight the button is disabled and says it is
+  enabling; on success the card says analysis is consented and that the plugin
+  restarts, and asks the user to reload the panel; a failure shows the host's
+  short reason inline, shortened to one line, and the button stays usable so a
+  retry is one click.
+- The second button submits `POST /api/dayflow/analysis/setup` (see
+  [Panel routes and icons](#panel-routes-and-icons)) with
+  `{consent: 'cloud'}`. The route's body can also carry `local` and an explicit
+  `provider`/`model`, but the card sends the cloud consent only and has no model
+  picker: when the request omits the pair (or one half), the route fills the
+  missing value(s) from the host's own current default model selection, and the
+  write sets the `analysis` block's `consent`,
+  `provider`, `model`, and `models: []` (clearing the named list so the written
+  pair is the effective one) through the host's config editor, preserving every
+  other analysis key. The two controls are separate acts: the capture click
+  never sets the consent, the analysis click never enables capture, and neither
+  touches the Screen Recording permission, pause apps, the database path, or the
+  journal. A profile that cannot save configuration (or a host with no default
+  model selection) answers `{error}` JSON and the card shows that failure
+  instead of pretending the setting changed.
 - Nothing is persisted for the first run itself: once capture is enabled (by the
   button or by a profile edit) and the plugin restarts, the derived `first_run`
   is false and the card is gone; turning capture off later does not bring it
@@ -290,14 +320,15 @@ card placed at its time and tinted with its category colour.
   (a review decision) and `POST /api/dayflow/tasks/attach` /
   `POST /api/dayflow/tasks/detach` (one day of a task's sessions). The
   native capture line adds `GET /api/dayflow/capture/status` and
-  `POST /api/dayflow/capture/pause`, the first-run card adds the setup action
-  `POST /api/dayflow/capture/enable` (see
+  `POST /api/dayflow/capture/pause`, the first-run card adds the two setup
+  actions `POST /api/dayflow/capture/enable` and
+  `POST /api/dayflow/analysis/setup` (see
   [First-run setup](#first-run-setup)), the analysis line adds
   `GET /api/dayflow/analysis/status`, and the close-state line adds
   `GET /api/dayflow/automation/status` (see
   [Native capture](NATIVE_CAPTURE.md)). Together with the icon route
-  below, those are the panel's host Fetch routes — **nineteen** in all, nine
-  `GET` and ten `POST`. The insights answer carries every section of the view,
+  below, those are the panel's host Fetch routes — **twenty** in all, nine
+  `GET` and eleven `POST`. The insights answer carries every section of the view,
   the additive `briefs` and `closes` lists included, in that one response, so
   the Briefs and Close history blocks add no request. It never touches the
   database itself.
@@ -317,9 +348,9 @@ card placed at its time and tinted with its category colour.
     `{task}`; the detached day's recorded activities stay in the journal. An
     unknown task id answers `404`, and detaching a day that was never attached
     is a no-op that still answers with the current task.
-- `POST /api/dayflow/capture/enable` is the first-run card's setup action and
-  the only route that can change plugin configuration. It takes no request body
-  (the client sends `{}`; any body is ignored) and answers
+- `POST /api/dayflow/capture/enable` is the first-run card's first setup action
+  and one of the two routes that can change plugin configuration. It takes no
+  request body (the client sends `{}`; any body is ignored) and answers
   `{enabled: true, restart: true}`: the write sets `capture.enabled: true`, the
   config change restarts the plugin, and the panel must be reloaded. The panel
   route never touches the profile file — the plugin composition injects a
@@ -330,6 +361,28 @@ card placed at its time and tinted with its category colour.
   takes the same JSON path, so the card can show the reason instead of a crash.
   It needs no `confirm: true`: the click is the explicit act, and the route
   cannot set anything besides `capture.enabled`.
+- `POST /api/dayflow/analysis/setup` is the first-run card's second setup action
+  and the other route that can change plugin configuration. It takes
+  `{consent: 'cloud' | 'local'}` — required, and a missing or unknown value
+  answers `{error: "..."}` with `400` — plus optional `provider` and `model`
+  strings (trimmed and non-empty when present). The panel sends
+  `{consent: 'cloud'}` and has no model picker: when the request omits the pair
+  (or one half), the composition fills the missing value(s) from the host's own
+  current default model selection, so the panel never chooses a vendor itself.
+  The write sets the `analysis` block's `consent`, `provider`, `model`, and an
+  empty `models: []` (clearing the named list so the written pair is the
+  effective one), preserving every other analysis key. Success answers
+  `{enabled: true, restart: true}`: the config change restarts the plugin and
+  the panel must be reloaded. The panel route never touches the profile file —
+  the plugin composition injects a callback that edits the current profile
+  patch through the host's config editor — and the write changes no other key of
+  any other block. A profile that cannot save configuration (no editor, or no
+  current plugin entry) or a host with no default model selection answers
+  `{error: "..."}` with `500` (`bridge_error`), and any other thrown failure
+  takes the same JSON path. It needs no `confirm: true`: the click is the
+  explicit act. It opens no journal and calls no model — the analysis itself
+  stays text-only, sending window metadata only — and a `local` consent, a
+  specific pair, or a named `analysis.models` entry stay profile edits.
 - Icons come from `GET /api/dayflow/icon?domain=…`, which fetches one
   `favicon.ico` per domain on first use and caches it under
   `$DSH_HOME/dayflow-icons`. That is the plugin's only outbound request: it

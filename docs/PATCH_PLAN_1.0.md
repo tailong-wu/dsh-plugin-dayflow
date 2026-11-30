@@ -7,8 +7,8 @@
 > and fill the plugin's own journal, with the Dayflow app reduced to an optional
 > import source. It opens the **1.0.x cutover line** planned here:
 > **0.11.0 — cutover mechanics** (the `source: owned` auto-selection, the panel
-> naming the active source, a first-run guide and its single setup action — the
-> 19th host route — docs and tests),
+> naming the active source, a first-run guide and its two setup actions — the
+> 19th and 20th host routes — docs and tests),
 > **0.11.1 — real-capture validation** (the owner's real week on the flipped
 > default, the first-run walkthrough recorded), and **1.0.0 — the replacement
 > release**, cut only after that week passes without data loss. **D10 is answered
@@ -18,13 +18,15 @@
 > `privacy_apps` list enters it. **The privacy defaults do not move:** capture
 > stays explicit (`capture.enabled` is still `false` by default) and
 > `analysis.consent` stays `none`; "installed" does not mean "recording", and the
-> first-run guide explains the one-time setup — its one button performs only the
-> capture switch (`capture.enabled`), never the consent or the model pair.
+> first-run guide explains the one-time setup — its two buttons perform only the
+> capture switch (`capture.enabled`) and the analysis consent with the host's
+> own default model pair, and never the Screen Recording permission or the
+> source selection.
 >
 > **Baseline, measured on `main` `a3d9ce0` (2026-11-30):** the latest tag is
 > **`v0.9.2`** (`ccac653`, annotated), **22 tags / 22 GitHub Releases**, schema
 > **v10**, **18** panel routes (9 `GET` + 9 `POST`; the mechanics round adds the
-> nineteenth, §3), **5** slash commands,
+> nineteenth and twentieth, §3), **5** slash commands,
 > **23** tools, **8** skills, DSH `0.2.2-rc.5` declared and pinned, and **npm
 > still answers 404** (never published; this machine is not logged in). The suite
 > is **583 test cases**; measured at that commit on 2026-11-30 it is **582 pass /
@@ -41,24 +43,44 @@
 > and no Dayflow database exists (explicit `source`/`dayflow` still wins); the
 > capture-status payload carries the additive `source` /
 > `dayflow_database_present` / `first_run` fields; the insights view shows the
-> active source, the first-run guide, and **the guide's one setup action**: a
-> **Start native capture** button that submits the line's one route addition,
-> `POST /api/dayflow/capture/enable` (the **19th** host Fetch route). The route
-> takes no request body (any body is ignored) and delegates to an
-> `enableCapture` callback the composition injects — the callback edits the
-> current profile patch through the host's `configEditor` and sets
-> `capture.enabled: true` — and answers `{ enabled: true, restart: true }`
-> because the config change restarts the plugin. The panel route itself never
-> reads or writes the profile file; a profile that cannot save configuration
-> (no editor or no current entry) answers the shipped `{ error }` JSON with
-> `500` (`bridge_error`) from `failureResponse` instead of crashing. The
-> mechanics commit measured **595/595** (up from the 583-case/1-failure
-> baseline; the date-rot guard is fixed); the setup action adds its route and
-> client cases on top, so the tree measures **601** and the exact count is
-> recorded at the cut. Typecheck, build and `check:package` are green. Nothing
-> is tagged or landed: the route set is **19** (9 `GET` + 10 `POST`, asserted as
-> an exact union), and 0.10.0 is still untagged and tags are ordered, so
-> 0.11.0's cut waits on that decision.
+> active source, the first-run guide, and **the guide's two setup actions**, one
+> per setup act:
+>
+> - **Start native capture** submits `POST /api/dayflow/capture/enable` (the
+>   **19th** host Fetch route). It takes no request body (any body is ignored)
+>   and delegates to an `enableCapture` callback the composition injects — the
+>   callback edits the current profile patch through the host's `configEditor`
+>   and sets `capture.enabled: true` — and answers
+>   `{ enabled: true, restart: true }` because the config change restarts the
+>   plugin.
+> - **Enable cloud analysis** submits `POST /api/dayflow/analysis/setup` (the
+>   **20th** host Fetch route). Its body is `{ consent: 'cloud' | 'local' }`
+>   (required; a missing or other value is an `invalid_input` that the shipped
+>   `failureResponse` answers as `{ error }` JSON with `400`) with optional
+>   `provider` / `model` strings (trimmed, non-empty when present). It delegates
+>   to a `setupAnalysis` callback the composition injects: when the body omits
+>   the pair — or one half of it — the callback reads the host's own current
+>   default model selection (`agentDefaultModel.currentSelection()`) and fills
+>   every missing value from it. It then edits the current profile patch
+>   through the same `configEditor` — the
+>   `analysis` block gets `consent`, `provider`, `model`, and an empty
+>   `models: []` (clearing the named list so the written legacy pair is the
+>   effective one), with every other analysis key and every other config key
+>   preserved — and the route answers `{ enabled: true, restart: true }`. A
+>   missing editor, entry, or host default selection answers `{ error }` JSON
+>   with `500` (`bridge_error`).
+>
+> Both panel routes never read or write the profile file and open no journal;
+> any thrown route failure takes the shipped `{ error }` JSON path instead of
+> crashing. The mechanics commit measured **595/595** (up from the
+> 583-case/1-failure baseline; the date-rot guard is fixed); the capture setup
+> action added its route and client cases (the tree measured **601**), and the
+> analysis setup action adds its route, composition, and client cases on top, so
+> the tree measures **610** — the exact count is recorded at the cut.
+> Typecheck, build and `check:package` are green. Nothing is tagged or landed:
+> the route set is **20** (9 `GET` + 11 `POST`, asserted as an exact union), and
+> 0.10.0 is still untagged and tags are ordered, so 0.11.0's cut waits on that
+> decision.
 
 > **0.10.0 is untagged and runs in parallel.** Its implementation round is
 > complete (`main` `0d8d3c8`: cloud analysis + the named `analysis.models` list,
@@ -87,11 +109,17 @@
 > patches and their gates written, the design questions answered with a
 > recommendation each, and the route/command/tool/schema budget held flat.
 > **Second revision, same round:** the implementation round's record includes
-> the first-run guide's one setup action, which is the line's one route
+> the first-run guide's capture setup action, which was the line's first route
 > addition — **18 → 19 host routes**, one `POST`
 > (`/api/dayflow/capture/enable`), composition-injected `configEditor`, no
-> general settings write (§3, §4.Q6); every count in this file is re-measured at
-> the cut.
+> general settings write (§3, §4.Q6).
+> **Third revision, same round:** the first-run card then gained its **second**
+> action — the analysis setup — in the same parallel implementation lane, so the
+> line has **two** route additions: **19 → 20 host routes**, one more `POST`
+> (`/api/dayflow/analysis/setup`), with the provider/model taken from the host's
+> own current default selection when the body omits the pair, the same
+> composition-injected `configEditor`, and still no general settings write (§3,
+> §4.Q2's revision, §4.Q6); every count in this file is re-measured at the cut.
 
 ## 1. Starting point, measured
 
@@ -113,9 +141,10 @@ Everything below was read from the tree at `a3d9ce0`, not assumed.
 
 **Moved since that baseline (implementation round, 2026-11-30):** the first-run
 surface now exists — the source segment, the first-run guide card, and the
-guide's one setup action (`POST /api/dayflow/capture/enable`, §3) — and the
-route budget is **19** (9 `GET` + 10 `POST`), not 18. The rows above are kept as
-measured at `a3d9ce0` so the change is visible against the baseline.
+guide's two setup actions (`POST /api/dayflow/capture/enable` and
+`POST /api/dayflow/analysis/setup`, §3) — and the route budget is **20**
+(9 `GET` + 11 `POST`), not 18. The rows above are kept as measured at
+`a3d9ce0` so the change is visible against the baseline.
 
 **What D10's answer does and does not change.** It authorises the default flip
 and the replacement claim; it does not flip a default by itself (0.11.0 does
@@ -136,15 +165,20 @@ accepted against — one that is honest about the privacy boundary:
    opens, and the first-run guide lists the four setup acts: grant Screen
    Recording, set `capture.enabled: true`, choose `analysis.consent` and the
    provider/model pair, and understand that with no Dayflow database the active
-   source becomes the plugin's own journal. **The panel can perform exactly one
-   of them:** the card's **Start native capture** button writes
+   source becomes the plugin's own journal. **The panel can perform two of
+   them.** The card's **Start native capture** button writes
    `capture.enabled: true` into the current profile patch through the host's
    `configEditor` (injected by the composition; the panel never edits the
-   profile file), then the plugin restarts and the card says to reload. The
-   permission, the consent, and the model pair stay profile edits
-   ([CONFIGURATION.md](CONFIGURATION.md)); the first-run state is derived, never
-   persisted, and "installed" does not mean "recording" before that click or
-   that edit.
+   profile file); its **Enable cloud analysis** button writes
+   `analysis.consent: cloud` plus a provider/model pair — the host's own current
+   default model selection when the request names none (or only one half) —
+   with an empty `models: []`, again through the composition's `configEditor`.
+   Each write restarts the plugin, and the card says to reload. The Screen
+   Recording permission stays a macOS act, and a `local` consent, a specific
+   provider/model pair, or a named `analysis.models` entry stay profile edits
+   ([CONFIGURATION.md](CONFIGURATION.md), [PROVIDERS.md](PROVIDERS.md)); the
+   first-run state is derived, never persisted, and "installed" does not mean
+   "recording" — or "analysed" — before those clicks or edits.
 2. **The journal is the plugin's own.** With no Dayflow database present, a
    capture-enabled profile resolves `source: owned` automatically; the plugin
    records, analyses (text-only), and reads its own journal. The Dayflow app is
@@ -164,12 +198,12 @@ accepted against — one that is honest about the privacy boundary:
 
 One theme per patch (the repo's iteration rule), decision-free except where the
 owner has now answered. **All three are planned and none is landed; the 0.11.0
-mechanics — the first-run setup action included — are implemented in the tree,
+mechanics — the first-run setup actions included — are implemented in the tree,
 untagged.**
 
 | Patch | Theme | Roadmap item | Status |
 | --- | --- | --- | --- |
-| 0.11.0 | **Cutover mechanics**: the `source: owned` auto-selection rule, the panel naming the active source, the first-run guide **and its one setup action** (`POST /api/dayflow/capture/enable`, the 19th route), the docs/tests for the rule, and the route budget moved **18 → 19** | Native port Phase 4 (mechanics) | **implemented in the tree, untagged** — not landed; no tag, no default flipped in a tagged tree |
+| 0.11.0 | **Cutover mechanics**: the `source: owned` auto-selection rule, the panel naming the active source, the first-run guide **and its two setup actions** (`POST /api/dayflow/capture/enable`, the 19th route, and `POST /api/dayflow/analysis/setup`, the 20th), the docs/tests for the rule, and the route budget moved **18 → 20** | Native port Phase 4 (mechanics) | **implemented in the tree, untagged** — not landed; no tag, no default flipped in a tagged tree |
 | 0.11.1 | **Real-capture validation**: the owner's real week on the flipped default (throwaway profile, Dayflow database absent), the first-run walkthrough recorded, the week's record in the rehearsal doc, any blocking fixes | Native port Phase 4 (acceptance) / 1.0.0 prerequisite | **planned** — depends on 0.11.0 |
 | 1.0.0 | **Replacement release**: the first release whose fresh-install story is "the plugin owns the journal"; version bump, honest release copy, tag and GitHub Release; npm publication only if separately confirmed | The owner's 2026-11-30 goal | **planned** — cut only after 0.11.1's week PASS |
 
@@ -177,8 +211,9 @@ untagged.**
 
 **One theme:** a fresh capture-enabled profile with no Dayflow database reads
 the plugin's own journal, and the panel says which journal it is reading and
-what is still missing — and can make the one capture decision without asking
-the user to edit the profile by hand.
+what is still missing — and can make two of the setup decisions (the capture
+switch, and the analysis consent with the host's own current default model)
+without asking the user to edit the profile by hand.
 
 **The source rule (exact).** Evaluation order, once per plugin start, in config
 resolution:
@@ -196,7 +231,7 @@ and tested as a table. It is a **read-backend choice, not a data migration**: no
 row moves, no schema changes, and the Dayflow database is only ever stat'ed,
 never opened by the rule.
 
-**Panel surface — additive fields, one new route.** The existing
+**Panel surface — additive fields, two new routes.** The existing
 `GET /api/dayflow/capture/status` payload gains three fields:
 
 - `source: 'dayflow' | 'owned'` — the resolved backend;
@@ -207,8 +242,8 @@ never opened by the rule.
 
 The panel's existing capture line names the source, and while `first_run` is
 true one guide card under it lists the setup steps and links the README /
-CONFIGURATION / PROVIDERS docs. **The guide carries exactly one control**, and
-that control is the line's whole route addition:
+CONFIGURATION / PROVIDERS docs. **The guide carries two controls, one per setup
+act, and they are the line's whole route addition:**
 
 - `POST /api/dayflow/capture/enable` — the **19th** host Fetch route. Takes no
   request body (any body is ignored). The route delegates to an
@@ -218,8 +253,27 @@ that control is the line's whole route addition:
   profile file and opens no journal. Success answers
   `{ enabled: true, restart: true }`: the config change restarts the plugin, and
   the card's copy says so and asks the user to reload the panel.
-- **Failure is JSON, not a crash.** A profile that cannot save configuration (no
-  `configEditor`, or no current plugin entry) makes the callback throw
+- `POST /api/dayflow/analysis/setup` — the **20th** host Fetch route. The body
+  is `{ consent: 'cloud' | 'local' }`, required; a missing or unknown value is
+  an `invalid_input` that `failureResponse` answers as `{ error }` JSON with
+  `400`. `provider` and `model` are optional strings, trimmed and non-empty when
+  present. The route delegates to a `setupAnalysis` callback the composition
+  injects. When the body omits the pair — or one half of it — the callback reads
+  the host's own current default model selection —
+  `agentDefaultModel.currentSelection()`, the model DSH itself is configured to
+  use — and fills the missing value(s) from it; the plugin names no vendor and
+  holds no credential. The callback edits the current profile patch through the
+  same `configEditor`: the
+  `analysis` block gets `consent`, `provider`, `model`, and an empty
+  `models: []` (so the written legacy pair is the effective one instead of a
+  named-list entry), with every other analysis key and every other config key
+  preserved. Success answers `{ enabled: true, restart: true }`: the config
+  change restarts the plugin and the card asks for a reload. The route creates
+  no journal, calls no model, and never reads or writes the profile file.
+- **Failure is JSON, not a crash.** A body the route rejects answers the
+  shipped `{ error }` JSON with `400` (`invalid_input`); a profile that cannot
+  save configuration (no `configEditor` or no current plugin entry) and a host
+  with no default model selection make the callback throw
   `DayflowError(..., 'bridge_error')`; the shipped `failureResponse` answers
   `{ error: "..." }` with `500`, the same path every other thrown route failure
   takes. The client shows that message in the card, truncated, with the button
@@ -229,12 +283,15 @@ that control is the line's whole route addition:
   Dayflow user, and a profile that already recorded never see it. It is the
   same **Journal insights** view: no new tab, header button, settings page, or
   second entry point, and the panel's one entry / three views are unchanged.
-- **The write is the capture switch only.** The button never sets
-  `analysis.consent`, never names a provider or model, never pauses capture, and
-  never edits the journal; those stay profile edits. This is why the line can
-  add a route at all (§4.Q6) and why `first_run` is still derived rather than
-  persisted (§4.Q7). The route set moves **18 → 19** (9 `GET` + 10 `POST`), and
-  the exact-union test in `tests/panel.test.ts` moves with it in this patch.
+- **The writes are two single-purpose edits.** The capture button writes only
+  `capture.enabled`; the analysis button writes only `consent`, the
+  provider/model pair, and `models: []` inside the `analysis` block. Neither
+  sets the Screen Recording permission, `capture.pauseApps`, `databasePath`, or
+  the `source` selector, and neither edits the journal; those stay profile
+  edits. This is why the line can add routes at all (§4.Q6) and why `first_run`
+  is still derived rather than persisted (§4.Q7). The route set moves **18 → 20**
+  (9 `GET` + 11 `POST`), and the exact-union test in `tests/panel.test.ts` moves
+  with it in this patch.
 
 **Deliverables (file level).**
 
@@ -243,40 +300,60 @@ that control is the line's whole route addition:
   the three inputs — plus one existence check, so the table is testable without
   spawning a host.
 - `src/panel-contract.ts` — the three additive `PanelCaptureStatus` fields, the
-  `PANEL_CAPTURE_ENABLE_PATH` route constant, and the answer type for the setup
-  action.
+  `PANEL_CAPTURE_ENABLE_PATH` and `PANEL_ANALYSIS_SETUP_PATH` route constants,
+  and the request/answer types for both setup actions.
 - `src/panel.ts` — fill the fields in `buildCaptureStatus` (read-only checks
-  only) and register the one `POST` route, calling the injected
-  `enableCapture` and answering through the shipped `failureResponse`; the
-  route does not open the journal.
-- `src/index.ts` — inject `enableCapture` at `registerPanelRoutes`: take
-  `configEditor` from the context, edit the current entry's config patch to
-  `capture.enabled: true` (spread the existing `capture` block so a profile's
-  other capture keys survive), and throw the `bridge_error` `DayflowError` when
-  there is no editor or no entry.
-- `src/client/data.ts` — the `enableNativeCapture()` POST helper.
+  only) and register the two `POST` routes, each calling its injected callback
+  and answering through the shipped `failureResponse`; the analysis route
+  validates the `consent` body before delegating, and neither route opens the
+  journal.
+- `src/index.ts` — inject `enableCapture` and `setupAnalysis` at
+  `registerPanelRoutes`: take `configEditor` from the context, edit the current
+  entry's config patch to `capture.enabled: true` (spread the existing `capture`
+  block so a profile's other capture keys survive) for the first, and for the
+  second read the host's current default model selection
+  (`agentDefaultModel.currentSelection()`) when the body names no pair, then
+  write the `analysis` block's `consent` / `provider` / `model` / `models: []`
+  with the other analysis keys spread in; throw the `bridge_error`
+  `DayflowError` when there is no editor, no entry, or no default selection.
+- `src/client/data.ts` — the `enableNativeCapture()` and `setupAnalysis()` POST
+  helpers.
 - `src/client/insights.tsx`, `locale.ts`, `styles.ts` — the source segment in
-  the capture line and the first-run guide card **with its Start native capture
-  button** (pending, success, and inline-error copy; EN/ZH keys in both
-  dictionaries); no new tab, view, or entry.
+  the capture line and the first-run guide card **with both setup buttons**
+  (pending, success, and inline-error copy each; EN/ZH keys in both
+  dictionaries); no new tab, view, or entry, and the analysis button sends the
+  `cloud` consent only (a `local` consent, a specific pair, or a named
+  `analysis.models` entry stay profile edits).
 - `tests/config.test.ts` — the rule table (including the no-capture and
   database-present rows and the existing error cases, unchanged).
 - `tests/panel.test.ts` — payload cases for the three fields, the `first_run`
-  matrix, "a status read on a fresh profile creates no file", the enable route's
-  success case (a fake callback is called once, the answer is
+  matrix, "a status read on a fresh profile creates no file", the capture
+  route's success case (a fake callback is called once, the answer is
   `{ enabled: true, restart: true }`, no file is created), its error cases
   (callback throws → `{ error }` JSON with `500`; no callback → the same JSON
-  failure, not a crash), and the route union **19** (9 `GET` + 10 `POST`).
+  failure, not a crash), the analysis route's success case (the body reaches the
+  callback, the answer is `{ enabled: true, restart: true }`), its validation
+  case (missing or unknown `consent` → `{ error }` JSON with `400`), its failure
+  cases (callback throws → `{ error }` with `500`; no callback → the same JSON
+  failure, not a crash), and the route union **20** (9 `GET` + 11 `POST`).
+- `tests/plugin.test.ts` — the composition's `setupAnalysis` write against a
+  fake host context: `configEditor.edit` is called with the `consent` from the
+  body plus the provider/model from `agentDefaultModel.currentSelection()` when
+  the body omits the pair or one half of it (and the body's own values when it
+  supplies them), the written `analysis` block carries `consent` / `provider` /
+  `model` / `models: []` with the other analysis keys preserved, and a context
+  without the editor or without the selection throws `bridge_error`.
 - `tests/client-format.test.ts` / the client bundle test — locale parity for the
-  new copy and the guide's presence only when `first_run` is true.
+  new copy and the guide's presence only when `first_run` is true, both buttons
+  included.
 - Docs that travel with the tag (R6): README + README.zh (the replacement
-  scope, "native vs imported", the source rule and the first-run action),
+  scope, "native vs imported", the source rule and the first-run actions),
   [`CONFIGURATION.md`](CONFIGURATION.md) (the decision table),
   [`ARCHITECTURE.md`](ARCHITECTURE.md) (where the existence check lives and why
-  the config write is composition-injected), [`PANEL.md`](PANEL.md) (the route
-  list and the button), [`NATIVE_PORT.md`](NATIVE_PORT.md) Phase 4 status,
-  [`RUNBOOK.md`](RUNBOOK.md) (first run and the Dayflow→owned conversion),
-  CHANGELOG, [`ROADMAP.md`](ROADMAP.md) §1.0.x, and this file.
+  the config writes are composition-injected), [`PANEL.md`](PANEL.md) (the route
+  list and both setup actions), [`NATIVE_PORT.md`](NATIVE_PORT.md) Phase 4
+  status, [`RUNBOOK.md`](RUNBOOK.md) (first run and the Dayflow→owned
+  conversion), CHANGELOG, [`ROADMAP.md`](ROADMAP.md) §1.0.x, and this file.
 
 **Acceptance (assertions, not intentions).**
 
@@ -292,28 +369,41 @@ that control is the line's whole route addition:
 - [ ] An existing Dayflow profile (database present) changes **nothing** in
       payloads, source, or defaults, with capture off or on.
 - [ ] The capture-status route gains the three fields additively; the route
-      union moves **18 → 19** (9 `GET` + 10 `POST`), and a status read creates
+      union moves **18 → 20** (9 `GET` + 11 `POST`), and a status read creates
       no file.
-- [ ] The enable route is the 19th route only: the injected `enableCapture`
-      writes `capture.enabled: true` through `configEditor` and answers
-      `{ enabled: true, restart: true }`; without the callback (or without an
-      editor/entry) it answers `{ error }` JSON with `500` and does not crash;
-      the panel route never reads or writes the profile file, and the enable
+- [ ] The capture setup route is the 19th route only: the injected
+      `enableCapture` writes `capture.enabled: true` through `configEditor` and
+      answers `{ enabled: true, restart: true }`; without the callback (or
+      without an editor/entry) it answers `{ error }` JSON with `500` and does
+      not crash; the panel route never reads or writes the profile file, and the
       call creates no journal.
+- [ ] The analysis setup route is the 20th route only: the body is a required
+      `consent` (`cloud` or `local`; a missing or unknown value answers
+      `{ error }` JSON with `400`), optional `provider`/`model` reach the
+      injected `setupAnalysis` (and a body pair wins), an omitted pair (or one
+      half of it) makes the callback fill the missing value(s) from the host's
+      `agentDefaultModel.currentSelection()` selection, the written `analysis`
+      block is `consent` + `provider` + `model` + `models: []` with the other
+      analysis keys preserved, the answer is `{ enabled: true, restart: true }`,
+      a thrown or missing callback (or a host with no default selection) answers
+      `{ error }` JSON with `500`, the route creates no journal and calls no
+      model, and the panel route never reads or writes the profile file.
 - [ ] The first-run card renders only while `first_run`; both dictionaries carry
-      every key; its **Start native capture** button is the only new control
-      (disabled while pending, success copy naming the restart and reload,
-      inline error on failure) and no new tab, header entry, view, or settings
-      page appears; the panel keeps its single entry point.
+      every key; its **two setup buttons** are the only new controls (each
+      disabled while pending, success copy naming the restart and reload, inline
+      error on failure) and no new tab, header entry, view, or settings page
+      appears; the panel keeps its single entry point.
 - [ ] No schema change (**v10**), no command/tool/skill change (**5/23/8**), no
-      new dependency or host peer, no route beyond the one `POST` (**18 → 19**),
+      new dependency or host peer, no route beyond the two `POST`s (**18 → 20**),
       and no change to the capture/analysis defaults (`capture.enabled: false`,
-      `analysis.consent: 'none'`); the button sets only `capture.enabled`, and
-      the patch itself calls no model.
-- [x] Suite green (**595** at the mechanics commit, none reduced; the first-run
-      setup action adds its route and client cases on top, so **595+** — the
-      exact count is measured at the cut), `npm run typecheck`,
-      `npm run build`, and `npm run check:package` green.
+      `analysis.consent: 'none'`); the buttons set only `capture.enabled` and
+      the analysis block's `consent`/pair/`models`, and the patch itself calls
+      no model.
+- [x] Suite green (**595** at the mechanics commit, none reduced; the capture
+      setup action took it to **601**, and the analysis setup action adds its
+      route, composition, and client cases on top, so **610** — the exact count
+      is measured at the cut), `npm run typecheck`, `npm run build`, and
+      `npm run check:package` green.
 - [ ] `package.json` **0.11.0**, annotated tag `v0.11.0` and a GitHub Release
       from the CHANGELOG section, **after** 0.10.0 is tagged; no npm publish.
 
@@ -384,8 +474,8 @@ feature patch: the flip landed in 0.11.0 and was validated in 0.11.1.
 3. The release copy states the honest scope: **text-only** analysis (D11 open),
    capture **opt-in**, runs inside the DSH host, Dayflow optional and imported
    explicitly; no npm install instructions while the registry answers 404.
-4. All counts re-measured at the cut: tests, schema **v10**, routes **19**
-   (9 `GET` + 10 `POST`, the first-run setup action included),
+4. All counts re-measured at the cut: tests, schema **v10**, routes **20**
+   (9 `GET` + 11 `POST`, both first-run setup actions included),
    commands **5**, tools **23**, skills **8**, no new host peer; suite,
    typecheck, build, `check:package`, and CI green.
 
@@ -427,17 +517,36 @@ one-switch default, that is a new D-level decision with its own copy — not a
 silent part of this line.
 
 **Q2 — how does the first analysis get a provider/model?** **Keep the explicit
-pair: no implicit host default.** The settled rule since 0.7.1 is that a pair
-must be written and an empty pair means "not configured" (jobs `skipped`); the
-plugin never chooses a vendor for the owner, and 0.10.0's `analysis.models` list
-(option A) already lets one entry be selected. The first-run guide therefore
-names the act ("set `analysis.consent` and the provider/model, or the
-`analysis.models` entry"), links [`PROVIDERS.md`](PROVIDERS.md), and stops
-there. Alternatives rejected for 1.0.0: defaulting to the host's current agent
-model (needs a new host contract, picks and pays for a vendor the owner did not
-choose); auto-detecting a local endpoint (no such API, and "it looked local" is
-a privacy claim the plugin cannot make); a plugin-owned default key (never — the
-plugin holds no credential).
+pair: no implicit host default in the worker.** The settled rule since 0.7.1 is
+that a pair must be written and an empty pair means "not configured" (jobs
+`skipped`); the worker never chooses a vendor for the owner, and 0.10.0's
+`analysis.models` list (option A) already lets one entry be selected. The
+first-run guide names the act ("set `analysis.consent` and the provider/model,
+or the `analysis.models` entry"), links [`PROVIDERS.md`](PROVIDERS.md), and —
+since the implementation round — offers one click that performs it (the
+revision below). Alternatives rejected for 1.0.0: an implicit host default the
+user never confirms (silently picks and pays for a vendor); auto-detecting a
+local endpoint (no such API, and "it looked local" is a privacy claim the
+plugin cannot make); a plugin-owned default key (never — the plugin holds no
+credential).
+
+**Revised in the implementation round.** The first-run card gained a second
+action, **Enable cloud analysis**, which writes the pair for the user instead of
+leaving it as a YAML edit — and when its request body names no pair (or names
+only one half) it fills the rest from the **host's own current default model
+selection**
+(`agentDefaultModel.currentSelection()`, the model the user configured for DSH
+itself) rather than making one up. That is a *confirmed* fallback, not the
+rejected implicit default: the user's click is the act, the pair is the one the
+user already chose for the host, the route records it in the profile patch as
+`analysis.provider` / `analysis.model` with `models: []`, so the write is
+visible and the analysis line names the active model after the restart; the
+worker's rule is unchanged (a written pair or `skipped`, never a guess); a
+pair in the request body wins over the fallback; a host with no default
+selection answers the `bridge_error` JSON instead of silently doing nothing;
+and a `local` consent, a specific pair, or a named `analysis.models` entry
+remain profile edits. The existing explicit-pair path is untouched, and the
+plugin still holds no credential.
 
 **Q3 — does D11 (image admission) block "replacing the app"?** **No.** A
 capture-enabled, text-only profile records the journal, analyses frontmost
@@ -476,26 +585,34 @@ it stays a thin wrapper over `journal_import` and lands **before** the week
 starts (then the week validates the final tree); the cost is the sixth command,
 a command test, and the docs counts.
 
-**Q6 — the first-run surface: display-only (18 routes), or one setup route
-(19)?** **The status read stays reused; the guide's one action gets exactly one
-route, and the set becomes 19.** The planning round kept the surface
-display-only because the panel had never written profile configuration. The
-implementation round revisited that against the owner's goal: "installed" then
-still stopped one profile edit short of a working recorder, and the guide's
-first step sent a new user into a YAML patch. The decided limit is not "no
-write" but **one write, one field, through the host's own editor**:
+**Q6 — the first-run surface: display-only (18 routes), one setup route (19),
+or two (20)?** **The status read stays reused; each of the guide's two actions
+gets exactly one route, and the set becomes 20.** The planning round kept the
+surface display-only because the panel had never written profile configuration.
+The implementation round revisited that against the owner's goal: "installed"
+then still stopped one profile edit short of a working recorder, and the guide's
+first step sent a new user into a YAML patch; the second review found the same
+gap one step later — a recording profile that never analyses is still a profile
+edit short of the product, and the analysis consent plus a pair is the most
+error-prone of the four edits. The decided limit is not "no write" but **one
+write per setup act, in that act's own field(s), through the host's own editor**:
 `POST /api/dayflow/capture/enable` sets `capture.enabled: true` and nothing
-else; the composition's injected `configEditor` performs the edit, so the route
-(and the panel) never touch the profile file; a profile that cannot save
-answers `bridge_error` JSON instead of a crash. Rejected harder still: a
-general settings route for `analysis.consent`, the provider/model pair,
-`capture.pauseApps`, or `databasePath` — each is a distinct privacy or routing
-decision, and an HTML webview is not where that record should be created; a
-`GET /api/dayflow/setup/status` that duplicates the capture payload for no
-capability; and a persisted first-run/dismissal route. The route budget moves
-with the capability, not silently: the exact-union test in
-`tests/panel.test.ts`, the docs counts, and the 18 → 19 budget change in this
-patch, and any later route must move them again in its own patch.
+else; `POST /api/dayflow/analysis/setup` sets `analysis.consent` and the
+provider/model pair (with `models: []`) and nothing else. The composition's
+injected `configEditor` performs both edits, so the routes (and the panel) never
+touch the profile file; a profile that cannot save answers `bridge_error` JSON
+instead of a crash. Rejected harder still: a general settings route for
+`analysis.consent`, the provider/model pair, `capture.pauseApps`, or
+`databasePath` — each is a distinct privacy or routing decision, and an HTML
+webview is not where that record should be created; a `GET
+/api/dayflow/setup/status` that duplicates the capture payload for no
+capability; a model picker in the panel (the second action takes the host's own
+current default selection; an explicit pair can arrive in the request body, but
+the card offers no vendor or model list); and a persisted first-run/dismissal
+route. The route budget moves with the capability, not silently: the
+exact-union test in `tests/panel.test.ts`, the docs counts, and the
+18 → 19 → 20 budget change in this patch, and any later route must move them
+again in its own patch.
 
 **Q7 — is `first_run` persisted (a dismissal flag) or derived?** **Derived.**
 It is a pure function of three facts — capture off, no Dayflow database, no
@@ -523,39 +640,57 @@ and there is no second state to keep in sync.
 3. **The panel now writes profile configuration — a boundary it never crossed
    before.** A first-run button that can edit the profile is one bad change
    away from becoming a settings surface, and a webview is the wrong place to
-   record consent. Mitigation: exactly one field (`capture.enabled`), one route,
-   through the host's `configEditor`; the route never reads or writes the
-   profile file; consent, the provider/model pair, pause apps, and
-   `databasePath` stay profile edits; a profile that cannot save answers
-   `bridge_error` JSON; the route is exercised with a fake callback in
-   `tests/panel.test.ts`, and the exact-union test pins the one addition.
-4. **The enable click is misread as consent to analyse or as recording without
-   the permission.** Mitigation: the button sets `capture.enabled` only, so
-   `analysis.consent` stays `none` and jobs stay `skipped`; the copy says the
-   plugin restarts and the panel must be reloaded; the OS Screen Recording
-   prompt is still its own gate; the default profile still records nothing, and
-   the card only exists on a first run.
-5. **The real week validates the wrong profile** (a fresh profile that still
+   record consent. Mitigation: one write per setup act, each in its own
+   field(s) and one route each (`capture.enabled`; `analysis.consent` plus the
+   pair and `models: []`), through the host's `configEditor`; neither route
+   reads or writes the profile file; the permission, `capture.pauseApps`,
+   `databasePath`, and the source stay profile edits; a profile that cannot
+   save answers `bridge_error` JSON; both routes are exercised with fake
+   callbacks in `tests/panel.test.ts`, the composition's write with a fake host
+   context in `tests/plugin.test.ts`, and the exact-union test pins both
+   additions.
+4. **One click is misread as another act's consent.** The capture click must not
+   be read as consent to analyse, and the analysis click must not be read as
+   permission to record. Mitigation: the capture button sets `capture.enabled`
+   only, so `analysis.consent` stays `none` and jobs stay `skipped`; the
+   analysis button sets the consent and pair only, and its copy states the
+   text-only boundary (the frontmost app, window title, and frame hash — never
+   the image); the two actions are separate, each with its own explanation and
+   its own click; the OS Screen Recording prompt is still its own gate; the
+   default profile still records nothing, and the card only exists on a first
+   run.
+5. **The analysis action names a model the user did not write in this plugin.**
+   The fallback reads the host's default selection, so the pair may differ from
+   what the user expected for analysis — or the host may have none. Mitigation:
+   the fallback is the host's own configured model, never a plugin-chosen
+   vendor; the write records `provider`/`model` in the profile and the analysis
+   line names the active model after the restart; the card says the DSH default
+   model is used and that an explicit pair (or a named `analysis.models` entry)
+   stays a profile edit; a body-supplied pair wins over the fallback; a host
+   with no default selection answers the `bridge_error` JSON instead of
+   guessing; the worker's "a written pair or `skipped`" rule is unchanged; and
+   the plugin still holds no credential.
+6. **The real week validates the wrong profile** (a fresh profile that still
    sees the user-level database). Mitigation: Q4's setup is part of the record;
    the verdict is invalid without `dayflow_database_present: false` in the
    captured status.
-6. **A red or date-rotten suite hides a regression at the cut.** Mitigation:
+7. **A red or date-rotten suite hides a regression at the cut.** Mitigation:
    fix the `memory-lint-store` clock dependency before 0.11.0, gate every cut on
    suite/typecheck/build/`check:package`/CI, and record the exact count.
-7. **The line is blocked behind 0.10.0's tag gate**, which is unrelated to the
+8. **The line is blocked behind 0.10.0's tag gate**, which is unrelated to the
    cutover. Mitigation: plan and implement in parallel (this file), cut in tag
    order, and keep the documented fold fallback (§7) as a lead decision.
-8. **"Replaced" is overclaimed in the release copy** — text-only, host-process
+9. **"Replaced" is overclaimed in the release copy** — text-only, host-process
    bound (capture stops when the host stops), no menu-bar app, no auto-migration.
    Mitigation: §2's definition is the release copy's source, and 1.0.0's
    acceptance forbids the overclaim.
-9. **A week's fix reopens the validation window.** Mitigation: code freeze
-   through the week; fixes land before PASS; anything behavioural after PASS
-   restarts the affected window or defers 1.0.0.
-10. **npm expectations.** D7 is answered but this machine is not logged in, so
+10. **A week's fix reopens the validation window.** Mitigation: code freeze
+    through the week; fixes land before PASS; anything behavioural after PASS
+    restarts the affected window or defers 1.0.0.
+11. **npm expectations.** D7 is answered but this machine is not logged in, so
     1.0.0 ships as a tag and GitHub Release; the release copy says so.
     Mitigation: publish stays a separate reviewed step (never a tag gate).
-11. **The route count drifts from the test.** The exact-union test makes 19 a
+12. **The route count drifts from the test.** The exact-union test makes 20 a
     hard assertion, so a route added or removed without moving the test is red.
     Mitigation: the count, the union test, [`PANEL.md`](PANEL.md)'s route list,
     and the ROADMAP budget move together in this patch; the cut re-measures and
@@ -565,17 +700,19 @@ and there is no second state to keep in sync.
 
 - One theme; the declared file scope only; no unrelated refactor rides along.
 - Suite green at the measured baseline or above (0.11.0's mechanics measured
-  **595** at `d52c451`; its first-run setup action adds its route and client
-  cases on top — **595+** — and none is removed or weakened), `npm run
+  **595** at `d52c451`; the capture setup action took it to **601**, and the
+  analysis setup action adds its route, composition, and client cases on top —
+  **610** — and none is removed or weakened), `npm run
   typecheck`, `npm run build`, and `npm run check:package` green; CI green on
   `main`.
 - Budgets held unless the patch's own section says otherwise: schema **v10**,
-  routes **19** for 0.11.0 (18 at the baseline; its first-run setup action is
-  the one `POST` it adds), commands **5**, tools **23**, skills **8**, no new
-  dependency or host peer, no secret in the tree or in docs.
+  routes **20** for 0.11.0 (18 at the baseline; its two first-run setup actions
+  are the two `POST`s it adds), commands **5**, tools **23**, skills **8**, no
+  new dependency or host peer, no secret in the tree or in docs.
 - Privacy defaults unchanged: `capture.enabled: false`, `analysis.consent:
-  'none'`; the setup action writes only `capture.enabled` when the user clicks
-  it, and no cutover patch calls a model itself.
+  'none'`; the setup actions write only `capture.enabled`, and the `analysis`
+  block's `consent`/pair/`models: []`, when the user clicks them, and no cutover
+  patch calls a model itself.
 - Docs travel with the tag (README pair, CONFIGURATION, ARCHITECTURE, PANEL,
   NATIVE_PORT, RUNBOOK, CHANGELOG, ROADMAP §1.0.x, this file); the counts in
   them are re-measured, not copied.
@@ -596,14 +733,17 @@ remains "wait for the 0.10.0 tag", not "let the versions drift".
 
 **Rollback.** Every step is configuration-first (R8) and no step migrates data:
 
-- **0.11.0** — a normal revert of the rule, the additive payload, the one route,
-  and the first-run button; the owned journal is untouched, no schema moved, and
-  an older build reads the same journal. A user who wants the previous behaviour
-  sets `source: dayflow` (with a database present) or `capture.enabled: false`.
-  The setup action writes only `capture.enabled: true`, so a revert leaves every
-  profile and journal byte-identical; a user who enabled capture stops it with
-  `capture.enabled: false` (the profile edit still works without the panel), and
-  a profile edited only by the button has one key to remove.
+- **0.11.0** — a normal revert of the rule, the additive payload, the two
+  routes, and the two first-run buttons; the owned journal is untouched, no
+  schema moved, and an older build reads the same journal. A user who wants the
+  previous behaviour sets `source: dayflow` (with a database present) or
+  `capture.enabled: false`; analysis stops with `analysis.consent: none`. The
+  setup actions write only `capture.enabled: true`, and `analysis.consent` plus
+  a provider/model pair with `models: []`, so a revert leaves every journal
+  byte-identical; a user who enabled capture stops it with `capture.enabled:
+  false`, a user who enabled analysis sets `analysis.consent: none` (or restores
+  a named `analysis.models` entry), and a profile edited only by the buttons has
+  those keys to remove.
 - **0.11.1** — the week is a record, not a migration; a failure stops 1.0.0,
   produces a fix patch, and re-validates. Deleting the throwaway profile (or
   naming it in the record) removes the test data; the daily profile is never
@@ -618,11 +758,14 @@ remains "wait for the 0.10.0 tag", not "let the versions drift".
 
 - **No image admission** (D11): no pixels, no attachment peer, no
   `includeImages`, no `privacy_apps` list, no vision pair. D11 stays open.
-- **No general settings write.** The panel's one write is the first-run capture
-  switch (`POST /api/dayflow/capture/enable`, `capture.enabled` only, through
-  the composition's `configEditor`); `analysis.consent`, the provider/model
-  pair, `capture.pauseApps`, and `databasePath` stay profile edits, and there is
-  no settings page, no `GET` setup route, and no persisted first-run state.
+- **No general settings write.** The panel's two writes are the first-run setup
+  acts (`POST /api/dayflow/capture/enable`, `capture.enabled` only, and
+  `POST /api/dayflow/analysis/setup`, `analysis.consent` plus a provider/model
+  pair with `models: []`, both through the composition's `configEditor`); a
+  `local` consent, a specific pair or named `analysis.models` entry,
+  `analysis.localProviders`, `capture.pauseApps`, and `databasePath` stay profile
+  edits, and there is no settings page, no `GET` setup route, and no persisted
+  first-run state.
 - **No owned-journal write path**: the editing tools still go through the
   Dayflow app while the source is `dayflow`; the owned path's writability is a
   later product decision, not a cutover mechanic.
@@ -645,9 +788,9 @@ remains "wait for the 0.10.0 tag", not "let the versions drift".
   2026-11-30 goal, D11 open and off this line, D2 partial, D1/D7 answered.
 - [`NATIVE_PORT.md`](NATIVE_PORT.md) §8 Phase 4 — the acceptance this line is
   measured against.
-- [`PANEL.md`](PANEL.md) — the panel's route list (now nineteen, nine `GET` and
-  ten `POST`), the first-run setup section, and the setup button's copy and
-  failure behaviour.
+- [`PANEL.md`](PANEL.md) — the panel's route list (now twenty, nine `GET` and
+  eleven `POST`), the first-run setup section with both actions, and each setup
+  button's copy and failure behaviour.
 - [`CUTOVER_REHEARSAL.md`](CUTOVER_REHEARSAL.md) — the fixture chain (20/20) and
   the real-week row 0.11.1 fills.
 - [`PATCH_PLAN_0.8.md`](PATCH_PLAN_0.8.md) §0.8.3 — the deferred cutover slot's
