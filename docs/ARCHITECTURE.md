@@ -107,6 +107,33 @@ dsh  ──tools──▶  dsh-plugin-dayflow  ──read──▶  chunks.sqlit
   `last_sweep_at`. The status payload gains the additive
   `tokenBudgetExhausted`, and the panel's analysis line turns amber (state
   "Daily token budget reached") while the day's token budget is spent.
+- **Frame storage and cleanup (0.12.3).** `src/storage.ts` owns the read model
+  behind the panel's **Storage** block and the one irreversible write it
+  offers. The read walks `<journal dir>/frames` — the single path
+  `defaultFramesDirectory` (`src/paths.ts`) defines, so the capture engine's
+  writer and this reader cannot disagree about where the frames are — stats
+  files without reading a frame, sums their bytes, counts the per-day
+  directories, and keeps the oldest/newest capture time from the owned
+  journal's native screenshot row (`source_id = 'native'`, imported rows
+  excluded) when one exists, or from the file's own mtime otherwise; today's
+  count and the last sweep come from the same capture-state helpers the panel's
+  capture line uses.
+  A missing frames directory or journal reads as zeros and creates neither, and
+  a Dayflow profile reports an empty journal side without opening either
+  database. The prune deletes files older than `max(capture.keepFramesDays, 1)`
+  days — the capture engine's own floor, so the current day's evidence is never
+  a candidate — or every file. It refuses anything outside the frames directory
+  both by its lexical path and by its real path, so a symlinked ancestor cannot
+  redirect it; skips symlinked entries in the walk; deletes files before the
+  day directories they emptied (deepest first); tolerates already-missing files,
+  so a second identical run removes zero; and then clears `file_path` /
+  `file_size` on the matching native rows while keeping the rows, so the
+  day/month counts and the analysis skip ledger keep reading them. It writes
+  only the plugin-owned journal and never opens the Dayflow app's database or
+  recordings; the change needs no schema migration. The panel exposes it as the
+  lazy `GET /api/dayflow/storage` (never a mount-time probe) and
+  `POST /api/dayflow/storage/prune` (`mode: 'retention' | 'all'` plus
+  `confirm: true`).
 - **Categories** live in the app's preferences
   (`teleportlabs.com.Dayflow`, key `colorCategories`), not in SQLite. They are
   read with `defaults export` and parsed from the plist.
@@ -208,11 +235,12 @@ src/
   icons.ts        favicon fetch, cache, and the icon route's data
   setup.ts        read-only detection of the Dayflow install
   errors.ts       the stable failure codes
-  paths.ts        Dayflow's database/socket and the plugin's own paths
+  paths.ts        Dayflow's database/socket, the plugin's own paths, and the shared frames directory
   activities.ts   card review/edit native store: update in place, soft delete with import markers
   panel.ts        the host Fetch routes behind the Web panel (reads, adds, decisions, card review, settings, status lines)
   panel-contract.ts  the wire payloads shared by host and browser
   settings.ts     the Settings view's host half: resolved snapshot, patch validation, one configEditor merge
+  storage.ts      the panel's frame-storage read model and its guarded prune: owned frames only, containment checks, rows kept
   tools/read.ts   the twelve read tools
   tools/import.ts the journal_import tool
   tools/setup.ts  the conditional dayflow_install_dayflow tool
@@ -286,7 +314,7 @@ answers 404 (no publish authorization, owner decision D7).
 ```sh
 npm install
 npm run build       # TypeScript → lib/, with .d.ts files
-npm test            # 723 tests (557 at the v0.9.2 tag): boundaries, SQL, adapters, import, review queue, long tasks, memory, reflections, context injection, panel, card review, settings view, history scan, native capture, cutover rehearsal, bundle
+npm test            # 757 tests (557 at the v0.9.2 tag): boundaries, SQL, adapters, import, review queue, long tasks, memory, reflections, context injection, panel, card review, settings view, frame storage and prune, history scan, native capture, cutover rehearsal, bundle
 npm run typecheck   # type-check sources and tests together
 npm run smoke       # read this Mac's real Dayflow database (needs real data)
 npm run check:package  # assert the tarball ships lib/ and skills/ and no src/, tests/, or sourcemaps

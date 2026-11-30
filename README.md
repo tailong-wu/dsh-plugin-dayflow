@@ -28,7 +28,7 @@ cloud analysis.
 > backend and first-run state; and the first-run card can enable native capture,
 > enable cloud analysis with the host's default model, or — when a Dayflow
 > database exists — import its history and switch to the owned journal, all from
-> the same card. **24 host Fetch routes** (25 method entries), text-only, with capture and consent
+> the same card. **26 host Fetch routes** (27 method entries), text-only, with capture and consent
 > still off until the user clicks. Image admission (D11) remains open; the
 > real-week validation and `1.0.0` follow.
 > Install from a checkout; see [CHANGELOG.md](CHANGELOG.md) and
@@ -58,12 +58,15 @@ stayed. That is the whole dataset.
 - **An optional Web panel**: month segmented rings, week swim lanes, a day view, a **Journal insights**
   view, and a fourth **Settings** view that edits the plugin's own source, capture, analysis, automation, and
   panel switches in place — no profile edit, and no new header button or tab. One header button, one tab,
-  and 24 host Fetch routes (25 method entries). The day view also reviews its cards in place: an inline
+  and 26 host Fetch routes (27 method entries). The day view also reviews its cards in place: an inline
   title/category edit and an inline-confirmed delete, native on the owned journal and bridged with the
   app's **Allow edits** gate on a Dayflow profile. The month and week views also mark the user's
   own day goal and review ratings, read-only and drawn from the same records the day view shows, with no
   extra request or route. Review items are decided and task sessions linked or unlinked in the panel, with no
-  agent turn. Details → [docs/PANEL.md](docs/PANEL.md).
+  agent turn. A lazy **Storage** block in the insights view reports the plugin's own frames on disk and
+  their retention, and can delete frames older than retention or all frames behind an inline confirmation —
+  without removing the journal's cards and observations or touching the Dayflow app's recordings.
+  Details → [docs/PANEL.md](docs/PANEL.md).
 - **Quick capture**: three slash commands (`/dayflow-task`, `/dayflow-remember`, `/dayflow-reflect`), inline
   add rows in the insights view, and a post-add history scan → [docs/QUICK_CAPTURE.md](docs/QUICK_CAPTURE.md).
 - **Five slash commands in total**: the three quick-capture ones plus `/dayflow-analyze` (one analysis tick)
@@ -178,13 +181,13 @@ switch its entry point off entirely.
 
 - Open it from the **Dayflow** button in the conversation header; it collapses to an icon
   when the header runs out of room. Everything is views inside one panel tab.
-- **24 host Fetch routes** back the views: month, week, day, insights, the enablement
+- **26 host Fetch routes** back the views: month, week, day, insights, the enablement
   probe, icons, and the settings read/save, plus the three inline adds, the history scan and
   link, the review decision and task-session attach/detach, capture status, pause and the
-  first-run enable, the day-goal write, the card update/delete write, and the analysis and
-  automation status lines. The panel never touches the database itself;
-  `/api/dayflow/settings` is the one path carrying both a `GET` and a `POST`, so the set is
-  24 unique paths and 25 method entries.
+  first-run enable, the day-goal write, the card update/delete write, the lazy storage read
+  and its confirmed frame cleanup, and the analysis and automation status lines. The panel
+  never touches the database itself; `/api/dayflow/settings` is the one path carrying both a
+  `GET` and a `POST`, so the set is 26 unique paths and 27 method entries.
 - **A day's state is never faked.** A day with no captures draws a faint dotted track, a
   captured day with nothing to show draws a plain track, queued analysis pulses amber, and
   a recorded day draws its arcs; missing data is not zero activity.
@@ -196,7 +199,7 @@ switch its entry point off entirely.
   and week **briefs** — collapsed rows you expand, with the weekly brief's memory-health
   digest inside the body — and the recent **close history** of the scheduled day close,
   week close, and weekly lint, each with its status, attempts, and error: all read-only,
-  and still one tab, one header button, and 24 host Fetch routes.
+  and still one tab, one header button, and 26 host Fetch routes.
 - **Settings** is the fourth view, next to the other three in the same switch. It edits the
   plugin's own configuration — the source, the capture block, analysis (consent, the
   provider/model pair or the named `analysis.models` list, the window and daily budgets),
@@ -372,7 +375,7 @@ route and credential setup is in [docs/PROVIDERS.md](docs/PROVIDERS.md).
 ```sh
 npm install
 npm run build                # TypeScript → lib/, plus the client bundle
-npm test                     # build, type-check, and run the 723-test suite
+npm test                     # build, type-check, and run the 757-test suite
 npm run typecheck            # type-check sources and tests together
 npm run smoke                # read this Mac's real Dayflow database
 npm run native:smoke         # capture provider only; writes nothing

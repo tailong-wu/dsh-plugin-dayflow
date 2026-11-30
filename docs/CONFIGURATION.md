@@ -258,3 +258,11 @@ capture block, with the Phase 1 additions:
 
 What the engine does with these settings, and what it still does not do, is
 described in [NATIVE_CAPTURE.md](NATIVE_CAPTURE.md).
+
+The panel's **Storage** block reads `keepFramesDays` and
+`retentionCheckMinutes` read-only and points at the
+[Settings view](PANEL.md#settings-view) for the retention window. Its manual
+frame cleanup uses the same `max(keepFramesDays, 1)`-day floor as the engine's
+retention sweep, so it never deletes the current day's frames even when
+`keepFramesDays` is `0`; `retentionCheckMinutes` stays a profile-only key,
+because the Settings form does not model it.

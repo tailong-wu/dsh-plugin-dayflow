@@ -168,6 +168,56 @@ card placed at its time and tinted with its category colour.
   line itself still reports only the schedule and the last week close — it adds
   no route, line, or button.
 
+### Storage
+
+- A compact **Storage** block sits after the three status lines (below the
+  first-run card when it is shown), above the insights sections. It is the
+  read-out of the plugin's own frame storage — the files under
+  `<journal dir>/frames` that native capture writes — and the one place the
+  panel can delete them.
+- **It is lazy.** The block is a collapsed title until the reader opens it, and
+  opening it (or **Retry** after a failed read) is the only time
+  `GET /api/dayflow/storage` is sent. It is not one of the mount-time status
+  probes and not part of the `GET /api/dayflow/insights` payload, so neither
+  the first-run probe nor the journal's own load pays for the directory walk.
+- Open, it reports the frames on disk and their total size (binary units such
+  as `412 frames · 86.1 MB`), the number of day directories that hold them, the
+  oldest and newest frame (in the panel's local date and time), today's native
+  frame count, the configured **retention** (`keepFramesDays` days · sweep
+  every `retentionCheckMinutes` min, read-only, with **Set retention in
+  Settings** as its only pointer), the last retention sweep (or **Never**), and
+  the absolute frames directory path. **Retention is not editable here**: the
+  panel keeps its one form in the [Settings view](#settings-view), and
+  `retentionCheckMinutes` stays a profile-only key.
+- **The read counts only the plugin's own storage.** It walks the frames
+  directory without reading a frame and reads the owned journal's native
+  screenshot rows (`source_id = 'native'`); imported Dayflow screenshot rows are
+  never counted. A missing frames directory reads as zeros with **The frames
+  directory does not exist yet.**, an existing empty one reads **No frames on
+  disk yet.**, and a missing journal reads as an empty journal side — neither is
+  created by the read.
+- **Clean up frames** offers two modes behind an inline confirmation, never a
+  browser dialog: **Delete frames older than retention** asks with the effective
+  window in days, and **Delete all frames** asks with the exact frame count and
+  size that mode would remove. The question ends **This cannot be undone.**, and
+  only **Delete** sends the cleanup; **Cancel** sends nothing. While it runs the
+  button reads **Deleting…**; the result line is **Removed 412 frames (86.1
+  MB).**, from the same answer that carries the fresh storage read, so the
+  numbers and the result arrive together. A failed cleanup shows its reason
+  inline and leaves the buttons usable for a retry.
+- **What a cleanup leaves alone.** It deletes frame files only: the owned
+  journal's cards and observations are kept (the native rows stay; only their
+  `file_path`/`file_size` pointers are cleared), the Dayflow app's database and
+  recordings are never touched, and analysis simply skips a frame that was
+  removed before it read it. The retention mode uses the same one-day floor as
+  the capture engine (`max(capture.keepFramesDays, 1)`), so it can never delete
+  the current day's evidence; a second identical run removes zero. A missing
+  frames directory is a successful no-op that creates nothing.
+- The block adds the two routes in
+  [Panel routes and icons](#panel-routes-and-icons) and **no other surface**:
+  no schema change, no new configuration key, no second entry point, and no
+  model call.
+
 ### First-run setup
 
 - The first-run card appears under the capture strip, above the analysis line.
@@ -571,9 +621,11 @@ card placed at its time and tinted with its category colour.
   `GET /api/dayflow/automation/status` (see
   [Native capture](NATIVE_CAPTURE.md)), and the Settings view adds
   `/api/dayflow/settings` with **both** a `GET` and a `POST` (see
-  [Settings view](#settings-view)). Together with the icon route below, those
-  are the panel's host Fetch routes — **twenty-four unique paths / twenty-five
-  method entries: ten `GET` and fifteen `POST`**. `/api/dayflow/settings` is
+  [Settings view](#settings-view)). The Storage block adds the lazy
+  `GET /api/dayflow/storage` read and its `POST /api/dayflow/storage/prune`
+  (see [Storage](#storage)). Together with the icon route below, those
+  are the panel's host Fetch routes — **twenty-six unique paths / twenty-seven
+  method entries: eleven `GET` and sixteen `POST`**. `/api/dayflow/settings` is
   the one path that carries both methods.
 - `/api/dayflow/settings` is the Settings view's one exact route, and the
   panel's only path with two methods. The `GET` answers `{settings, editable}`:
@@ -595,6 +647,34 @@ card placed at its time and tinted with its category colour.
   `{error: "..."}` with `400` (`invalid_input`) before any write; a profile
   that cannot save configuration answers `{error: "..."}` with `500`
   (`bridge_error`). It needs no `confirm: true`: the click is the explicit act.
+- The Storage block's two routes are `GET /api/dayflow/storage` — the lazy read
+  (see [Storage](#storage)) — and `POST /api/dayflow/storage/prune`, the one
+  irreversible write. The `GET` answers `{storage}`: `directory` (the absolute
+  frames path), `exists`, `frames: {files, bytes, day_directories}`,
+  `oldest_captured_at?` and `newest_captured_at?`, the owned journal's
+  `journal: {native_rows, rows_with_files}`, `retention: {keep_frames_days,
+  retention_check_minutes, last_sweep_at?}`, and `frames_today`. It stats files
+  without reading them and never creates the frames directory or the journal; a
+  missing one reads as zeros with `exists: false`, and a filesystem failure
+  answers `{error: "..."}` with `503` (`database_error`). It is never part of
+  the mount-time probes.
+- The prune `POST` takes `{mode: 'retention' | 'all', confirm: true}` and
+  answers `{prune, storage}`: what the cleanup removed
+  (`removed: {files, bytes}`), what it kept (`kept: {files, bytes}`), and the
+  day directories it emptied (`removed_days`, oldest name first), plus a fresh
+  storage read so the block re-renders from one answer. A missing or false
+  `confirm`, or an unknown `mode`, answers `{error: "..."}` with `400`
+  (`invalid_input`) and deletes nothing; a filesystem failure answers `503`.
+  The cleanup deletes only files under the frames directory — checked both
+  lexically and by real path, with symlinks skipped — removes empty day
+  directories deepest first, tolerates files that are already gone (a second
+  identical run removes zero), and uses the capture engine's
+  `max(capture.keepFramesDays, 1)`-day floor for `retention` (`all` deletes
+  every file). Cleared frames lose their `file_path`/`file_size` on the native
+  rows; the rows themselves stay, so the journal's cards and observations and
+  the analysis bookkeeping keep working. A missing frames directory is a
+  successful no-op. Neither route opens the Dayflow app's database or touches
+  its recordings.
 - The day-goal form adds `POST /api/dayflow/goals`: it takes
   `{date?, focus_minutes, distraction_limit_minutes?, focus_categories?,
   distraction_categories?}`, validates the minutes as whole numbers in 0–1440

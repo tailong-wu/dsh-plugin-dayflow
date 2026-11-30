@@ -76,6 +76,42 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   command, tool, skill, or configuration key, and no privacy-default change.
   The suite measures **723/723** in the current tree; typecheck, build, and
   `check:package` are green.
+- **Frame storage management (0.12.3, in progress — not tagged).** The
+  **Journal insights** view gains a compact, lazy **Storage** block after its
+  three status lines: collapsed until the reader opens it, it sends
+  `GET /api/dayflow/storage` only then — not on panel mount and not inside the
+  insights payload — and reports the plugin's own frames directory (frame count
+  and size in binary units, the day directories that hold them, the oldest and
+  newest frame, today's native frame count, the `keepFramesDays` /
+  `retentionCheckMinutes` retention read-only with a pointer to the Settings
+  view, the last sweep, and the absolute path). A new `src/storage.ts` supplies
+  the read model and the cleanup: it walks `<journal dir>/frames` without
+  reading a frame and counts only the owned journal's native screenshot rows
+  (`source_id = 'native'`; imported Dayflow rows are never counted), while a
+  missing directory or journal reads as zeros and creates neither.
+  **Clean up frames** adds the panel's one irreversible write behind an inline
+  confirmation instead of a browser dialog: **Delete frames older than
+  retention** names the effective window (`max(keepFramesDays, 1)` days, the
+  capture engine's own floor), **Delete all frames** names the exact count and
+  size, and both end **This cannot be undone.**; the result line is
+  **Removed N frames (X MB).**, taken from the same
+  `POST /api/dayflow/storage/prune` answer that carries a fresh storage read.
+  The prune deletes only files inside the frames directory — checked both
+  lexically and by real path with symlinked entries skipped, files before the
+  empty day directories, already-missing files tolerated so a second identical
+  run removes zero — and then clears `file_path`/`file_size` on the native rows
+  while keeping the rows themselves, so the journal's cards and observations,
+  the day/month counts, and the analysis skip bookkeeping are untouched. The
+  Dayflow app's database and recordings are never touched, and analysis skips a
+  frame that was removed before it read it. The route set moves **25 → 27
+  method entries** (11 `GET` + 16 `POST`) over **26 unique paths**: the storage
+  read and its prune are the newest two host Fetch routes, and
+  `POST /api/dayflow/storage/prune` requires `{mode, confirm: true}` — a missing
+  confirmation or unknown mode answers `400` and deletes nothing, a filesystem
+  failure answers `503`. No schema change, no new command, tool, skill, or
+  configuration key, and no privacy-default change. The suite measures
+  **757/757** in the current tree; typecheck, build, and `check:package` are
+  green (165 files).
 
 ## [0.11.2] - 2026-11-30
 
