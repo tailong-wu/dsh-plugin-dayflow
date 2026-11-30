@@ -1646,11 +1646,12 @@ sends no request, the route set stays **21**, and no capture-status field, schem
 default, entry point, view, or stored state moves; the written path fix 4 added
 stays for a host that does not handle the scheme, and `granted` / `unknown` keep
 the shipped card with no link. The fix-4 tree's **634/634** stands as its own
-measure, and fix 4a's client case joins the same `tests/client-format.test.ts`, so
-the current tree measures **635/635** (re-measured at the cut). **It is not in the `v0.11.1` tag and not tagged
-separately** — it rides the cut fix 4 rides (`v0.11.2` if the real week produces
-one; otherwise the lead decides at the next cut), so the recorded 0.11.2/1.0.0
-plan is unchanged; recorded in
+measure; fix 4a adds **one** client case to the same
+`tests/client-format.test.ts` (the constant's exact `x-apple.` URL and the
+bilingual label), so the current tree measures **635/635**. **It is not in the
+`v0.11.1` tag and not tagged separately** — it rides the cut fix 4 rides
+(`v0.11.2` if the real week produces one; otherwise the lead decides at the next
+cut), so the recorded 0.11.2/1.0.0 plan is unchanged; recorded in
 [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §0.11.1 post-tag fix 4a.
 
 | Patch | Theme | Roadmap item | Status |
@@ -1683,9 +1684,10 @@ real week forces `v0.11.2`); npm still answers **404** (D7 answered, publish not
 executed). **The post-tag first-run fixes and the migration feature are cut in
 `v0.11.1`, not separately** — that was the release-round decision (§ above) —
 so the installable tree is the one the owner's real week validates. **The later
-permission-aware fix (fix 4) is not part of that cut:** it is on `main` after
-`v0.11.1`, untagged, and not tagged separately (§ above;
-[`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §0.11.1 post-tag fix 4).
+permission-aware fix (fix 4, with its fix 4a deep link) is not part of that
+cut:** it is on `main` after `v0.11.1`, untagged, and not tagged separately
+(§ above; [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §0.11.1 post-tag fixes 4 and
+4a).
 
 **What 1.0.0 can and cannot claim** — the release copy's source: it can claim a
 fresh capture-enabled profile records, analyses (text-only), and reads the

@@ -242,7 +242,8 @@
 > 21-route record stands) and **not tagged separately**: it rides a later cut
 > (`v0.11.2` if the real week produces one; otherwise the lead decides at the
 > next cut), and the fix alone adds no tag and leaves the recorded 0.11.2/1.0.0
-> plan as written. The fixed tree's suite adds three client cases (**631 → 634**), and fix 4a's link case takes the current tree to **635/635**.
+> plan as written. The fixed tree's suite adds three client cases (**631 → 634**),
+> and fix 4a's link case takes the current tree to **635/635**.
 > **Tenth revision, same round, after the `v0.11.1` cut:** the permission-aware
 > card gains its **deep-link follow-up (fix 4a)** — the denied warning's box now
 > carries **Open System Settings** / **打开系统设置**, an anchor to
@@ -1175,10 +1176,12 @@ behaviour are unchanged; only `src/client/` (the constant, the warning markup, o
 locale pair, and a link style inside the warning) and the client tests change.
 
 **Counts on the fixed tree.** Fix 4's record stands as written for the tree it
-described (**634/634**, 21 routes, v10); fix 4a's client cases land in the same
-`tests/client-format.test.ts`, and the combined tree's suite is re-measured at the
-cut, with `npm run typecheck`, `npm run build`, and `npm run check:package` green
-as before.
+described (**634/634**, 21 routes, v10). Fix 4a adds **one** client case to the
+same `tests/client-format.test.ts` — the constant's exact `x-apple.` value, its
+`Privacy_ScreenCapture` pane, and the bilingual label — so the current tree
+measures **635/635**, with **21** routes, schema **v10**,
+commands/tools/skills **5/23/8**, and `npm run typecheck`, `npm run build`, and
+`npm run check:package` green.
 
 **Tag disposition — none of its own, rides fix 4.** Same post-`v0.11.1`,
 client-only band: untagged on `main`, **not in the `v0.11.1` tag** (the tag was cut
