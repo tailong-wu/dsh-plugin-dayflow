@@ -9,7 +9,7 @@
  * @module dsh-plugin-dayflow/client
  */
 
-import { fetchDay, fetchInsights, fetchMonth, fetchPanelConfig, fetchWeek } from './data.js';
+import { fetchCaptureStatus, fetchDay, fetchInsights, fetchMonth, fetchPanelConfig, fetchWeek } from './data.js';
 import { EN, NAMESPACE, ZH } from './locale.js';
 import { DayflowPanel } from './app.js';
 import { installStyles } from './styles.js';
@@ -81,6 +81,9 @@ export function registerPanelUi(ctx: ClientContext): void {
               loadMonth: (month?: string, signal?: AbortSignal) => fetchMonth(month, signal),
               loadWeek: (date?: string, signal?: AbortSignal) => fetchWeek(date, signal),
               loadInsights: (signal?: AbortSignal) => fetchInsights(signal),
+              // The panel reads this once at mount to pick its opening view; the
+              // insights view keeps its own read for the capture line.
+              loadCaptureStatus: (signal?: AbortSignal) => fetchCaptureStatus(signal).then((answer) => answer.capture),
             }),
           },
           DayflowPanel,

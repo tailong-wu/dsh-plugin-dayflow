@@ -1,5 +1,5 @@
 /**
- * The signal behind the insights view's first-run setup card.
+ * The rules behind the insights view's first-run setup card, read without React.
  *
  * The card covers two different starts, and only one of them is a first run.
  * A first run means capture is off, no Dayflow database exists, and no owned
@@ -12,6 +12,10 @@
  * It is kept out of the view so the rule can be exercised without React: the
  * view renders the card when the host reports a first run *or* this predicate
  * says the analysis step is still open.
+ *
+ * The same flag also decides where the panel opens: the card is the only setup
+ * entry, so a first run opens on the insights view instead of an empty calendar.
+ * That rule lives here too, for the same reason.
  * @module dsh-plugin-dayflow/client/setup
  */
 
@@ -29,6 +33,22 @@ export interface AnalysisSetupState {
   consent: 'none' | 'cloud' | 'local';
   /** The active model summary; absent while no complete model pair is configured. */
   model?: unknown;
+}
+
+/**
+ * Whether the panel should open on the insights view instead of the calendar.
+ *
+ * The setup entry is the first-run card, and the card lives inside the insights
+ * view: a new install that opened on the month calendar would show no data and
+ * no visible way to finish setup. The host reports that state as `first_run`;
+ * a host that predates the field reports nothing, so the calendar default
+ * stands. This is only the opening view, never a lock — the user's own view
+ * choice always wins over it.
+ * @param capture - the capture status, or the fields of it this rule reads.
+ * @returns whether the panel should start on insights.
+ */
+export function shouldOpenSetup(capture: CaptureSetupState): boolean {
+  return capture.first_run === true;
 }
 
 /**

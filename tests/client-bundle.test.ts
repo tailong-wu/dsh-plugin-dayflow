@@ -171,6 +171,21 @@ const INSIGHTS = {
   reflections: [{ id: 4, kind: 'day', period_key: '2026-10-19', body: 'Shipped the panel.', updated_at: '2026-10-20 01:00:00' }],
 };
 
+/** The capture status the injected reader must hand the panel body. */
+const CAPTURE = {
+  capture: {
+    enabled: true,
+    paused: false,
+    permission: 'granted',
+    analysis_enabled: false,
+    analysis_consent: 'none',
+    frames_today: 0,
+    source: 'dayflow',
+    dayflow_database_present: true,
+    first_run: false,
+  },
+};
+
 test('the bundle declares the client plugin contract', () => {
   const { module } = loadBundle(async () => jsonResponse({ enabled: true }));
   assert.equal(module.name, 'dayflow-panel');
@@ -181,6 +196,7 @@ test('the bundle declares the client plugin contract', () => {
 test('an enabled panel registers one tab, one body, and one header toggle', async () => {
   const { module, requests } = loadBundle(async (input) => {
     if (input === '/api/dayflow/insights') return jsonResponse(INSIGHTS);
+    if (input === '/api/dayflow/capture/status') return jsonResponse(CAPTURE);
     return jsonResponse({ enabled: true });
   });
   const { ctx, calls } = fakeClientContext();
@@ -226,18 +242,22 @@ test('an enabled panel registers one tab, one body, and one header toggle', asyn
     loadMonth: (month?: string) => Promise<unknown>;
     loadWeek: (date?: string) => Promise<unknown>;
     loadInsights: (signal?: AbortSignal) => Promise<unknown>;
+    loadCaptureStatus: (signal?: AbortSignal) => Promise<unknown>;
   })();
   assert.equal(typeof bodyInject.loadMonth, 'function');
   assert.equal(typeof bodyInject.loadWeek, 'function');
   assert.equal(typeof bodyInject.loadInsights, 'function');
+  assert.equal(typeof bodyInject.loadCaptureStatus, 'function');
   await bodyInject.loadDay('2026-10-19');
   await bodyInject.loadMonth('2026-10');
   await bodyInject.loadWeek('2026-10-19');
   assert.deepEqual(await bodyInject.loadInsights(), INSIGHTS);
+  assert.deepEqual(await bodyInject.loadCaptureStatus(), CAPTURE.capture);
   assert.ok(requests.some((url) => url === '/api/dayflow/day?date=2026-10-19'));
   assert.ok(requests.some((url) => url === '/api/dayflow/month?month=2026-10'));
   assert.ok(requests.some((url) => url === '/api/dayflow/week?date=2026-10-19'));
   assert.ok(requests.some((url) => url === '/api/dayflow/insights'));
+  assert.ok(requests.some((url) => url === '/api/dayflow/capture/status'));
 
   // ── header actions ───────────────────────────────────────────────────
   const actions = calls.slots.filter((entry) => entry.spec.name === 'conversation.session.header.actions');

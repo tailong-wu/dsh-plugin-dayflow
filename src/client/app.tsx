@@ -5,26 +5,41 @@
  * The views share one selection: picking a day opens the detail from either
  * calendar surface, and returning keeps the day marked in whichever view the
  * user came from. Escape closes the detail. The insights view is a read-only
- * summary inside the same panel, so the plugin keeps one entry point.
+ * summary inside the same panel, so the plugin keeps one entry point. A first
+ * run opens on the insights view, where the setup card is, instead of on an
+ * empty calendar.
  * @module dsh-plugin-dayflow/client/app
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { SegmentedControl } from '@deepseek-ai/dsh-client-ui-primitives';
 
 import { shiftDayKey, shiftMonthKey } from '../panel-contract.js';
-import type { PanelDay, PanelInsights, PanelMonth, PanelWeek } from '../panel-contract.js';
+import type { PanelCaptureStatus, PanelDay, PanelInsights, PanelMonth, PanelWeek } from '../panel-contract.js';
 import { DayView } from './day.js';
 import { InsightsPanel } from './insights.js';
 import { monthOfDay, monthKeyOf, shiftWeekKey, todayKey } from './format.js';
 import type { Translate } from './format.js';
 import { MonthView } from './month.js';
+import { shouldOpenSetup } from './setup.js';
 import type { Phase } from './types.js';
 import { WeekView } from './week.js';
 
 /** The panel's three views; the calendar has two, insights is the journal summary. */
 type PanelView = 'month' | 'week' | 'insights';
+
+/**
+ * The capture status as the panel body reads it when it mounts.
+ *
+ * Only `first_run` steers the opening view, and the field stays optional so a
+ * host that predates the additive 0.11.0 status still satisfies the shape and
+ * keeps the calendar default.
+ */
+export type PanelCaptureStatusView = Omit<PanelCaptureStatus, 'first_run'> & {
+  /** The host's first-run flag: capture off, no Dayflow database, no journal. */
+  first_run?: boolean;
+};
 
 /** Props the slot runtime injects into the panel body. */
 export interface PanelProps {
@@ -36,6 +51,8 @@ export interface PanelProps {
   loadWeek: (date?: string, signal?: AbortSignal) => Promise<PanelWeek>;
   /** Reads the journal's single insights summary. */
   loadInsights: (signal?: AbortSignal) => Promise<PanelInsights>;
+  /** Reads the capture status once at mount to pick the opening view. */
+  loadCaptureStatus: (signal?: AbortSignal) => Promise<PanelCaptureStatusView>;
   /** Namespace-bound translation. */
   t: Translate;
 }
@@ -59,8 +76,12 @@ function humanize(message: string, t: Translate): string {
  * @param props - the injected readers and translator.
  * @returns the calendar, the week, or one day.
  */
-export function DayflowPanel({ loadDay, loadMonth, loadWeek, loadInsights, t }: PanelProps): ReactNode {
+export function DayflowPanel({ loadDay, loadMonth, loadWeek, loadInsights, loadCaptureStatus, t }: PanelProps): ReactNode {
   const [view, setView] = useState<PanelView>('month');
+  // The first-run redirect is a mount-time hint, not a preference: once the user
+  // picks a view, or the status read has settled, it never moves them again.
+  const viewPicked = useRef(false);
+  const setupChecked = useRef(false);
   const [month, setMonth] = useState(() => monthKeyOf(new Date()));
   const [monthData, setMonthData] = useState<PanelMonth | undefined>(undefined);
   const [monthPhase, setMonthPhase] = useState<Phase>('loading');
@@ -79,6 +100,31 @@ export function DayflowPanel({ loadDay, loadMonth, loadWeek, loadInsights, t }: 
   const [dayPhase, setDayPhase] = useState<Phase>('ready');
   const [dayError, setDayError] = useState('');
   const [dayNonce, setDayNonce] = useState(0);
+
+  // A first run has no calendar to read and the only setup entry lives in the
+  // insights view, so a new install opens there instead of on an empty month.
+  // The read never blocks the first paint, runs at most once, and fails quiet:
+  // a host without the route (or a failed probe) keeps the calendar default.
+  useEffect(() => {
+    if (setupChecked.current) return;
+    const controller = new AbortController();
+    loadCaptureStatus(controller.signal).then(
+      (status) => {
+        if (controller.signal.aborted) return;
+        setupChecked.current = true;
+        if (viewPicked.current) return;
+        if (shouldOpenSetup(status)) setView('insights');
+      },
+      () => {
+        if (controller.signal.aborted) return;
+        setupChecked.current = true;
+        // A failed status read must not cost the user their calendar.
+      },
+    );
+    return () => {
+      controller.abort();
+    };
+  }, [loadCaptureStatus]);
 
   useEffect(() => {
     if (view !== 'month') return;
@@ -196,6 +242,7 @@ export function DayflowPanel({ loadDay, loadMonth, loadWeek, loadInsights, t }: 
   };
 
   const switchView = (next: PanelView): void => {
+    viewPicked.current = true;
     setView(next);
     setDayOpen(false);
     // Keep the selected day visible in the view being switched to.

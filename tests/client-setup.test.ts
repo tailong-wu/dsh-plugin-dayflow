@@ -1,10 +1,11 @@
 /**
- * The rule that keeps the insights view's setup card alive after capture is on.
+ * The setup rules the panel reads without React: when the insights view's setup
+ * card still owes the analysis action, and when a first run should open there.
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { needsAnalysisSetup } from '../src/client/setup.js';
+import { needsAnalysisSetup, shouldOpenSetup } from '../src/client/setup.js';
 import type { AnalysisSetupState, CaptureSetupState } from '../src/client/setup.js';
 
 /** A capture status carrying only the fields the rule reads. */
@@ -102,4 +103,21 @@ test('a first run whose capture switch is already written still asks for analysi
     ),
     false,
   );
+});
+
+test('a first run opens the panel on the setup entry', () => {
+  // A new install has no calendar data, and the setup card lives in the insights
+  // view, so the host's first_run flag moves the opening view there.
+  assert.equal(shouldOpenSetup(capture({ enabled: false, first_run: true })), true);
+  // The two first-run signals can overlap between a write and the next restart
+  // read; the flag alone decides where the panel opens.
+  assert.equal(shouldOpenSetup(capture({ enabled: true, first_run: true })), true);
+});
+
+test('a machine that is not on its first run keeps the calendar default', () => {
+  assert.equal(shouldOpenSetup(capture({ enabled: true, first_run: false })), false);
+  // Capture deliberately off is not a setup need, so the panel does not jump.
+  assert.equal(shouldOpenSetup(capture({ enabled: false, first_run: false })), false);
+  // A host that predates the additive first_run field reports nothing.
+  assert.equal(shouldOpenSetup({ enabled: false }), false);
 });
