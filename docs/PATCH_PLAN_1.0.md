@@ -229,6 +229,20 @@
 > the counts are re-measured at **631/631** tests / **21** routes (9 `GET` + 12
 > `POST`), schema v10, with the same release gates and **no npm publish** (still
 > waiting on the npm login).
+> **Ninth revision, same round, after the `v0.11.1` cut:** the **post-`v0.11.1`
+> permission-aware first-run card (fix 4)** is recorded (§0.11.1 post-tag fix 4)
+> — the setup card now reads the capture status' existing `permission` field, and
+> a `denied` Screen Recording permission turns the card amber, names the System
+> Settings path and the host app, and disables its **Start native capture**
+> action (**Screen Recording permission is off** / **屏幕录制权限未开启**)
+> instead of offering a switch that cannot record; the migration import stays
+> usable and says capture starts once the permission is allowed, while `granted`
+> and `unknown` keep the shipped card. It is **client-only** and on `main`,
+> untagged, **after** the `v0.11.1` cut — not in the tag (its 631/631 and
+> 21-route record stands) and **not tagged separately**: it rides a later cut
+> (`v0.11.2` if the real week produces one; otherwise the lead decides at the
+> next cut), and the fix alone adds no tag and leaves the recorded 0.11.2/1.0.0
+> plan as written. The fixed tree's suite adds three client cases (**631 → 634**).
 
 ## 1. Starting point, measured
 
@@ -1007,6 +1021,112 @@ validation week and the one 1.0.0 inherits without a functional diff.
       header and §1.0.x, OWNER_DECISIONS' version status, and the
       README/CHANGELOG pair the release lane updates; the real-week record and
       1.0.0 stay out of the tag.
+
+### 0.11.1 post-tag fix 4 — the first-run card is permission-aware (on `main`, untagged)
+
+**One theme:** the setup card does not offer a capture switch that cannot record.
+When macOS reports Screen Recording as denied, the card says what is blocked, how
+to allow it, and keeps the one setup act that still works — the import.
+
+**The gap, after the `v0.11.1` cut.** The capture status has carried `permission`
+(`granted` / `denied` / `unknown`) since the capture status line landed in 0.7.0,
+and the capture strip above the card has always shown it, but the setup card
+ignored it: **Start native capture**
+rendered for any profile whose `capture.enabled` was false. With a **denied**
+permission the click still answered `{ enabled: true, restart: true }` — the
+write was correct — but macOS gives the recorder no frames, so the panel reported
+capture enabled while nothing recorded. The migration state has the same shape
+after its restart, because the import's cutover writes `capture.enabled: true`;
+the card claimed native capture was on with no recording behind it. In both
+paths the user was left to discover the macOS Screen Recording setting on their
+own, after an action that looked successful — the setup that exists to remove
+hand-edits ended in a dead recording switch.
+
+**The fix (client only).** A pure predicate in `src/client/setup.ts`,
+`captureBlockedByPermission(permission)`, answers `permission === 'denied'`.
+Only `denied` blocks: `granted` keeps the shipped action, and `unknown` — the host
+could not probe the permission — also keeps it rather than hiding a step the user
+may already have granted. The insights view passes the capture status' existing
+`permission` into the setup card, and when the predicate is true the card:
+
+- takes the warning tone — an amber left accent on the existing card — and shows
+  a warning box naming the exact macOS path: allow **DeepSeek Harness** in
+  **System Settings → Privacy & Security → Screen Recording**, then reload the
+  panel, because until it is allowed native capture cannot record this Mac
+  (**Screen Recording is blocked** / **屏幕录制未获授权**);
+- renders **Start native capture** **disabled**, labelled **Screen Recording
+  permission is off** / **屏幕录制权限未开启**. The button stays on screen so
+  the card does not silently lose its step, and its click handler is guarded as
+  well, so no `POST /api/dayflow/capture/enable` is sent while blocked;
+- in the migration state, keeps **Import Dayflow history and switch** usable,
+  because the import reads the Dayflow app's database and never records the
+  screen, and the warning adds the note **The import below still works without
+  the permission; capture starts once Screen Recording is allowed.** /
+  **下面的导入在未授权时仍可用；屏幕录制授权后采集才会开始。** — the import
+  still writes `capture.enabled: true`, so the copy says when recording actually
+  begins.
+
+After the permission is granted and the panel reloaded, the status reads
+`granted` and the shipped action returns; the blocked state is derived on every
+render and nothing is persisted for it, so the card needs no dismissal.
+
+**What it does not touch.** No route (still **21**: 9 `GET` + 12 `POST`), no
+capture-status field (the `permission` field already existed in the panel
+contract and the status read), no schema change (**v10**), no command/tool/skill
+change (**5/23/8**), no configuration default (`capture.enabled: false`,
+`analysis.consent: 'none'`), no new entry point, tab, view, or copy surface beyond
+the card's new strings, and no change to the three setup writes, their bodies, or
+the migration's import-then-cutover order. Only `src/client/` (the helper, the
+view, the two dictionaries, and the warning styles) and the client tests change.
+
+**Counts on the fixed tree.** The suite moves from **631/631** to **634/634**
+(measured: 634 pass / 0 fail) — the helper's truth table (denied blocks; granted
+and unknown do not), the migration-not-blocked rule, and the bilingual copy case
+are the three new client cases — with **21** routes, schema **v10**,
+commands/tools/skills **5/23/8** unchanged, and `npm run typecheck`, `npm run
+build`, and `npm run check:package` green. The `v0.11.1` tag's own record is
+untouched: that tag was cut before this change and keeps its **631/631** and
+**21** routes.
+
+**Tag disposition — no separate tag.** This is a **client-only fix on `main`,
+after the `v0.11.1` cut**, untagged. It is **not in the `v0.11.1` tag** — the tag
+was cut before it, its 631/631 and 21-route record stands, and the owner's real
+week still runs on the tag as cut — and it is **not tagged separately**: it rides
+a later cut, `v0.11.2` if the real week produces one, otherwise the lead decides
+at the next cut. The plan's `1.0.0` rule — no functional diff from `v0.11.1`
+beyond the version bump and docs — is why a `0.11.x` patch is its natural home;
+the fix alone adds no tag and leaves the recorded 0.11.2/1.0.0 plan as written.
+
+**Acceptance (assertions, not intentions).**
+
+- [ ] On a first-run card with `permission: 'denied'` and
+      `capture.enabled: false`, the card takes the warning tone, names the
+      System Settings path and **DeepSeek Harness**, and renders **Start native
+      capture** disabled with **Screen Recording permission is off** /
+      **屏幕录制权限未开启**; the disabled action sends no
+      `POST /api/dayflow/capture/enable`, and the request guard also holds when
+      the handler is reached another way.
+- [ ] `permission: 'granted'` and `permission: 'unknown'` render the shipped card
+      unchanged — the action is enabled with **Start native capture** — so a
+      probe shortfall cannot hide a step the user may already have granted.
+- [ ] In the migration state (`migration_needed: true`) with a denied
+      permission, **Import Dayflow history and switch** stays enabled and runs
+      the unchanged migration route and callback, and the warning includes the
+      migration note that the import still works and capture starts after the
+      permission is allowed; the import's success copy and the same card's
+      post-restart analysis state keep their recorded behaviour.
+- [ ] The blocked state is derived from the capture status on every render and is
+      never persisted: after a reload with `granted` the card shows its shipped
+      action without a dismissal, and no view, entry, or stored preference is
+      added.
+- [ ] Budget held: no route addition (**21**), no capture-status field, no schema
+      change (**v10**), no default change (`capture.enabled: false`,
+      `analysis.consent: 'none'`), no new dependency or host peer, no new tab,
+      header control, settings surface, entry point, or copy surface beyond the
+      card's new strings; only `src/client/` and the client tests change.
+- [ ] Suite green at **634/634** (631 plus three client cases; measured 634 pass /
+      0 fail), with `npm run typecheck`, `npm run build`, and
+      `npm run check:package` green; the `v0.11.1` tag's record is unchanged.
 
 ### 0.11.1's real week — real-capture validation and close-out (a 1.0.0 prerequisite, run on the tagged `v0.11.1`)
 

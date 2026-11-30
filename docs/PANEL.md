@@ -231,6 +231,34 @@ card placed at its time and tinted with its category colour.
   reload the panel (the action does not force a reload); a failure shows the
   host's short reason inline, shortened to one line, and the button stays usable
   so a retry is one click.
+- The card is **permission-aware**, and a denied Screen Recording permission is
+  its one amber state. It reads the capture status' existing `permission` field —
+  the same `granted` / `denied` / `unknown` probe the capture strip shows — and
+  when it reports `denied` the card takes the warning tone, adds a warning that
+  names the macOS path (**Screen Recording is blocked** / **屏幕录制未获授权**:
+  allow **DeepSeek Harness** in System Settings → Privacy & Security → Screen
+  Recording, then reload the panel, because until it is allowed native capture
+  cannot record this Mac), and renders **Start native capture** **disabled**,
+  labelled **Screen Recording permission is off** / **屏幕录制权限未开启**. The
+  action stays on screen rather than vanishing, so the card keeps the step and
+  says why it cannot be pressed: the route's write would still set
+  `capture.enabled: true` by design, but macOS would hand the recorder no frames,
+  so a switch that cannot record would look enabled anyway. After the permission
+  is granted and the panel reloaded, the same button is a one-click retry; the
+  warning is derived on every render, is never persisted, and a `granted`
+  permission keeps the shipped card unchanged.
+  **`unknown` is not treated as a denial** — a host that could not probe the
+  permission keeps the action rather than hiding a step the user may already have
+  granted. The migration action is **not blocked**: the import reads the Dayflow
+  app's database and never records the screen, so **Import Dayflow history and
+  switch** stays usable while permission is denied, and the migration state's
+  warning adds **The import below still works without the permission; capture
+  starts once Screen Recording is allowed.** /
+  **下面的导入在未授权时仍可用；屏幕录制授权后采集才会开始。** — the import
+  still turns `capture.enabled` on, which is exactly why the note says when
+  recording starts. The warning is a state of the existing card, not a third
+  setup step: it adds no route, no capture-status field, no stored state, no new
+  view, and no default change.
 - The first button submits `POST /api/dayflow/capture/enable` (see
   [Panel routes and icons](#panel-routes-and-icons)). It writes only
   `capture.enabled: true` into the current profile patch through the host's

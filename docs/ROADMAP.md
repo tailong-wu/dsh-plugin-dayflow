@@ -142,6 +142,29 @@
 > [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §0.11.0 post-tag feature 3 and §3's
 > 0.11.1 section.
 >
+> **A fourth post-tag change is on `main` after the `v0.11.1` cut, untagged, and
+> is not in the tag (fix 4).** The first-run card is now **permission-aware**:
+> it reads the capture status' existing `permission` field, and when macOS
+> reports Screen Recording as `denied` it turns the card amber, adds the
+> **System Settings → Privacy & Security → Screen Recording** path with the
+> **DeepSeek Harness** app to allow, and renders **Start native capture**
+> **disabled**, labelled **Screen Recording permission is off** /
+> **屏幕录制权限未开启** — instead of offering a switch that would set
+> `capture.enabled` but record nothing; the migration state's import stays
+> usable (it copies the app's database, not the screen) and its copy says
+> capture begins once the permission is allowed. A `granted` permission keeps
+> the shipped card, and `unknown` is not treated as a denial. It is
+> **client-only**: no route (still **21**), no capture-status field
+> (`permission` already existed), no schema (**v10**) or default change, and no
+> new entry, view, or persisted state. **The `v0.11.1` tag does not carry it** —
+> the tag was cut before this change and its 631/631 / 21-route record stands, so
+> the owner's real week still runs on the tag as cut — and it is **not tagged
+> separately**: it rides a later cut (`v0.11.2` if the real week produces one,
+> otherwise the lead decides at the next cut); the fix alone adds no tag and
+> leaves the recorded 0.11.2/1.0.0 plan as written. The fixed tree measures
+> **634/634** (631 plus the three new client cases); recorded in
+> [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §0.11.1 post-tag fix 4.
+>
 > **What is next, in order.** **The owner's real week on the tagged `v0.11.1`
 > install-ready tree** — a throwaway profile with the Dayflow database absent
 > from that profile's view, the first-run walkthrough recorded, and zero data
@@ -213,7 +236,14 @@
 > first-run bugs and its 20 routes, while the `v0.11.1` install carries the fixed
 > walkthrough, the migration card, and 21 routes (§1.0.x,
 > [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §0.11.0 post-tag fixes 1–2 and §3's
-> 0.11.1 section).
+> 0.11.1 section). **After that cut a post-`v0.11.1` client fix (fix 4) is
+> recorded** — the first-run card reads the capture status' `permission` and, on
+> `denied`, warns with the Screen Recording path and disables the capture action
+> (**Screen Recording permission is off** / **屏幕录制权限未开启**) while the
+> migration import stays usable and says capture starts after authorization; the
+> fixed tree measures **634/634**, no route or default changes, on `main`
+> untagged, and no separate tag (§1.0.x,
+> [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §0.11.1 post-tag fix 4).
 
 ## Where this starts
 
@@ -1563,6 +1593,39 @@ no migration card, and `v0.11.1` (the 24th tag) is the install-ready tree with
 [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §0.11.0 post-tag feature 3 and §3's
 0.11.1 section.
 
+**A post-`v0.11.1` client fix (fix 4) makes the first-run card permission-aware —
+it is on `main`, untagged, after the cut.** The card's capture action writes
+`capture.enabled: true`, but with macOS Screen Recording **denied** that write
+records nothing: the panel said capture was on while no frames arrived, and the
+migration state had the same shape after its restart because the import's cutover
+also turns capture on. The card now reads the capture status' existing
+`permission` field through a pure `captureBlockedByPermission(permission)` helper
+(`src/client/setup.ts`; only `denied` blocks — `granted` keeps the shipped action
+and `unknown` is not a denial, because a probe shortfall must not hide a grantable
+step). On `denied` the insights card turns amber, adds a warning naming the exact
+macOS path — **System Settings → Privacy & Security → Screen Recording**, allow
+**DeepSeek Harness**, then reload — (**Screen Recording is blocked** /
+**屏幕录制未获授权**) and renders **Start native capture** disabled, labelled
+**Screen Recording permission is off** / **屏幕录制权限未开启**, with the click
+handler guarded so no `POST /api/dayflow/capture/enable` is sent; the migration
+state's **Import Dayflow history and switch** stays usable (it reads the app's
+database,
+not the screen) and its warning adds **The import below still works without the
+permission; capture starts once Screen Recording is allowed.** /
+**下面的导入在未授权时仍可用；屏幕录制授权后采集才会开始。** A `granted` status
+returns the shipped card without a dismissal, and nothing is persisted for the
+blocked state. It is **client-only** and adds **no route (still 21)**, no
+capture-status field (the `permission` field already existed in the panel
+contract), no schema or default change, and no new entry, view, or settings
+surface; the fixed tree measures **634/634** (631 plus the three new client cases),
+with typecheck, build, and `check:package` green. **It is
+not in the `v0.11.1` tag** — the tag was cut before this change and keeps its
+631/631 / 21-route record, so the owner's real week still runs on the tag as cut —
+and it is **not tagged separately**: it rides a later cut (`v0.11.2` if the real
+week produces one; otherwise the lead decides at the next cut); the fix alone adds
+no tag and leaves the recorded 0.11.2/1.0.0 plan as written; recorded in
+[`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §0.11.1 post-tag fix 4.
+
 | Patch | Theme | Roadmap item | Status |
 | --- | --- | --- | --- |
 | 0.11.0 | Cutover mechanics: `source: owned` auto-selected for a capture-enabled profile with no Dayflow database (an explicit `source` still wins, a present database keeps `dayflow`, a non-capturing profile is unchanged), the three additive capture-status fields (`source`, `dayflow_database_present`, `first_run`), the panel's source segment, the first-run guide **and its two setup actions** (`POST /api/dayflow/capture/enable`, the 19th route, and `POST /api/dayflow/analysis/setup`, the 20th), docs and tests; schema **v10**, commands/tools/skills unchanged, capture/consent defaults unchanged, route set **18 → 20** (two `POST`s) | Native port Phase 4 mechanics | **landed — cut at `v0.11.0` in this release round (the 23rd tag and Release).** It includes the folded 0.10.0 scope (cloud analysis + multi-model selection, option A, provider setup) as well as the cutover mechanics; the tree measures **610** tests / **20** routes / schema v10, and the recorded provider-level real-cloud smoke PASS meets the release gate; no npm publish (separate owner-confirmed step). **The two post-tag client-only first-run fixes and the post-tag feature (feature 3) are not in this tag** (no route/schema/default change; the tagged `v0.11.0` tree keeps both bugs and its 20 routes — [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §0.11.0 post-tag fixes 1–2 and post-tag feature 3): fix 1 keeps the card after its own capture action, fix 2 opens the panel on **insights** on a first run so the card is on screen, and feature 3 is the existing-Dayflow migration onboarding (the **21st** route `POST /api/dayflow/setup/migrate`, 9 `GET` + 12 `POST`, the three additive capture-status fields, and the migration card). All three are **cut in the `v0.11.1` row below** |
@@ -1592,7 +1655,10 @@ Releases** with `v0.9.2` Latest; after `v0.11.0` it was 23/23; after the
 real week forces `v0.11.2`); npm still answers **404** (D7 answered, publish not
 executed). **The post-tag first-run fixes and the migration feature are cut in
 `v0.11.1`, not separately** — that was the release-round decision (§ above) —
-so the installable tree is the one the owner's real week validates.
+so the installable tree is the one the owner's real week validates. **The later
+permission-aware fix (fix 4) is not part of that cut:** it is on `main` after
+`v0.11.1`, untagged, and not tagged separately (§ above;
+[`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §0.11.1 post-tag fix 4).
 
 **What 1.0.0 can and cannot claim** — the release copy's source: it can claim a
 fresh capture-enabled profile records, analyses (text-only), and reads the
