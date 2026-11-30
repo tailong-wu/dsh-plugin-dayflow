@@ -21,6 +21,7 @@ import type { AnalysisStatusPayload } from './analyse/status.js';
 import { readPanelCloses } from './automation/read.js';
 import { countScreenshotsForDay, readCaptureState, writeCaptureState } from './capture/state.js';
 import { readPanelBriefs } from './briefs/read.js';
+import { panelGoal, setDayGoal } from './goals.js';
 import { journalCategories, withJournal, withJournalWrite } from './journal.js';
 import { IconStore } from './icons.js';
 import { addMemoryClaim, listMemoryClaims } from './memory.js';
@@ -51,6 +52,7 @@ import {
   PANEL_CAPTURE_STATUS_PATH,
   PANEL_CONFIG_PATH,
   PANEL_DAY_PATH,
+  PANEL_GOAL_SET_PATH,
   PANEL_ICON_PATH,
   PANEL_INSIGHTS_PATH,
   PANEL_MEMORY_ADD_PATH,
@@ -85,7 +87,8 @@ import type {
   PanelConfig,
   PanelDay,
   PanelError,
-  PanelGoal,
+  PanelGoalSetRequest,
+  PanelGoalSetResponse,
   PanelInsights,
   PanelMemoryAddRequest,
   PanelMemoryAddResponse,
@@ -180,6 +183,10 @@ const PANEL_TASK_SCAN_DEFAULT_DAYS = 14;
 const PANEL_TASK_SCAN_MAX_DAYS = 90;
 /** The most days one link request may attach. */
 const PANEL_TASK_LINK_MAX_DAYS = 90;
+/** The most minutes one day goal may target: a whole day. */
+const PANEL_GOAL_MAX_MINUTES = 1440;
+/** The most category names one goal list may carry after trimming and de-duplication. */
+const PANEL_GOAL_MAX_CATEGORIES = 20;
 
 /**
  * Read one JSON object request body.
@@ -322,23 +329,6 @@ function dayPayload(
     edits_enabled: editsEnabled,
   };
   if (lastCaptureAt !== undefined) payload.last_capture_at = lastCaptureAt.toISOString();
-  return payload;
-}
-
-/**
- * Project a day's goal query result into the panel's shape.
- * @param goal - the goal payload read for the day.
- * @returns the goal, or null when the user set none for that day.
- */
-function panelGoal(goal: DayGoalPayload): PanelGoal | null {
-  if (!goal.found) return null;
-  const payload: PanelGoal = {
-    focus_categories: goal.focus_categories,
-    distraction_categories: goal.distraction_categories,
-  };
-  if (goal.focus_minutes !== undefined) payload.focus_minutes = goal.focus_minutes;
-  if (goal.distraction_limit_minutes !== undefined) payload.distraction_limit_minutes = goal.distraction_limit_minutes;
-  if (goal.is_skipped !== undefined) payload.is_skipped = goal.is_skipped;
   return payload;
 }
 
@@ -676,6 +666,83 @@ function panelAnalysisModelField(value: unknown, field: 'provider' | 'model'): s
     throw new DayflowError(`An analysis setup needs "${field}" to be a non-empty string when set.`, 'invalid_input');
   }
   return value.trim();
+}
+
+/**
+ * Read one whole-minute goal target from an untrusted JSON body.
+ * @param value - the body's `focus_minutes` or `distraction_limit_minutes`.
+ * @param field - the field's name, for the error text.
+ * @returns the validated minute count.
+ */
+function panelGoalMinuteCount(value: unknown, field: string): number {
+  if (
+    typeof value !== 'number' ||
+    !Number.isSafeInteger(value) ||
+    value < 0 ||
+    value > PANEL_GOAL_MAX_MINUTES
+  ) {
+    throw new DayflowError(
+      `A goal's "${field}" must be whole minutes from 0 to ${String(PANEL_GOAL_MAX_MINUTES)}.`,
+      'invalid_input',
+    );
+  }
+  return value;
+}
+
+/**
+ * Read the required focus target from an untrusted JSON body.
+ * @param value - the body's `focus_minutes` field.
+ * @returns the validated minute count.
+ */
+function panelGoalFocusMinutes(value: unknown): number {
+  if (value === undefined) {
+    throw new DayflowError('A goal needs whole "focus_minutes".', 'invalid_input');
+  }
+  return panelGoalMinuteCount(value, 'focus_minutes');
+}
+
+/**
+ * Read the optional distraction budget from an untrusted JSON body.
+ * @param value - the body's `distraction_limit_minutes` field.
+ * @returns the validated minute count, or undefined when the body omitted it.
+ */
+function panelGoalDistractionLimit(value: unknown): number | undefined {
+  if (value === undefined) return undefined;
+  return panelGoalMinuteCount(value, 'distraction_limit_minutes');
+}
+
+/**
+ * Read one optional goal category list from an untrusted JSON body.
+ *
+ * The list is the user's own naming of categories, so it is cleaned rather than
+ * rejected: each entry is trimmed, blank names are dropped, and a repeated name
+ * keeps its first position. A list still longer than the route's bound after
+ * that cleanup is refused.
+ * @param value - the body's `focus_categories` or `distraction_categories` field.
+ * @param field - the field's name, for the error text.
+ * @returns the cleaned names.
+ */
+function panelGoalCategoryNames(value: unknown, field: string): string[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) {
+    throw new DayflowError(`A goal's "${field}" must be a list of category names.`, 'invalid_input');
+  }
+  const names: string[] = [];
+  for (const entry of value) {
+    if (typeof entry !== 'string') {
+      throw new DayflowError(`A goal's "${field}" must carry only category names.`, 'invalid_input');
+    }
+    const name = entry.trim();
+    if (name === '' || names.includes(name)) continue;
+    names.push(name);
+    if (names.length > PANEL_GOAL_MAX_CATEGORIES) {
+      throw new DayflowError(
+        `A goal's "${field}" carries at most ${String(PANEL_GOAL_MAX_CATEGORIES)} category names.`,
+        'invalid_input',
+      );
+    }
+  }
+  return names;
 }
 
 /**
@@ -1412,6 +1479,46 @@ export function registerPanelRoutes(ctx: Context, runtime: ToolRuntime, options:
             return saveReflection(db, { kind: 'day', period: today, body: merged, source_days: [today] });
           });
           return jsonResponse({ reflection: reflectionSummary(reflection) } satisfies PanelReflectionAddResponse);
+        } catch (error) {
+          return failureResponse(error);
+        }
+      },
+    });
+    // The goal write: one POST sets or replaces one day's goal. An owned profile
+    // stores it in the journal itself, so setting a target never needs the
+    // Dayflow app; a Dayflow profile forwards it over the edit bridge and reads
+    // the stored goal back. The body is fully validated before either backend is
+    // touched, so invalid input never half-writes a goal.
+    connection.fetch.register({
+      path: PANEL_GOAL_SET_PATH,
+      methods: ['POST'],
+      requestBody: 'buffered',
+      fetch: async (request) => {
+        try {
+          const body = (await readJsonBody(request)) as Partial<PanelGoalSetRequest>;
+          const date = body.date;
+          if (date !== undefined && typeof date !== 'string') {
+            throw new DayflowError('A goal date must be a YYYY-MM-DD string.', 'invalid_input');
+          }
+          const focusMinutes = panelGoalFocusMinutes(body.focus_minutes);
+          const distractionLimit = panelGoalDistractionLimit(body.distraction_limit_minutes);
+          const focusCategories = panelGoalCategoryNames(body.focus_categories, 'focus_categories');
+          const distractionCategories = panelGoalCategoryNames(body.distraction_categories, 'distraction_categories');
+          // A list the caller omitted stays off the bridge wire, so the Dayflow
+          // app keeps the category list it already had; the owned write rebuilds
+          // the lists it is given, so there an omission means an empty list.
+          const goal = await setDayGoal(
+            runtime,
+            {
+              day: dayArgument(date).dayKey,
+              focus_minutes: focusMinutes,
+              ...(distractionLimit === undefined ? {} : { distraction_limit_minutes: distractionLimit }),
+              ...(body.focus_categories === undefined ? {} : { focus_categories: focusCategories }),
+              ...(body.distraction_categories === undefined ? {} : { distraction_categories: distractionCategories }),
+            },
+            request.signal,
+          );
+          return jsonResponse({ goal } satisfies PanelGoalSetResponse);
         } catch (error) {
           return failureResponse(error);
         }

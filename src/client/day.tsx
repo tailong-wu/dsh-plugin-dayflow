@@ -3,21 +3,28 @@
  * @module dsh-plugin-dayflow/client/day
  */
 
-import { useEffect, useMemo, useState } from 'react';
-import type { ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { ChangeEvent, ReactNode } from 'react';
 
-import type { PanelDay, PanelGoal, PanelRating } from '../panel-contract.js';
+import type { PanelCategory, PanelDay, PanelGoal, PanelRating } from '../panel-contract.js';
+import { setDayGoal } from './data.js';
 import {
+  buildDayGoalInput,
   formatClock,
   formatDuration,
   formatShare,
+  GOAL_MINUTES_MAX,
+  goalCategoryChoices,
+  goalFormValues,
   goalSummary,
   longDate,
   panelLanguage,
   ratingLabel,
   ratingTimeRange,
+  toggleGoalCategory,
+  truncateGoalError,
 } from './format.js';
-import type { Translate } from './format.js';
+import type { GoalCategoryChoice, GoalCategoryRole, GoalFormValues, GoalFormResult, Translate } from './format.js';
 import type { RingState } from './ring.js';
 import { AppBadge } from './app-badge.js';
 import { dayState } from './state.js';
@@ -103,25 +110,257 @@ function ratingColor(rating: string): string {
   }
 }
 
-/** The goal the user set for the day: its targets and its category split. */
-function GoalCard(props: { goal: PanelGoal; t: Translate }): ReactNode {
-  const { goal, t } = props;
-  const summary = goalSummary(goal, t);
-  // Focus categories first, then the ones the user named as distractions.
-  const categories = [...goal.focus_categories, ...goal.distraction_categories];
+/**
+ * One checklist of a goal form: a role's label and its category checkboxes.
+ *
+ * The two roles share one checkbox list, because the host keeps the two lists
+ * independent: the same category may be both focus and distraction. A day with
+ * no recorded categories says so instead of rendering an empty group.
+ * @param props - the role, its label, the offered categories, and the selection.
+ * @returns the group.
+ */
+function GoalCategoryGroup(props: {
+  role: GoalCategoryRole;
+  label: string;
+  choices: readonly GoalCategoryChoice[];
+  selected: readonly string[];
+  disabled: boolean;
+  onToggle: (role: GoalCategoryRole, name: string) => void;
+  t: Translate;
+}): ReactNode {
+  const { role, label, choices, selected, disabled, onToggle, t } = props;
+  return (
+    <fieldset className="dfp-goal-group">
+      <legend className="dfp-goal-label">{label}</legend>
+      {choices.length === 0 ? (
+        <p className="dfp-goal-hint">{t('goalNoCategories')}</p>
+      ) : (
+        <div className="dfp-goal-checks">
+          {choices.map((choice) => (
+            <label key={choice.name} className="dfp-goal-check">
+              <input
+                type="checkbox"
+                checked={selected.includes(choice.name)}
+                disabled={disabled}
+                onChange={() => onToggle(role, choice.name)}
+              />
+              <span
+                className="dfp-dot"
+                style={{ background: choice.color_hex ?? 'var(--dsw-alias-label-tertiary)' }}
+              />
+              <span className="dfp-goal-check-name">{choice.name}</span>
+            </label>
+          ))}
+        </div>
+      )}
+    </fieldset>
+  );
+}
+
+/**
+ * The goal the user set for the day: its read-only targets and categories,
+ * plus the inline editor that sets or replaces them.
+ *
+ * The read-only half always renders, so a refresh that has not landed yet keeps
+ * showing the goal already saved. The form exists only while the user has it
+ * open; Save writes through the host and asks the day view to refresh, Cancel
+ * drops the draft. A failed write stays in the form with the host's own message
+ * (trimmed) so the user can retry with the values still in place.
+ * @param props - the day, its goal, the day's categories, and the refresh action.
+ * @returns the goal card.
+ */
+function GoalCard(props: {
+  date: string;
+  goal: PanelGoal | null | undefined;
+  categories: readonly PanelCategory[];
+  t: Translate;
+  onRefresh: () => void;
+}): ReactNode {
+  const { date, goal, categories, t, onRefresh } = props;
+  const saved = goal ?? null;
+  const [editing, setEditing] = useState(false);
+  const [values, setValues] = useState<GoalFormValues>(() => goalFormValues(saved));
+  const [pending, setPending] = useState(false);
+  const [invalid, setInvalid] = useState<Extract<GoalFormResult, { ok: false }> | undefined>(undefined);
+  const [failure, setFailure] = useState('');
+  const request = useRef<AbortController | undefined>(undefined);
+
+  // A save still in flight when the card unmounts must not call onRefresh.
+  useEffect(() => () => request.current?.abort(), []);
+
+  const choices = useMemo(() => goalCategoryChoices(categories, saved), [categories, saved]);
+  const summary = saved === null ? '' : goalSummary(saved, t);
+  const savedCategories = saved === null ? [] : [...saved.focus_categories, ...saved.distraction_categories];
+
+  const open = (): void => {
+    setValues(goalFormValues(saved));
+    setInvalid(undefined);
+    setFailure('');
+    setEditing(true);
+  };
+
+  const close = (): void => {
+    setEditing(false);
+    setInvalid(undefined);
+    setFailure('');
+  };
+
+  const save = (): void => {
+    const form = buildDayGoalInput(values, date);
+    if (!form.ok) {
+      setInvalid(form);
+      return;
+    }
+    setInvalid(undefined);
+    setFailure('');
+    setPending(true);
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
+    setDayGoal(form.input, controller.signal).then(
+      () => {
+        setPending(false);
+        setEditing(false);
+        onRefresh();
+      },
+      (error: unknown) => {
+        setPending(false);
+        setFailure(truncateGoalError(error instanceof Error ? error.message : String(error)));
+      },
+    );
+  };
+
+  const updateMinutes =
+    (field: 'focus_minutes' | 'distraction_limit_minutes') =>
+    (event: ChangeEvent<HTMLInputElement>): void => {
+      const next = event.target.value;
+      setValues((current) =>
+        field === 'focus_minutes'
+          ? { ...current, focus_minutes: next }
+          : { ...current, distraction_limit_minutes: next },
+      );
+      setInvalid(undefined);
+    };
+
+  const toggleCategory = (role: GoalCategoryRole, name: string): void => {
+    setValues((current) => toggleGoalCategory(current, role, name));
+  };
+
+  const invalidFocus = invalid !== undefined && invalid.field === 'focus_minutes';
+  const invalidDistraction = invalid !== undefined && invalid.field === 'distraction_limit_minutes';
+
   return (
     <section className="dfp-goal">
-      <div className="dfp-goal-title">{t('goalTitle')}</div>
+      <div className="dfp-goal-head">
+        <div className="dfp-goal-title">{t('goalTitle')}</div>
+        {!editing && (
+          <button type="button" className="dfp-goal-edit" onClick={open}>
+            {saved === null ? t('goalSet') : t('goalEdit')}
+          </button>
+        )}
+      </div>
       {summary !== '' && <div className="dfp-goal-meta">{summary}</div>}
-      {categories.length > 0 && (
+      {savedCategories.length > 0 && (
         <div className="dfp-goal-cats">
-          {categories.map((category, index) => (
+          {savedCategories.map((category, index) => (
             <span key={`${category.name}-${index}`} className="dfp-cat">
               <span className="dfp-dot" style={{ background: category.color_hex ?? 'var(--dsw-alias-label-tertiary)' }} />
               {category.name}
             </span>
           ))}
         </div>
+      )}
+      {saved === null && !editing && <p className="dfp-goal-empty">{t('goalNoGoal')}</p>}
+      {editing && (
+        <form
+          className="dfp-goal-form"
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault();
+            save();
+          }}
+          onKeyDown={(event) => {
+            // Escape closes the editor before it reaches the day view's own
+            // Escape-to-calendar handler.
+            if (event.key !== 'Escape') return;
+            event.stopPropagation();
+            close();
+          }}
+        >
+          <label className="dfp-goal-field">
+            <span className="dfp-goal-label">
+              {t('goalFocusMinutes')}
+              <span className="dfp-goal-required" aria-hidden="true">
+                *
+              </span>
+            </span>
+            <input
+              className="dfp-goal-input"
+              type="number"
+              inputMode="numeric"
+              min={0}
+              max={GOAL_MINUTES_MAX}
+              step={1}
+              required
+              value={values.focus_minutes}
+              disabled={pending}
+              aria-invalid={invalidFocus}
+              onChange={updateMinutes('focus_minutes')}
+            />
+            <span className="dfp-goal-hint">{t('goalMinutesHint')}</span>
+          </label>
+          <label className="dfp-goal-field">
+            <span className="dfp-goal-label">{t('goalDistractionLimitField')}</span>
+            <input
+              className="dfp-goal-input"
+              type="number"
+              inputMode="numeric"
+              min={0}
+              max={GOAL_MINUTES_MAX}
+              step={1}
+              value={values.distraction_limit_minutes}
+              disabled={pending}
+              aria-invalid={invalidDistraction}
+              onChange={updateMinutes('distraction_limit_minutes')}
+            />
+          </label>
+          <GoalCategoryGroup
+            role="focus"
+            label={t('goalFocusCategories')}
+            choices={choices}
+            selected={values.focus_categories}
+            disabled={pending}
+            onToggle={toggleCategory}
+            t={t}
+          />
+          <GoalCategoryGroup
+            role="distraction"
+            label={t('goalDistractionCategories')}
+            choices={choices}
+            selected={values.distraction_categories}
+            disabled={pending}
+            onToggle={toggleCategory}
+            t={t}
+          />
+          {failure !== '' && (
+            <p className="dfp-goal-error" role="alert">
+              {t('goalSaveError')}: {failure}
+            </p>
+          )}
+          {invalid !== undefined && (
+            <p className="dfp-goal-error" role="alert">
+              {t(invalid.error)}
+            </p>
+          )}
+          <div className="dfp-goal-actions">
+            <button type="submit" className="dfp-goal-save" disabled={pending}>
+              {pending ? t('goalSaving') : t('goalSave')}
+            </button>
+            <button type="button" className="dfp-today-button" disabled={pending} onClick={close}>
+              {t('cancel')}
+            </button>
+          </div>
+        </form>
       )}
     </section>
   );
@@ -260,9 +499,8 @@ export function DayView(props: DayViewProps): ReactNode {
             </div>
           )}
 
-          {goal !== undefined && goal !== null && <GoalCard goal={goal} t={t} />}
-
-          {goal === null && <p className="dfp-goal-empty">{t('goalNoGoal')}</p>}
+          {/* One card covers both states: no goal offers Set goal, a saved goal Edit goal. */}
+          <GoalCard key={day.date} date={day.date} goal={goal} categories={day.categories} t={t} onRefresh={onRefresh} />
 
           {ratings !== undefined && ratings.length > 0 && <RatingMarks ratings={ratings} t={t} />}
 

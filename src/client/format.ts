@@ -4,7 +4,13 @@
  */
 
 import { shiftDayKey } from '../panel-contract.js';
-import type { PanelCard, PanelGoal, PanelRating } from '../panel-contract.js';
+import type {
+  PanelCard,
+  PanelCategory,
+  PanelGoal,
+  PanelGoalSetRequest,
+  PanelRating,
+} from '../panel-contract.js';
 
 /** Translation function bound to the panel namespace. */
 export type Translate = (key: string, params?: Record<string, string | number>) => string;
@@ -120,6 +126,190 @@ export function compactGoalText(goal: PanelGoal, t: Translate): string {
 export function goalMarkerText(goal: PanelGoal, t: Translate): string {
   const detail = goalDetail(goal, t);
   return detail === '' ? t('goalMarker') : t('goalMarkerTitle', { summary: detail });
+}
+
+/* ── The day goal's inline editor ────────────────────────────────────── */
+
+/**
+ * The largest whole minute count the goal write accepts.
+ *
+ * The host enforces the same bound; the form checks it first so a typo never
+ * costs a round trip.
+ */
+export const GOAL_MINUTES_MAX = 1440;
+
+/**
+ * What the goal form holds while the user types.
+ *
+ * Minutes stay raw strings, so a half-typed number or a cleared field never
+ * collapses to `0`; the two category lists are the goal's own selection by
+ * name, in the order it was picked.
+ */
+export interface GoalFormValues {
+  readonly focus_minutes: string;
+  readonly distraction_limit_minutes: string;
+  readonly focus_categories: readonly string[];
+  readonly distraction_categories: readonly string[];
+}
+
+/** The two category roles a day's goal carries. */
+export type GoalCategoryRole = 'focus' | 'distraction';
+
+/** One category the goal form can check, with the color the day gave it. */
+export interface GoalCategoryChoice {
+  readonly name: string;
+  readonly color_hex?: string;
+}
+
+/** Why the goal form refused to build a write; each value is a locale key. */
+export type GoalFormError = 'goalFocusRequired' | 'goalMinutesRange';
+
+/** The minute field a validation failure belongs to, so the input can mark it. */
+export type GoalFormField = 'focus_minutes' | 'distraction_limit_minutes';
+
+/** The outcome of {@link buildDayGoalInput}: a request, or the copy to show. */
+export type GoalFormResult =
+  | { readonly ok: true; readonly input: PanelGoalSetRequest }
+  | { readonly ok: false; readonly error: GoalFormError; readonly field: GoalFormField };
+
+/**
+ * Seed the goal form from the day's current goal.
+ *
+ * A missing goal (`null` for "the user set none", `undefined` for a payload
+ * older than the field) leaves every field empty, which is exactly the state
+ * `Set goal` opens on.
+ * @param goal - the day's goal, as the host serialises it.
+ * @returns the form's initial values.
+ */
+export function goalFormValues(goal: PanelGoal | null | undefined): GoalFormValues {
+  const names = (categories: readonly { name: string }[] | undefined): string[] =>
+    (categories ?? []).map((category) => category.name).filter((name) => name !== '');
+  return {
+    focus_minutes: goal?.focus_minutes === undefined ? '' : String(goal.focus_minutes),
+    distraction_limit_minutes:
+      goal?.distraction_limit_minutes === undefined ? '' : String(goal.distraction_limit_minutes),
+    focus_categories: names(goal?.focus_categories),
+    distraction_categories: names(goal?.distraction_categories),
+  };
+}
+
+/**
+ * The checkboxes the goal form offers: the day's own categories in their day
+ * order, then any category a saved goal names that the day no longer lists.
+ *
+ * Keeping the goal-only names matters: a category the user set before it left
+ * the day would otherwise silently disappear the next time the goal is saved.
+ * @param categories - the day's category shares.
+ * @param goal - the goal being edited, when there is one.
+ * @returns each offered category once, in display order.
+ */
+export function goalCategoryChoices(
+  categories: readonly PanelCategory[],
+  goal?: PanelGoal | null,
+): GoalCategoryChoice[] {
+  const choices = new Map<string, GoalCategoryChoice>();
+  for (const category of categories) {
+    if (category.name === '') continue;
+    choices.set(category.name, { name: category.name, color_hex: category.color_hex });
+  }
+  for (const category of [...(goal?.focus_categories ?? []), ...(goal?.distraction_categories ?? [])]) {
+    if (category.name === '' || choices.has(category.name)) continue;
+    choices.set(category.name, { name: category.name, color_hex: category.color_hex });
+  }
+  return [...choices.values()];
+}
+
+/**
+ * Toggle one category in one role's selection.
+ *
+ * The two roles stay independent, so the same name can count as focus and as
+ * distraction at once, exactly as the host stores the two lists. The input
+ * values are not mutated, so React state updates stay predictable.
+ * @param values - the form's current values.
+ * @param role - which list the category belongs to.
+ * @param name - the category to add or remove.
+ * @returns a new set of values.
+ */
+export function toggleGoalCategory(
+  values: GoalFormValues,
+  role: GoalCategoryRole,
+  name: string,
+): GoalFormValues {
+  const current = role === 'focus' ? values.focus_categories : values.distraction_categories;
+  const next = current.includes(name)
+    ? current.filter((category) => category !== name)
+    : [...current, name];
+  if (role === 'focus') return { ...values, focus_categories: next };
+  return { ...values, distraction_categories: next };
+}
+
+/** Trim, drop blanks, and de-duplicate one category list, keeping pick order. */
+function cleanCategoryNames(names: readonly string[]): string[] {
+  const clean: string[] = [];
+  for (const name of names) {
+    const trimmed = name.trim();
+    if (trimmed === '' || clean.includes(trimmed)) continue;
+    clean.push(trimmed);
+  }
+  return clean;
+}
+
+/** One minute field as a whole number, or `undefined` when it is not one in range. */
+function wholeMinutes(raw: string): number | undefined {
+  if (!/^\d+$/.test(raw)) return undefined;
+  const value = Number(raw);
+  if (!Number.isSafeInteger(value) || value > GOAL_MINUTES_MAX) return undefined;
+  return value;
+}
+
+/**
+ * Turn the form's raw values into the goal write's body, or name the field
+ * that is wrong.
+ *
+ * Focus minutes is required; the distraction limit is optional, and both are
+ * whole minutes from 0 to {@link GOAL_MINUTES_MAX}. Both category lists always
+ * travel, even when empty, so clearing every checkbox clears the saved goal's
+ * categories instead of leaving the old ones behind.
+ * @param values - the form's current values.
+ * @param date - the day the goal belongs to; omitted for the host's today.
+ * @returns the write body, or the error and the field it belongs to.
+ */
+export function buildDayGoalInput(values: GoalFormValues, date?: string): GoalFormResult {
+  const focusRaw = values.focus_minutes.trim();
+  if (focusRaw === '') return { ok: false, error: 'goalFocusRequired', field: 'focus_minutes' };
+  const focus = wholeMinutes(focusRaw);
+  if (focus === undefined) return { ok: false, error: 'goalMinutesRange', field: 'focus_minutes' };
+  const distractionRaw = values.distraction_limit_minutes.trim();
+  const distraction = distractionRaw === '' ? undefined : wholeMinutes(distractionRaw);
+  if (distractionRaw !== '' && distraction === undefined) {
+    return { ok: false, error: 'goalMinutesRange', field: 'distraction_limit_minutes' };
+  }
+  const input: PanelGoalSetRequest = {
+    focus_minutes: focus,
+    focus_categories: cleanCategoryNames(values.focus_categories),
+    distraction_categories: cleanCategoryNames(values.distraction_categories),
+  };
+  if (date !== undefined && date !== '') input.date = date;
+  if (distraction !== undefined) input.distraction_limit_minutes = distraction;
+  return { ok: true, input };
+}
+
+/** How much of a host failure the goal card shows before it cuts it short. */
+export const GOAL_ERROR_MAX_LENGTH = 160;
+
+/**
+ * Fit a host failure into the goal card's one error line: trim the edges and
+ * cut a long message with an ellipsis, so a verbose failure cannot grow the
+ * panel or push the Save button out of view.
+ * @param message - the host's error message.
+ * @param limit - the maximum characters to keep.
+ * @returns the message, shortened when it is longer than `limit`.
+ */
+export function truncateGoalError(message: string, limit = GOAL_ERROR_MAX_LENGTH): string {
+  const trimmed = message.trim();
+  const max = Math.max(0, Math.floor(limit));
+  if (trimmed.length <= max) return trimmed;
+  return `${trimmed.slice(0, max)}…`;
 }
 
 /** The locale key for each review rating Dayflow writes. */

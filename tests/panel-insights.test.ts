@@ -27,6 +27,7 @@ import {
   PANEL_CAPTURE_STATUS_PATH,
   PANEL_CONFIG_PATH,
   PANEL_DAY_PATH,
+  PANEL_GOAL_SET_PATH,
   PANEL_ICON_PATH,
   PANEL_INSIGHTS_PATH,
   PANEL_MEMORY_ADD_PATH,
@@ -609,11 +610,12 @@ test('the insights route coexists with the other panel routes and answers JSON',
   const runtime = makeRuntime('/nonexistent/dayflow/chunks.sqlite', { journalPath });
   const routes = fakeHost(runtime);
 
-  // The twenty-one exact Fetch routes share the registry without replacing each
-  // other: nine reads plus the twelve writes that back the inline add rows, the
-  // post-add history scan/link pair, the native capture enable and pause routes,
-  // the first-run analysis setup, the existing-Dayflow migration, and the three
-  // interactive-insights writes (review decision, attach, detach).
+  // The twenty-two exact Fetch routes share the registry without replacing each
+  // other: nine reads plus the thirteen writes that back the inline add rows,
+  // the post-add history scan/link pair, the native capture enable and pause
+  // routes, the first-run analysis setup, the existing-Dayflow migration, the
+  // interactive-insights writes (review decision, attach, detach), and the
+  // native day-goal set.
   const readPaths = [
     PANEL_DAY_PATH,
     PANEL_MONTH_PATH,
@@ -638,6 +640,7 @@ test('the insights route coexists with the other panel routes and answers JSON',
     PANEL_REVIEW_DECIDE_PATH,
     PANEL_TASK_ATTACH_PATH,
     PANEL_TASK_DETACH_PATH,
+    PANEL_GOAL_SET_PATH,
   ];
   assert.deepEqual([...routes.keys()].sort(), [...readPaths, ...writePaths].sort());
   for (const path of readPaths) {

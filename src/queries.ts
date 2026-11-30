@@ -753,11 +753,14 @@ function dayflowDayGoalPayload(db: DatabaseSync, dayKey: string): DayGoalPayload
 }
 
 function ownedDayGoalPayload(db: DatabaseSync, dayKey: string): DayGoalPayload {
+  // The user's panel-written goal is a manual row; an import writes dayflow
+  // rows. A manual row wins over a newer imported one, so re-importing an app
+  // goal for the same day can never displace the goal the user set.
   const goalRows = queryRows(
     db,
     `SELECT id, focus_minutes, distraction_limit_minutes, payload_json FROM goals
       WHERE day = ? AND COALESCE(is_deleted, 0) = 0
-      ORDER BY id DESC
+      ORDER BY CASE WHEN source_id = 'manual' THEN 0 ELSE 1 END, id DESC
       LIMIT 1`,
     [dayKey],
   );

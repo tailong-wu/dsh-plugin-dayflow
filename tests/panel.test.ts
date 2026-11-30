@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
 
-import { formatDayKey } from '../src/day.js';
+import { formatDayKey, dayWindowContaining } from '../src/day.js';
 import { importDayflowDatabase, openJournal } from '../src/journal.js';
 import { addMemoryClaim, supersedeMemoryClaim } from '../src/memory.js';
 import {
@@ -20,6 +20,7 @@ import {
   PANEL_CAPTURE_STATUS_PATH,
   PANEL_CONFIG_PATH,
   PANEL_DAY_PATH,
+  PANEL_GOAL_SET_PATH,
   PANEL_ICON_PATH,
   PANEL_INSIGHTS_PATH,
   PANEL_MEMORY_ADD_PATH,
@@ -43,6 +44,8 @@ import type {
   PanelConfig,
   PanelMigrationResponse,
   PanelDay,
+  PanelError,
+  PanelGoalSetResponse,
   PanelInsights,
   PanelMonth,
   PanelWeek,
@@ -97,6 +100,29 @@ function fakeHost(
   };
   registerPanelRoutes(ctx as never, runtime, options);
   return routes;
+}
+
+/**
+ * POST one body to a registered write route the way the browser would.
+ * @param routes - the registered routes.
+ * @param path - the exact route to call.
+ * @param body - a JSON-able value, or a raw string sent verbatim.
+ * @returns the route's answer.
+ */
+async function postJson(
+  routes: Map<string, RegisteredRoute>,
+  path: string,
+  body: unknown,
+): Promise<Response> {
+  const route = routes.get(path);
+  assert.ok(route, `route ${path} is not registered`);
+  return route.fetch(
+    new Request(`http://127.0.0.1${path}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: typeof body === 'string' ? body : JSON.stringify(body),
+    }),
+  );
 }
 
 const insightsDirectory = mkdtempSync(join(tmpdir(), 'dsh-dayflow-panel-insights-'));
@@ -270,6 +296,7 @@ test('the day route answers JSON and rejects an impossible date', async () => {
     [...routes.keys()].sort(),
     [
       PANEL_DAY_PATH,
+      PANEL_GOAL_SET_PATH,
       PANEL_MONTH_PATH,
       PANEL_WEEK_PATH,
       PANEL_ICON_PATH,
@@ -315,6 +342,305 @@ test('the day route answers JSON and rejects an impossible date', async () => {
   const today = await day.fetch(new Request(`http://127.0.0.1${PANEL_DAY_PATH}`));
   assert.equal(today.status, 200);
   assert.equal(typeof ((await today.json()) as PanelDay).date, 'string');
+});
+
+// ---------------------------------------------------------------------------
+// Goal setting: the owned write route and the Dayflow edit gate
+// ---------------------------------------------------------------------------
+
+/** A runtime that reads and writes the owned journal instead of Dayflow. */
+function ownedRuntime(journalPath: string): ReturnType<typeof makeRuntime> {
+  return makeRuntime('/nonexistent/dayflow/chunks.sqlite', { journalPath, source: 'owned', dayflow: false });
+}
+
+test('the goal route sets an owned day goal with category colors and the day route reads it', async () => {
+  const journalPath = journalFile('goal-owned');
+  const seed = openJournal(journalPath);
+  try {
+    const insert = seed.prepare('INSERT INTO categories (source_id, source_key, name, color_hex) VALUES (?, ?, ?, ?)');
+    insert.run('manual', 'category:work', 'Work', '#6A7EFF');
+    insert.run('manual', 'category:distraction', 'Distraction', '#FF6B6B');
+  } finally {
+    seed.close();
+  }
+  const runtime = ownedRuntime(journalPath);
+  const routes = fakeHost(runtime);
+  const goalRoute = routes.get(PANEL_GOAL_SET_PATH);
+  assert.ok(goalRoute);
+  assert.deepEqual([...goalRoute.methods], ['POST']);
+  assert.equal(goalRoute.requestBody, 'buffered');
+
+  const response = await postJson(routes, PANEL_GOAL_SET_PATH, {
+    date: '2026-11-20',
+    focus_minutes: 240,
+    distraction_limit_minutes: 60,
+    // A messy list: blank and repeated names are cleaned, and the first
+    // position of a repeated name wins.
+    focus_categories: [' Work ', 'Deep Work', 'Work', ''],
+    distraction_categories: ['Distraction'],
+  });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('content-type'), 'application/json; charset=utf-8');
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  const payload = (await response.json()) as PanelGoalSetResponse;
+  assert.deepEqual(payload, {
+    goal: {
+      focus_minutes: 240,
+      distraction_limit_minutes: 60,
+      is_skipped: false,
+      focus_categories: [{ name: 'Work', color_hex: '#6A7EFF' }, { name: 'Deep Work' }],
+      distraction_categories: [{ name: 'Distraction', color_hex: '#FF6B6B' }],
+    },
+  });
+
+  // The same goal rides on the existing day route, so the panel can refresh
+  // with the one read it already makes.
+  const dayRoute = routes.get(PANEL_DAY_PATH);
+  assert.ok(dayRoute);
+  const dayResponse = await dayRoute.fetch(new Request(`http://127.0.0.1${PANEL_DAY_PATH}?date=2026-11-20`));
+  assert.equal(dayResponse.status, 200);
+  assert.deepEqual(((await dayResponse.json()) as PanelDay).goal, payload.goal);
+});
+
+test('setting the same day goal again replaces it in the owned journal', async () => {
+  const journalPath = journalFile('goal-replace');
+  const runtime = ownedRuntime(journalPath);
+  const routes = fakeHost(runtime);
+
+  const first = await postJson(routes, PANEL_GOAL_SET_PATH, {
+    date: '2026-11-21',
+    focus_minutes: 240,
+    distraction_limit_minutes: 60,
+    focus_categories: ['Work'],
+    distraction_categories: ['Distraction'],
+  });
+  assert.equal(first.status, 200);
+
+  const second = await postJson(routes, PANEL_GOAL_SET_PATH, {
+    date: '2026-11-21',
+    focus_minutes: 300,
+    focus_categories: ['Writing'],
+    distraction_categories: [],
+  });
+  assert.equal(second.status, 200);
+  const payload = (await second.json()) as PanelGoalSetResponse;
+  assert.deepEqual(payload.goal, {
+    focus_minutes: 300,
+    is_skipped: false,
+    focus_categories: [{ name: 'Writing' }],
+    distraction_categories: [],
+  });
+  assert.equal(payload.goal !== null && 'distraction_limit_minutes' in payload.goal, false);
+
+  // One goal row and one category row: a second set replaces rather than stacks.
+  const db = openJournal(journalPath);
+  try {
+    const goalRows = db.prepare('SELECT id FROM goals').all() as unknown[];
+    assert.equal(goalRows.length, 1);
+    const categoryRows = db
+      .prepare('SELECT category_name, role FROM goal_categories ORDER BY id')
+      .all() as Record<string, unknown>[];
+    assert.deepEqual(categoryRows.map((row) => [row.category_name, row.role]), [['Writing', 'focus']]);
+  } finally {
+    db.close();
+  }
+});
+
+test('a goal save beside an imported row adds a manual row the day route then prefers', async () => {
+  const journalPath = journalFile('goal-manual-vs-imported');
+  const seed = openJournal(journalPath);
+  let importedId = 0;
+  try {
+    const inserted = seed
+      .prepare(
+        `INSERT INTO goals (source_id, source_key, day, focus_minutes, distraction_limit_minutes, payload_json)
+         VALUES ('dayflow', '2026-11-22', '2026-11-22', 120, 30, '{"is_skipped":true}')`,
+      )
+      .run();
+    importedId = Number(inserted.lastInsertRowid);
+    seed
+      .prepare(
+        `INSERT INTO goal_categories (source_id, source_key, goal_id, category_name, role, payload_json)
+         VALUES ('dayflow', 'imported:focus:Work', ?, 'Work', 'focus', '{"category_name":"Work","role":"focus"}')`,
+      )
+      .run(importedId);
+  } finally {
+    seed.close();
+  }
+  const runtime = ownedRuntime(journalPath);
+  const routes = fakeHost(runtime);
+  const dayRoute = routes.get(PANEL_DAY_PATH);
+  assert.ok(dayRoute);
+
+  // Before the save the imported goal is what the day route reads.
+  const before = (await (
+    await dayRoute.fetch(new Request(`http://127.0.0.1${PANEL_DAY_PATH}?date=2026-11-22`))
+  ).json()) as PanelDay;
+  assert.equal(before.goal?.focus_minutes, 120);
+
+  const response = await postJson(routes, PANEL_GOAL_SET_PATH, {
+    date: '2026-11-22',
+    focus_minutes: 240,
+    distraction_limit_minutes: 60,
+    focus_categories: ['Writing'],
+    distraction_categories: [],
+  });
+  assert.equal(response.status, 200);
+  const saved = (await response.json()) as PanelGoalSetResponse;
+  assert.deepEqual(saved.goal, {
+    focus_minutes: 240,
+    distraction_limit_minutes: 60,
+    is_skipped: false,
+    focus_categories: [{ name: 'Writing' }],
+    distraction_categories: [],
+  });
+
+  // The save added a manual row; the imported row and its categories stay as imported.
+  const db = openJournal(journalPath);
+  try {
+    const rows = db
+      .prepare(
+        `SELECT id, source_id, focus_minutes, distraction_limit_minutes, payload_json FROM goals
+          WHERE day = ? ORDER BY id`,
+      )
+      .all('2026-11-22') as Record<string, unknown>[];
+    assert.equal(rows.length, 2, 'the imported row is not replaced, a manual row is added');
+    assert.equal(rows[0]?.id, importedId);
+    assert.equal(rows[0]?.source_id, 'dayflow');
+    assert.equal(rows[0]?.focus_minutes, 120);
+    assert.deepEqual(JSON.parse(String(rows[0]?.payload_json)), { is_skipped: true });
+    assert.equal(rows[1]?.source_id, 'manual');
+    assert.equal(rows[1]?.focus_minutes, 240);
+  } finally {
+    db.close();
+  }
+
+  // The day route now reports the panel-set manual goal.
+  const after = (await (
+    await dayRoute.fetch(new Request(`http://127.0.0.1${PANEL_DAY_PATH}?date=2026-11-22`))
+  ).json()) as PanelDay;
+  assert.deepEqual(after.goal, saved.goal);
+
+  // A second save updates that same manual row instead of adding another one.
+  const again = await postJson(routes, PANEL_GOAL_SET_PATH, { date: '2026-11-22', focus_minutes: 300 });
+  assert.equal(again.status, 200);
+  const db2 = openJournal(journalPath);
+  try {
+    const rows = db2
+      .prepare('SELECT source_id, focus_minutes FROM goals WHERE day = ? ORDER BY id')
+      .all('2026-11-22') as Record<string, unknown>[];
+    assert.equal(rows.length, 2);
+    assert.deepEqual(rows.map((row) => [row.source_id, row.focus_minutes]), [
+      ['dayflow', 120],
+      ['manual', 300],
+    ]);
+  } finally {
+    db2.close();
+  }
+});
+
+test('the goal route dates an omitted date to the current Dayflow day', async () => {
+  const journalPath = journalFile('goal-today');
+  const runtime = ownedRuntime(journalPath);
+  const routes = fakeHost(runtime);
+
+  const response = await postJson(routes, PANEL_GOAL_SET_PATH, { focus_minutes: 90 });
+  assert.equal(response.status, 200);
+  const payload = (await response.json()) as PanelGoalSetResponse;
+  assert.deepEqual(payload.goal, {
+    focus_minutes: 90,
+    is_skipped: false,
+    focus_categories: [],
+    distraction_categories: [],
+  });
+
+  // The goal is stored on the 04:00 day containing now, which is the day the
+  // panel's default day read covers.
+  const today = dayWindowContaining(new Date()).dayKey;
+  const db = openJournal(journalPath);
+  try {
+    const rows = db.prepare('SELECT day FROM goals').all() as Record<string, unknown>[];
+    assert.deepEqual(rows.map((row) => row.day), [today]);
+  } finally {
+    db.close();
+  }
+  assert.deepEqual(buildPanelDay(runtime).goal, payload.goal);
+});
+
+test('the goal route rejects invalid input with a 400 and writes nothing', async () => {
+  const journalPath = journalFile('goal-invalid');
+  const runtime = ownedRuntime(journalPath);
+  const routes = fakeHost(runtime);
+
+  const cases: readonly [string, unknown][] = [
+    ['a missing focus target', {}],
+    ['a negative focus target', { focus_minutes: -1 }],
+    ['a fractional focus target', { focus_minutes: 1.5 }],
+    ['a focus target past a whole day', { focus_minutes: 1441 }],
+    ['a string focus target', { focus_minutes: '240' }],
+    ['a negative distraction limit', { focus_minutes: 60, distraction_limit_minutes: -5 }],
+    ['a fractional distraction limit', { focus_minutes: 60, distraction_limit_minutes: 0.5 }],
+    ['a distraction limit past a whole day', { focus_minutes: 60, distraction_limit_minutes: 1441 }],
+    ['a non-string date', { date: 7, focus_minutes: 60 }],
+    ['an impossible date', { date: '2026-02-30', focus_minutes: 60 }],
+    ['category names that are not a list', { focus_minutes: 60, focus_categories: 'Work' }],
+    ['a category name that is not a string', { focus_minutes: 60, focus_categories: [7] }],
+    [
+      'too many category names',
+      { focus_minutes: 60, focus_categories: Array.from({ length: 21 }, (_, index) => `category ${String(index)}`) },
+    ],
+  ];
+  for (const [label, body] of cases) {
+    const response = await postJson(routes, PANEL_GOAL_SET_PATH, body);
+    assert.equal(response.status, 400, label);
+    assert.equal(response.headers.get('content-type'), 'application/json; charset=utf-8', label);
+    const error = (await response.json()) as PanelError;
+    assert.equal(typeof error.error, 'string', label);
+  }
+
+  const malformed = await postJson(routes, PANEL_GOAL_SET_PATH, '{not json');
+  assert.equal(malformed.status, 400);
+  assert.match(((await malformed.json()) as PanelError).error, /Invalid JSON body/);
+  assert.equal(existsSync(journalPath), false, 'invalid input never creates or writes the journal');
+
+  // A refusal does not poison the route: a valid body still writes the goal.
+  const ok = await postJson(routes, PANEL_GOAL_SET_PATH, { date: '2026-11-27', focus_minutes: 60 });
+  assert.equal(ok.status, 200);
+});
+
+test('the goal route refuses a Dayflow write while edits are off and writes nothing', async () => {
+  const journalPath = journalFile('goal-edits-off');
+  // The default runtime reads Dayflow and reports the app's edit switch as off.
+  const runtime = makeRuntime(fixture.path, { journalPath });
+  const routes = fakeHost(runtime);
+
+  const response = await postJson(routes, PANEL_GOAL_SET_PATH, { date: '2026-10-19', focus_minutes: 120 });
+  assert.equal(response.status, 500);
+  assert.equal(response.headers.get('content-type'), 'application/json; charset=utf-8');
+  const error = (await response.json()) as PanelError;
+  assert.match(error.error, /Editing is off/);
+  assert.equal(existsSync(journalPath), false, 'a refused Dayflow write never touches the owned journal');
+
+  // The Dayflow database still reports the goal it had: nothing was written.
+  const dayRoute = routes.get(PANEL_DAY_PATH);
+  assert.ok(dayRoute);
+  const day = (await (await dayRoute.fetch(new Request(`http://127.0.0.1${PANEL_DAY_PATH}?date=2026-10-19`))).json()) as PanelDay;
+  assert.equal(day.goal?.focus_minutes, 240);
+});
+
+test('a Dayflow goal write with no app bridge answers a 500 JSON error', async () => {
+  const runtime = makeRuntime(fixture.path, {
+    journalPath: journalFile('goal-offline'),
+    editsEnabled: true,
+    agentSocket: join(tmpdir(), `dsh-dayflow-goal-offline-${String(process.pid)}.sock`),
+  });
+  const routes = fakeHost(runtime);
+
+  const response = await postJson(routes, PANEL_GOAL_SET_PATH, { date: '2026-10-19', focus_minutes: 120 });
+  assert.equal(response.status, 500);
+  assert.equal(response.headers.get('content-type'), 'application/json; charset=utf-8');
+  const error = (await response.json()) as PanelError;
+  assert.match(error.error, /edit bridge is not listening/);
 });
 
 test('a missing database answers 503 so the panel can explain it', async () => {

@@ -901,12 +901,214 @@ export const PANEL_CSS = `
 }
 
 .dfp-goal-empty {
-  margin: 0;
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--dsw-alias-border-l2);
+  margin: 3px 0 0;
+  padding: 0;
   color: var(--dsw-alias-label-tertiary);
   font-size: 12px;
   line-height: 17px;
+}
+
+/* The goal editor: the title row's Set/Edit goal action and the form it opens.
+ * The action sits on the title's own line and the form stays in the card, so
+ * setting a goal never leaves the day view or pushes the timeline away. */
+
+.dfp-goal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.dfp-goal-edit {
+  flex: none;
+  height: 22px;
+  padding: 0 9px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11px;
+  line-height: 16px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.dfp-goal-edit:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+.dfp-goal-edit:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color);
+  outline-offset: 1px;
+}
+
+.dfp-goal-form {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  margin-top: 9px;
+}
+
+.dfp-goal-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.dfp-goal-label {
+  padding: 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 500;
+}
+
+.dfp-goal-required {
+  margin-left: 2px;
+  color: var(--dsw-alias-state-warn-primary);
+}
+
+.dfp-goal-input {
+  width: 100%;
+  height: 27px;
+  padding: 0 9px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  box-sizing: border-box;
+}
+
+.dfp-goal-input:focus-visible {
+  border-color: var(--dsw-alias-label-tertiary);
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--dsw-alias-label-primary) 8%, transparent);
+}
+
+.dfp-goal-input[aria-invalid='true'] {
+  border-color: color-mix(in srgb, var(--dsw-static-red-500) 55%, var(--dsw-alias-border-l2));
+}
+
+.dfp-goal-input:disabled {
+  opacity: 0.55;
+}
+
+.dfp-goal-hint {
+  margin: 0;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 11px;
+  line-height: 15px;
+}
+
+.dfp-goal-group {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.dfp-goal-group .dfp-goal-label {
+  margin-bottom: 3px;
+}
+
+.dfp-goal-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.dfp-goal-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 18px;
+  cursor: pointer;
+}
+
+.dfp-goal-check input {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  margin: 0;
+  accent-color: var(--dsw-alias-label-primary);
+  cursor: inherit;
+}
+
+.dfp-goal-check:has(input:disabled) {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.dfp-goal-check-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dfp-goal-error {
+  margin: 0;
+  color: color-mix(in srgb, var(--dsw-static-red-500) 82%, var(--dsw-alias-label-primary));
+  font-size: 11px;
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}
+
+.dfp-goal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.dfp-goal-save {
+  flex: none;
+  height: 24px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--dsw-alias-label-primary);
+  color: var(--dsw-alias-label-primary-foreground);
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.dfp-goal-save:hover:not(:disabled) {
+  opacity: 0.88;
+}
+
+.dfp-goal-save:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color);
+  outline-offset: 1px;
+}
+
+.dfp-goal-save:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+/* A docked sidebar leaves about 280px: the actions stack instead of clipping. */
+@container (max-width: 300px) {
+  .dfp-goal-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .dfp-goal-save {
+    width: 100%;
+  }
 }
 
 .dfp-ratings {

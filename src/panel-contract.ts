@@ -55,6 +55,33 @@ export interface PanelGoal {
   distraction_categories: PanelGoalCategory[];
 }
 
+/**
+ * Body the panel sends to set or replace one day's goal.
+ *
+ * The route is the native goal entry: an owned profile writes the goal into its
+ * own journal, while a Dayflow profile forwards the same write to the running
+ * app over its edit bridge. `date` is resolved to the Dayflow 04:00 day before
+ * either backend is touched; the two category lists are trimmed, de-duplicated,
+ * and bounded by the route.
+ */
+export interface PanelGoalSetRequest {
+  /** Day as `YYYY-MM-DD`; omitted means the current Dayflow day. */
+  date?: string;
+  /** Target focused minutes for the day, 0-1440. */
+  focus_minutes: number;
+  /** Distraction budget in minutes, 0-1440; omitted means no stated budget. */
+  distraction_limit_minutes?: number;
+  /** Category names that count as focus, at most 20 after cleanup. */
+  focus_categories?: string[];
+  /** Category names that count as distraction, at most 20 after cleanup. */
+  distraction_categories?: string[];
+}
+
+/** Answer to a successful goal set: the goal the active backend stored. */
+export interface PanelGoalSetResponse {
+  goal: PanelGoal | null;
+}
+
 /** One of the user's own review marks for a stretch of the day. */
 export interface PanelRating {
   start: string;
@@ -558,6 +585,9 @@ export const PANEL_MEMORY_ADD_PATH = '/api/dayflow/memory';
 
 /** Exact Fetch route that appends a line to today's saved day reflection. */
 export const PANEL_REFLECTION_ADD_PATH = '/api/dayflow/reflections';
+
+/** Exact Fetch route that sets or replaces one day's goal. */
+export const PANEL_GOAL_SET_PATH = '/api/dayflow/goals';
 
 /** Exact Fetch route that scans a task's recent history for matching activity. */
 export const PANEL_TASK_SCAN_PATH = '/api/dayflow/tasks/scan';

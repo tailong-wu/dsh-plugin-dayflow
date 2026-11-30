@@ -15,6 +15,7 @@ import {
   PANEL_CAPTURE_STATUS_PATH,
   PANEL_CONFIG_PATH,
   PANEL_DAY_PATH,
+  PANEL_GOAL_SET_PATH,
   PANEL_INSIGHTS_PATH,
   PANEL_MEMORY_ADD_PATH,
   PANEL_MONTH_PATH,
@@ -38,6 +39,8 @@ import type {
   PanelConfig,
   PanelDay,
   PanelError,
+  PanelGoalSetRequest,
+  PanelGoalSetResponse,
   PanelInsights,
   PanelMemoryAddResponse,
   PanelMigrationCounts,
@@ -193,6 +196,40 @@ async function postJson<T>(path: string, payload: unknown, signal?: AbortSignal)
   });
   if (!response.ok) throw new Error(await readError(response));
   return (await response.json()) as T;
+}
+
+/**
+ * The goal write's body, as the panel builds it from its inline form.
+ *
+ * The contract module names the wire shape beside its route; this alias keeps
+ * the client's own imports free of the host-side panel modules.
+ */
+export type DayGoalSetRequest = PanelGoalSetRequest;
+
+/**
+ * The goal write's answer: the saved goal, or `null` when the day ends up
+ * without one, in exactly the shape the day payload renders.
+ */
+export type DayGoalSetResponse = PanelGoalSetResponse;
+
+/**
+ * Set the goal of one day: its focus target, optional distraction limit, and
+ * the categories that count for each.
+ *
+ * The host writes the goal on the active backend — the owned journal natively,
+ * or Dayflow through its bridge when edits are enabled there — and answers the
+ * saved goal, so the day view can refresh from the same shape it already reads.
+ * Both category lists always cross the wire, even empty, so clearing every
+ * selection clears the stored categories too.
+ * @param input - the day, its targets, and its category selections.
+ * @param signal - caller cancellation.
+ * @returns the saved goal.
+ */
+export async function setDayGoal(
+  input: DayGoalSetRequest,
+  signal?: AbortSignal,
+): Promise<DayGoalSetResponse> {
+  return postJson<DayGoalSetResponse>(PANEL_GOAL_SET_PATH, input, signal);
 }
 
 /**

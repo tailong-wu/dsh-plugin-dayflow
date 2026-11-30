@@ -352,6 +352,49 @@ test('the goal and review copy exists in both dictionaries', () => {
   }
 });
 
+test('the goal editor copy exists in both dictionaries', () => {
+  // Every label the inline goal form renders. None carry a placeholder: the
+  // host's own failure text is appended to the save-error line at runtime.
+  const fixed = [
+    'goalSet',
+    'goalEdit',
+    'goalFocusMinutes',
+    'goalDistractionLimitField',
+    'goalFocusCategories',
+    'goalDistractionCategories',
+    'goalNoCategories',
+    'goalMinutesHint',
+    'goalSave',
+    'goalSaving',
+    'goalSaveError',
+    'goalFocusRequired',
+    'goalMinutesRange',
+  ];
+  for (const key of fixed) {
+    assert.ok((EN[key] ?? '').length > 0, `English copy for ${key} is not empty`);
+    assert.ok((ZH[key] ?? '').length > 0, `Chinese copy for ${key} is not empty`);
+    assert.doesNotMatch(EN[key] ?? '', /\{\w+\}/, `English copy for ${key} has no placeholder`);
+    assert.doesNotMatch(ZH[key] ?? '', /\{\w+\}/, `Chinese copy for ${key} has no placeholder`);
+  }
+  // Set and Edit name the two states of the one action, so they must differ.
+  assert.equal(enT('goalSet'), 'Set goal');
+  assert.equal(enT('goalEdit'), 'Edit goal');
+  assert.equal(zhT('goalSet'), '设定目标');
+  assert.equal(zhT('goalEdit'), '编辑目标');
+  assert.notEqual(enT('goalSet'), enT('goalEdit'));
+  assert.notEqual(zhT('goalSet'), zhT('goalEdit'));
+  // The save button's pending copy names the same action, just in progress.
+  assert.equal(enT('goalSave'), 'Save');
+  assert.equal(zhT('goalSave'), '保存');
+  assert.equal(enT('goalSaving'), 'Saving…');
+  assert.equal(enT('goalSaveError'), 'Could not save the goal');
+  assert.equal(zhT('goalSaveError'), '目标保存失败');
+  // The cancel action reuses the panel's existing copy rather than adding a
+  // second word for the same button.
+  assert.equal(enT('cancel'), 'Cancel');
+  assert.equal(zhT('cancel'), '取消');
+});
+
 test('the insights copy exists in both dictionaries', () => {
   const keys = [
     'insightsTitle',
