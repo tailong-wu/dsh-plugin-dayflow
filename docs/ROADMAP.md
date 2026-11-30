@@ -7,10 +7,11 @@
 > the cutover mechanics in this one tag. The fold is a recorded lead decision
 > ([`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §7), not a quiet renumber; the tag
 > order that follows is **`v0.11.0` (23rd), `v0.11.1` (24th), `v1.0.0` (25th)** —
-> there is no `v0.10.0`. The release commit and annotated tag are produced by the
-> lead's cut in this round from `main` `5e302b3` (the inspected head); this
-> revision records the decision, the gate evidence, and the counts, and the cut's
-> exact commit hash is filled in when the tag exists.
+> there is no `v0.10.0`. **The cut has happened:** release commit
+> **`8a45ffa`** (`chore(release): 0.11.0`), annotated tag **`v0.11.0`** (tag
+> object `a0b44fb`), GitHub Release **Latest**, package version **0.11.0** — cut
+> on 2026-11-30 from `main` `5e302b3` (the inspected head); this revision records
+> the decision, the gate evidence, and the counts.
 >
 > **0.11.0's hard gate is met — a real-cloud smoke PASS is recorded.** On
 > 2026-11-30, from a clean checkout of `main` `5e302b3` (`gitDirty: false`), one
@@ -1326,12 +1327,12 @@ default model selection) answers `{ error }` JSON with `500` (`bridge_error`)
 instead of crashing. The mechanics commit measured **595/595**; the capture
 setup action's route and client cases took the tree to **601**, and the analysis
 setup action's route, composition, and client cases took it to **610** on the
-tree being cut (`main` `5e302b3`; the release commit and annotated tag are the
-lead's cut in this round). **The tag carries both scopes:** the folded 0.10.0
-work (cloud analysis, the `analysis.models` list, the additive `model` status
-summary, the provider page) and these cutover mechanics — the hard gate for both
-is the recorded real-cloud smoke PASS (see the status header and §0.10.x), and
-the cut's exact counts/hashes are filled in when the tag exists.
+tree being cut (`main` `5e302b3`; release commit `8a45ffa`, annotated tag
+`v0.11.0`). **The tag carries both scopes:** the folded 0.10.0 work (cloud
+analysis, the `analysis.models` list, the additive `model` status summary, the
+provider page) and these cutover mechanics — the hard gate for both is the
+recorded real-cloud smoke PASS (see the status header and §0.10.x). The cut
+re-measured the suite at **610** and the route set at **20**.
 
 | Patch | Theme | Roadmap item | Status |
 | --- | --- | --- | --- |

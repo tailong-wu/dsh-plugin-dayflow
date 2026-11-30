@@ -6,10 +6,10 @@
 > 0.11.0** (§7 records the decision): 0.10.0 was never tagged, so cloud
 > analysis + multi-model selection + the provider setup ship beside the cutover
 > mechanics in this one tag, and the tag order is `v0.11.0` (23rd), `v0.11.1`
-> (24th), `v1.0.0` (25th) — there is no `v0.10.0`. The release commit and
-> annotated tag are produced by the lead's cut in this round from `main`
-> `5e302b3` (the inspected head); this file records the decision and the gate
-> evidence, and the cut's exact commit hash is filled in when the tag exists.
+> (24th), `v1.0.0` (25th) — there is no `v0.10.0`. **The cut has happened:**
+> release commit **`8a45ffa`** (`chore(release): 0.11.0`), annotated tag
+> **`v0.11.0`** (tag object `a0b44fb`), GitHub Release **Latest**, package
+> version **0.11.0**, cut 2026-11-30 from `main` `5e302b3`.
 > On 2026-11-30 the owner set the goal
 > **"装上即取代 Dayflow app"** — *installed, it replaces the Dayflow app*. That
 > sentence is the **D10 authorisation**: the owner wants a fresh install to read
@@ -146,8 +146,8 @@
 > 0.11.0** and never tagged (the smoke PASS record is the shared gate), **0.11.0
 > is cut at `v0.11.0`** as the **23rd** tag and Release carrying both scopes, the
 > counts are re-measured (**610** tests, **20** routes, schema v10), and the tag
-> order is rewritten (`v0.11.0` 23rd, `v0.11.1` 24th, `v1.0.0` 25th); the release
-> commit/tag hash is filled in by the lead at the cut.
+> order is rewritten (`v0.11.0` 23rd, `v0.11.1` 24th, `v1.0.0` 25th); the
+> release commit is `8a45ffa` on annotated tag `v0.11.0`.
 
 ## 1. Starting point, measured
 
@@ -227,9 +227,9 @@ accepted against — one that is honest about the privacy boundary:
 One theme per patch (the repo's iteration rule), decision-free except where the
 owner has now answered. **0.11.0 is landed — cut at `v0.11.0` in this release
 round as the 23rd tag, carrying the folded 0.10.0 scope; 0.11.1 and 1.0.0 are
-still planned.** The release commit/tag hash is filled in by the lead at the
-cut; the 0.11.0 mechanics — the first-run setup actions included — are in the
-tree on `main` `5e302b3`.
+still planned.** The release commit is `8a45ffa`, annotated tag `v0.11.0`,
+GitHub Release Latest, package version 0.11.0; the 0.11.0 mechanics — the
+first-run setup actions included — are in that tag, cut from `main` `5e302b3`.
 
 | Patch | Theme | Roadmap item | Status |
 | --- | --- | --- | --- |
