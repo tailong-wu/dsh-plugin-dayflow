@@ -17,9 +17,9 @@
 
 ![dsh Web GUI 中的 Dayflow 面板：月历圆环、带悬停卡片的周泳道，以及展开的一天](docs/demo.zh.gif)
 
-> **状态：** `v0.11.1` 已在仓库打 tag，是当前最新的 GitHub Release；npm registry 仍然返回 `404`，
+> **状态：** `v0.11.2` 已在仓库打 tag，是当前最新的 GitHub Release；npm registry 仍然返回 `404`，
 > 即尚未发布——D7 已授权发布，但它是在 tag 之后单独执行、需 owner 确认版本的一步。`v0.11.0`
-> 在 `v0.11.0` 的 0.10.0 cloud analysis 之上（可选具名 `analysis.models` 列表，D2 的 A 基线）折叠进
+> 在 `v0.11.0` 的 0.10.0 cloud analysis 之上（`v0.11.2` 增加权限感知的 first-run 卡与迁移指南）（可选具名 `analysis.models` 列表，D2 的 A 基线）折叠进
 > **装上即取代** 的 cutover 机制：capture 已启用且没有 Dayflow 数据库时 source 自动为 `owned`，
 > 面板显示当前 backend 与 first-run 状态，first-run 卡可一键开启原生采集，并用 DSH 默认模型
 > 一键启用 cloud 分析——21 条 host Fetch 路由、text-only；在你点击前 capture 与 consent 仍关闭。

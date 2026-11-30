@@ -6,6 +6,37 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.11.2] - 2026-11-30
+
+The install-ready follow-up: the first-run card now explains a denied Screen
+Recording permission and links straight to the macOS setting, and operators can
+validate a Dayflow migration without touching their journal or profile. No
+schema, route, command, tool, skill, or privacy-default change; the npm registry
+still answers `404`.
+
+### Fixed
+
+- The first-run card is **permission-aware**: when macOS reports Screen
+  Recording as denied it shows the exact System Settings path, disables
+  **Start native capture** with the reason, and keeps the Dayflow import action
+  available (importing history needs no recording; capture starts once the
+  permission is granted).
+- The denied warning links **Open System Settings** / **打开系统设置** to the
+  Screen Recording pane through the `x-apple.systempreferences:` URL scheme, so
+  the setting is one click away.
+
+### Added
+
+- **Migration smoke harness** — `scripts/migration-smoke.mjs` imports a Dayflow
+  database read-only into a temporary journal, reads it back through the owned
+  backend, and prints `MIGRATION SMOKE PASS`/`FAIL` with import counts, days,
+  cards, and tracked minutes. It writes no real journal and changes no profile.
+- **[`docs/MIGRATION.md`](docs/MIGRATION.md)** documents the replacement path:
+  safe validation, the panel's **Import Dayflow history and switch**, analysis
+  setup, backup/rollback, and troubleshooting.
+- The suite measures **635/635** (from 631 at `v0.11.1`); typecheck, build, and
+  `check:package` are green; 21 host Fetch routes and schema v10 are unchanged.
+
 ## [0.11.1] - 2026-11-30
 
 The install-ready cutover release: the first-run setup card survives its own
@@ -899,7 +930,8 @@ default change; the npm registry still answers `404`.
   panel payload and routes, panel formatting, and the built client bundle's
   registration contract (67 tests).
 
-[Unreleased]: https://github.com/tailong-wu/dsh-plugin-dayflow/compare/v0.11.1...HEAD
+[Unreleased]: https://github.com/tailong-wu/dsh-plugin-dayflow/compare/v0.11.2...HEAD
+[0.11.2]: https://github.com/tailong-wu/dsh-plugin-dayflow/compare/v0.11.1...v0.11.2
 [0.11.1]: https://github.com/tailong-wu/dsh-plugin-dayflow/compare/v0.11.0...v0.11.1
 [0.11.0]: https://github.com/tailong-wu/dsh-plugin-dayflow/compare/v0.9.2...v0.11.0
 [0.9.2]: https://github.com/tailong-wu/dsh-plugin-dayflow/compare/v0.9.1...v0.9.2
