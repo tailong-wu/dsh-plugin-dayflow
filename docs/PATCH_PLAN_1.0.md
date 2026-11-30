@@ -1,0 +1,524 @@
+# Patch plan: the 1.0.x cutover line
+
+> **Status: planned, not landed — the line is opened by the owner's 2026-11-30
+> goal, and nothing on it is tagged.** On 2026-11-30 the owner set the goal
+> **"装上即取代 Dayflow app"** — *installed, it replaces the Dayflow app*. That
+> sentence is the **D10 authorisation**: the owner wants a fresh install to read
+> and fill the plugin's own journal, with the Dayflow app reduced to an optional
+> import source. It opens the **1.0.x cutover line** planned here:
+> **0.11.0 — cutover mechanics** (the `source: owned` auto-selection, the panel
+> naming the active source, a read-only first-run guide, docs and tests),
+> **0.11.1 — real-capture validation** (the owner's real week on the flipped
+> default, the first-run walkthrough recorded), and **1.0.0 — the replacement
+> release**, cut only after that week passes without data loss. **D10 is answered
+> by this goal; D11 stays open and is not on this line:** image admission is an
+> enhancement, not a prerequisite for replacing the app's journal, so the line
+> ships **text-only** and no attachment peer, `includeImages` key, or
+> `privacy_apps` list enters it. **The privacy defaults do not move:** capture
+> stays explicit (`capture.enabled` is still `false` by default) and
+> `analysis.consent` stays `none`; "installed" does not mean "recording", and the
+> first-run guide explains the one-time setup rather than performing it.
+>
+> **Baseline, measured on `main` `a3d9ce0` (2026-11-30):** the latest tag is
+> **`v0.9.2`** (`ccac653`, annotated), **22 tags / 22 GitHub Releases**, schema
+> **v10**, **18** panel routes (9 `GET` + 9 `POST`), **5** slash commands,
+> **23** tools, **8** skills, DSH `0.2.2-rc.5` declared and pinned, and **npm
+> still answers 404** (never published; this machine is not logged in). The suite
+> is **583 test cases**; measured at that commit on 2026-11-30 it is **582 pass /
+> 1 fail** — the failing case is a wall-clock date rot in
+> `tests/memory-lint-store.test.ts`: the claim it observes on 2026-06-01 has
+> crossed the 180-day `MEMORY_LINT_AGE_DAYS` horizon the lint's default clock
+> uses (the 2026-05-01 fixture was already past it), so the expected `aged` list
+> has one entry more. It is unrelated to this line, but a red suite at a cut
+> violates the repo's release rule, so the guard is a pre-cut fix this plan
+> assumes and does not own. The exact count is recorded again at each cut.
+>
+> **Implementation round, 2026-11-30: the 0.11.0 mechanics are in the tree,
+> untagged.** The config resolves `source` to `owned` when capture is enabled
+> and no Dayflow database exists (explicit `source`/`dayflow` still wins); the
+> capture-status payload carries the additive `source` /
+> `dayflow_database_present` / `first_run` fields; the insights view shows the
+> active source and a read-only first-run guide. The suite measures **595/595**
+> (up from the 583-case/1-failure baseline; the date-rot guard is fixed), and
+> typecheck, build and `check:package` are green. Nothing is tagged: 0.10.0 is
+> still untagged and tags are ordered, so 0.11.0's cut waits on that decision.
+
+> **0.10.0 is untagged and runs in parallel.** Its implementation round is
+> complete (`main` `0d8d3c8`: cloud analysis + the named `analysis.models` list,
+> option A baseline), 581 cases at that head and 583 with the quality-pass
+> additions; typecheck/build/`check:package` green — and it stays untagged
+> because its hard gate, one recorded real-cloud
+> smoke PASS ([`scripts/cloud-smoke.mjs`](../scripts/cloud-smoke.mjs),
+> [`SMOKE.md`](SMOKE.md)), has no record yet, and the publish waits on an npm
+> login. **The cutover plan does not depend on that tag to be planned:** it
+> depends on 0.10.0's code being in the tree, which it is. Tags are ordered,
+> though: 0.11.0 is cut only **after** 0.10.0 is tagged (0.10.0 becomes the 23rd
+> tag, 0.11.0 the 24th, 0.11.1 the 25th, 1.0.0 the 26th), or after the lead
+> records an explicit decision to fold 0.10.0's scope into 0.11.0 and never cut
+> 0.10.0 — that fallback is named in §7 so it is a decision, not an accident.
+>
+> **This planning round is docs only.** It writes this file and updates
+> [`ROADMAP.md`](ROADMAP.md) and [`OWNER_DECISIONS.md`](OWNER_DECISIONS.md); it
+> changes no code, test, schema, default, tag, or publish, and it does not
+> re-describe 0.9.x or 0.10.0's landed/untagged facts. A parallel implementation
+> lane may be working the 0.11.0 shape in the tree; this file fixes the decisions
+> and the acceptance, **not** a commit or tag state — the status of each patch is
+> what the ROADMAP records at that patch's cut.
+>
+> **Last revised:** 2026-11-30, first revision: the owner's replacement goal,
+> D10 recorded as answered, D11 recorded as open and off the line, the three
+> patches and their gates written, the design questions answered with a
+> recommendation each, and the route/command/tool/schema budget held flat.
+
+## 1. Starting point, measured
+
+Everything below was read from the tree at `a3d9ce0`, not assumed.
+
+| Fact | Measured value | Where |
+| --- | --- | --- |
+| Backend selector | `source` unset resolves to **`dayflow`** (`dayflow: false` is the owned alias); no capture- or file-based rule exists | `src/config.ts:550` |
+| Capture default | `capture.enabled: false` | `src/config.ts` (`capture.enabled ?? false`) |
+| Analysis default | `analysis.enabled: true`, `analysis.consent: 'none'`, empty provider/model unless configured | `src/config.ts` |
+| Automation default | `automation.enabled: true`, but the scheduler mounts only inside the host `llm` block, so a default profile runs nothing | `src/config.ts`, `src/index.ts` |
+| First-run surface | **none** — no setup route, no guide, no persisted first-run state | `src/panel.ts`, `src/client/insights.tsx` |
+| Panel source | **not exposed** — `PanelCaptureStatus` has seven fields and no source; `PanelConfig` is `{ enabled }` | `src/panel-contract.ts` |
+| Tool-side source | `dayflow_status` already reports `source`; `dayflow_install_dayflow` registers only when `allowInstall && dayflow` (default `false`) | `src/tools/read.ts`, `src/tools/setup.ts`, `src/index.ts` |
+| Migration today | `journal_import` tool exists (source opened read-only, additive/idempotent); the `dsh dayflow import` CLI does **not** exist (5 commands) | `src/tools/import.ts`, `src/commands.ts` |
+| Route budget | 18 paths, asserted as an exact union in `tests/panel.test.ts` | `src/panel-contract.ts`, `tests/panel.test.ts` |
+| Rehearsal | fixture chain **20/20 PASS**, recorded 2026-11-27; real-week row empty | [`CUTOVER_REHEARSAL.md`](CUTOVER_REHEARSAL.md) |
+| Phase 4 acceptance | fresh profile with Dayflow closed: install → permission → capture → a day in the panel → next morning standup, reflection, review queue with no agent turn | [`NATIVE_PORT.md`](NATIVE_PORT.md) §8 Phase 4 |
+
+**What D10's answer does and does not change.** It authorises the default flip
+and the replacement claim; it does not flip a default by itself (0.11.0 does
+that in code), does not waive the real captured week (0.11.1 produces it), and
+does not touch the privacy defaults (capture opt-in, consent `none`). D2 stays
+partially answered: option **A** (a named model list, one active pair) is
+implemented and is enough for the validation week; the **B**/**C** forms
+(fallback, custom `baseURL`) remain open and are not 1.0.0 prerequisites. D7 is
+answered `yes`; publication is still a separate reviewed step and 1.0.0 can ship
+as a tag and GitHub Release without it.
+
+## 2. What "装上即取代 Dayflow app" means operationally
+
+The goal is a product statement, so the line needs a definition it can be
+accepted against — one that is honest about the privacy boundary:
+
+1. **Install, then a one-time first run.** The profile is created, the panel
+   opens, and the first-run guide lists the four setup acts: grant Screen
+   Recording, set `capture.enabled: true`, choose `analysis.consent` and the
+   provider/model pair, and understand that with no Dayflow database the active
+   source becomes the plugin's own journal. **No profile is written by the
+   panel** — the guide is read-only (see §4.Q7) — so "installed" does not mean
+   "recording", and the owner makes the capture decision explicitly.
+2. **The journal is the plugin's own.** With no Dayflow database present, a
+   capture-enabled profile resolves `source: owned` automatically; the plugin
+   records, analyses (text-only), and reads its own journal. The Dayflow app is
+   not needed to install, to record, or to read.
+3. **Dayflow becomes one import source.** An existing Dayflow profile is never
+   silently converted: while the app's database exists, the source stays
+   `dayflow` (no regression). Migration is explicit — `journal_import` today, the
+   `dsh dayflow import` CLI on a later line — plus `source: owned` (or
+   `dayflow: false`) when the user chooses to move.
+4. **The limits are stated, not hidden.** The replacement is text-only while
+   D11 is open; it runs inside the DSH host (so capture stops when the host
+   stops, unlike a resident menu-bar app); and it does not rebuild Dayflow's
+   product beyond the journal (no card-stack review by default per 3.5, no voice
+   planning, no native SwiftUI app). 1.0.0's release copy says exactly this.
+
+## 3. The line at patch level
+
+One theme per patch (the repo's iteration rule), decision-free except where the
+owner has now answered. **All three are planned, none is landed.**
+
+| Patch | Theme | Roadmap item | Status |
+| --- | --- | --- | --- |
+| 0.11.0 | **Cutover mechanics**: the `source: owned` auto-selection rule, the panel naming the active source, the read-only first-run guide, the docs/tests for the rule and the budget held flat | Native port Phase 4 (mechanics) | **planned** — not started/tagged; no default flipped in a tagged tree |
+| 0.11.1 | **Real-capture validation**: the owner's real week on the flipped default (throwaway profile, Dayflow database absent), the first-run walkthrough recorded, the week's record in the rehearsal doc, any blocking fixes | Native port Phase 4 (acceptance) / 1.0.0 prerequisite | **planned** — depends on 0.11.0 |
+| 1.0.0 | **Replacement release**: the first release whose fresh-install story is "the plugin owns the journal"; version bump, honest release copy, tag and GitHub Release; npm publication only if separately confirmed | The owner's 2026-11-30 goal | **planned** — cut only after 0.11.1's week PASS |
+
+### 0.11.0 — cutover mechanics
+
+**One theme:** a fresh capture-enabled profile with no Dayflow database reads
+the plugin's own journal, and the panel says which journal it is reading and
+what is still missing.
+
+**The source rule (exact).** Evaluation order, once per plugin start, in config
+resolution:
+
+1. An explicitly written `source: owned` / `source: dayflow` wins; a
+   contradictory `dayflow:` alias still fails with the shipped error.
+2. `dayflow: false` means `owned` (the shipped compatibility alias).
+3. Otherwise, **`capture.enabled === true` and the configured Dayflow database
+   file does not exist → `owned`**.
+4. Otherwise → `dayflow` (the historical default, including every profile that
+   does not capture, and every profile whose database is present).
+
+The rule is documented as a decision table in [`CONFIGURATION.md`](CONFIGURATION.md)
+and tested as a table. It is a **read-backend choice, not a data migration**: no
+row moves, no schema changes, and the Dayflow database is only ever stat'ed,
+never opened by the rule.
+
+**Panel surface — additive, no new route.** The existing
+`GET /api/dayflow/capture/status` payload gains three fields:
+
+- `source: 'dayflow' | 'owned'` — the resolved backend;
+- `dayflow_database_present: boolean` — a read-only existence check, never an
+  open;
+- `first_run: boolean` — `!capture.enabled && !dayflow_database_present &&
+  !owned_journal_present`, i.e. "nothing has started on this Mac yet".
+
+The panel's existing capture line names the source, and while `first_run` is
+true one **read-only** guide card under it lists the setup steps and links the
+README / CONFIGURATION / PROVIDERS docs. No button, no second view, no POST, no
+profile-write path: reading the status stays side-effect free and creates no
+file. This deliberately keeps the **route set at 18** (see §4.Q6) and the
+client's render a function of the payload.
+
+**Deliverables (file level).**
+
+- `src/config.ts` — the resolution rule, documented in the type comment and the
+  `Config` schema description; the rule in one place — ideally a pure helper over
+  the three inputs — plus one existence check, so the table is testable without
+  spawning a host.
+- `src/panel-contract.ts` — the three additive `PanelCaptureStatus` fields.
+- `src/panel.ts` — fill them in `buildCaptureStatus` (read-only checks only).
+- `src/client/insights.tsx`, `locale.ts`, `styles.ts` — the source segment in
+  the capture line and the first-run guide card; EN/ZH keys in both
+  dictionaries; no new interaction.
+- `tests/config.test.ts` — the rule table (including the no-capture and
+  database-present rows and the existing error cases, unchanged).
+- `tests/panel.test.ts` — payload cases for the three fields, the `first_run`
+  matrix, "a status read on a fresh profile creates no file", and the route
+  union still **18**.
+- `tests/client-format.test.ts` / the client bundle test — locale parity and the
+  guide's presence only when `first_run` is true.
+- Docs that travel with the tag (R6): README + README.zh (the replacement
+  scope, "native vs imported", the source rule), [`CONFIGURATION.md`](CONFIGURATION.md)
+  (the decision table), [`ARCHITECTURE.md`](ARCHITECTURE.md) (where the
+  existence check lives), [`NATIVE_PORT.md`](NATIVE_PORT.md) Phase 4 status,
+  [`RUNBOOK.md`](RUNBOOK.md) (first run and the Dayflow→owned conversion),
+  CHANGELOG, [`ROADMAP.md`](ROADMAP.md) §1.0.x, and this file.
+
+**Acceptance (assertions, not intentions).**
+
+- [ ] Rule table green: explicit selectors win; `dayflow: false` → owned; unset
+      + capture on + database absent → owned; unset + capture on + database
+      present → dayflow; unset + capture off (database absent or present) →
+      dayflow; contradictory selectors and the same-file guard still throw the
+      shipped errors.
+- [ ] On a fresh profile with `capture.enabled: true` and a Dayflow database
+      path that does not exist, a read tool answers from the owned journal
+      (empty answers, not `database_error`) and the panel reports
+      `source: owned`, `dayflow_database_present: false`.
+- [ ] An existing Dayflow profile (database present) changes **nothing** in
+      payloads, source, or defaults, with capture off or on.
+- [ ] The capture-status route gains the three fields additively; the route
+      union stays **18** (9 `GET` + 9 `POST`), and a status read creates no
+      file.
+- [ ] The first-run card renders only while `first_run`; both dictionaries carry
+      every key; no new button, view, route, or write.
+- [ ] No schema change (**v10**), no command/tool/skill change (**5/23/8**), no
+      new dependency or host peer, and no change to the capture/analysis
+      defaults (`capture.enabled: false`, `analysis.consent: 'none'`); the patch
+      itself calls no model.
+- [x] Suite green (**595/595**, none reduced; the date-rot guard fixed),
+      `npm run typecheck`, `npm run build`, and `npm run check:package` green.
+- [ ] `package.json` **0.11.0**, annotated tag `v0.11.0` and a GitHub Release
+      from the CHANGELOG section, **after** 0.10.0 is tagged; no npm publish.
+
+### 0.11.1 — real-capture validation and close-out
+
+**One theme:** the owner's real week proves the flipped default records and
+reads without the app and without losing a row.
+
+**Week setup (recorded before it starts).** A throwaway profile — never the
+daily one — with the **Dayflow database absent from that profile's point of
+view**: either `databasePath` pointed at a path that does not exist (the
+non-destructive way to say "no Dayflow database" on a machine that has one) or
+the app's support directory moved aside with a backup; never deleted. Then
+`capture.enabled: true`, Screen Recording granted, `analysis.consent` and an
+explicit provider/model pair (0.10.0's named list is enough; D2 option A),
+`automation.enabled: true`, and the Dayflow app not running. The source is left
+unwritten so the new rule selects `owned` — that selection is the thing being
+validated.
+
+**The week.** Seven consecutive Dayflow days (04:00–04:00). Record the
+per-day counts and **at least two host restarts** (including one across a
+display sleep/lock and one mid-day), then compare every count before and after.
+Record the first-run walkthrough step by step — install, permission, guide,
+switches, the moment the panel says `source: owned` — and the negative checks: a
+default profile still records nothing, and an existing Dayflow profile is still
+not converted.
+
+**Acceptance.**
+
+- [ ] [`NATIVE_PORT.md`](NATIVE_PORT.md) §8 Phase 4: a fresh profile with the
+      database absent and Dayflow closed goes install → permission → capture →
+      a day in the panel → next morning the standup, reflection, and review
+      queue are populated with no agent turn; the first weekly close lands when
+      the window crosses a Monday 04:00.
+- [ ] **Zero data loss**: every recorded count identical across each restart,
+      no duplicated rows, no fabricated rows, and the restart delta in
+      [`CUTOVER_REHEARSAL.md`](CUTOVER_REHEARSAL.md)'s own terms is zero. Any
+      loss is a **blocking finding**, not a note, and 1.0.0 is not cut.
+- [ ] Frame retention behaves as configured (`keepFramesDays: 0` releases frames
+      after analysis); permission revocation stops capture and the status line
+      says why; the analysis call count stays inside the daily caps.
+- [ ] The existing Dayflow profile on the same Mac remains on `source: dayflow`
+      with byte-identical reads; the migration path (`journal_import` +
+      `source: owned`) is exercised once and recorded in
+      [`RUNBOOK.md`](RUNBOOK.md).
+- [ ] The week's record joins [`CUTOVER_REHEARSAL.md`](CUTOVER_REHEARSAL.md)
+      as a real-profile row (operator, macOS, permission, frames, cards,
+      standup, brief, reflection, proposals, restart loss, verdict) with its
+      deviations paragraph; docs travel with the tag (README pair, RUNBOOK,
+      NATIVE_PORT, ROADMAP §1.0.x, CHANGELOG, this file).
+- [ ] **Code freeze through the week:** no behavioural change after the week
+      starts. A blocking defect found during the week is fixed **before** the
+      PASS is recorded, and the affected window is re-validated; after PASS only
+      docs and the record change. A `v0.11.1` tag and Release follow the PASS;
+      no npm publish.
+
+### 1.0.0 — the replacement release
+
+**One theme:** the first release whose fresh-install story is "the plugin owns
+the journal, the Dayflow app is optional". It is a **release patch**, not a
+feature patch: the flip landed in 0.11.0 and was validated in 0.11.1.
+
+**Preconditions (all required).**
+
+1. `v0.11.0` and `v0.11.1` are tagged with GitHub Releases.
+2. The 0.11.1 real-week record is **PASS** with zero restart loss and no
+   blocking finding; the first-run walkthrough is recorded.
+3. The release copy states the honest scope: **text-only** analysis (D11 open),
+   capture **opt-in**, runs inside the DSH host, Dayflow optional and imported
+   explicitly; no npm install instructions while the registry answers 404.
+4. All counts re-measured at the cut: tests, schema **v10**, routes **18**,
+   commands **5**, tools **23**, skills **8**, no new host peer; suite,
+   typecheck, build, `check:package`, and CI green.
+
+**Contents.**
+
+- `package.json` **1.0.0** (release script bump), `CHANGELOG.md` 1.0.0 section,
+  README + README.zh 1.0 claims (replacement scope, privacy, migration), the
+  docs status line updates, and this file's landed record.
+- Tag `v1.0.0` and a GitHub Release; ROADMAP §1.0.x closes the line.
+- If the owner separately confirms a version and supplies npm credentials, a
+  publish is a **separate reviewed step** ([`PUBLISH_PLAN.md`](PUBLISH_PLAN.md));
+  if nothing has been published by then, 1.0.0 is the natural first npm version,
+  but the choice stays the owner's. A publish changes no tag; a release waits on
+  no publish.
+
+**Acceptance.**
+
+- [ ] Every assertion of the 0.11.0 and 0.11.1 sections above holds on the
+      cut tree, and the real-week record is linked from the release.
+- [ ] The 1.0.0 release notes and README do **not** overclaim: no pixels, no
+      resident menu-bar app, no automatic conversion of existing Dayflow
+      profiles.
+- [ ] No functional diff between `v0.11.1` and `v1.0.0` beyond the version bump
+      and docs; anything else means another 0.11.x patch first.
+- [ ] `v1.0.0` becomes the 26th tag and Release if 0.10.0, 0.11.0, and 0.11.1 are
+      tagged in order; the ROADMAP records the exact count at the cut.
+
+## 4. Design questions, with a recommendation each
+
+**Q1 — should capture start enabled by default, to make "installed" equal
+"replaced"?** **No — keep `capture.enabled: false`.** Screen recording is the
+most sensitive permission the plugin can ask for; a default-on switch would
+record before the user has read anything, and the host's permission prompt is
+not consent. The replacement claim is satisfied by the first-run guide making
+the one-time setup short and explicit, not by recording unasked. This also keeps
+every existing privacy statement true (a default profile records nothing) and
+keeps the 0.7.x–0.10.x safe-default record intact. If the owner later wants a
+one-switch default, that is a new D-level decision with its own copy — not a
+silent part of this line.
+
+**Q2 — how does the first analysis get a provider/model?** **Keep the explicit
+pair: no implicit host default.** The settled rule since 0.7.1 is that a pair
+must be written and an empty pair means "not configured" (jobs `skipped`); the
+plugin never chooses a vendor for the owner, and 0.10.0's `analysis.models` list
+(option A) already lets one entry be selected. The first-run guide therefore
+names the act ("set `analysis.consent` and the provider/model, or the
+`analysis.models` entry"), links [`PROVIDERS.md`](PROVIDERS.md), and stops
+there. Alternatives rejected for 1.0.0: defaulting to the host's current agent
+model (needs a new host contract, picks and pays for a vendor the owner did not
+choose); auto-detecting a local endpoint (no such API, and "it looked local" is
+a privacy claim the plugin cannot make); a plugin-owned default key (never — the
+plugin holds no credential).
+
+**Q3 — does D11 (image admission) block "replacing the app"?** **No.** A
+capture-enabled, text-only profile records the journal, analyses frontmost
+app/window title/frame hash, and fills standup, reflection, review queue, and
+briefs — the product behaviours the owner's goal is about. Pixels are
+Dayflow's screenshot/playback surface, not the journal; D11 stays open, and an
+explicit "no" is not even required to cut 1.0.0 because 1.0.0 does not claim
+images. This is a **re-scope of the old 1.0.0 checklist** (which listed D11 as
+"decided") and is recorded in [`OWNER_DECISIONS.md`](OWNER_DECISIONS.md) as
+"open, off the cutover line". The image line remains its own later theme
+(attachment/vision contract, `privacy_apps` redaction, the 3.6 copy).
+
+**Q4 — where does the real week run when the owner's Mac has a Dayflow
+database?** **In a throwaway profile that makes the database absent
+explicitly**, because the default database path is user-level and a "fresh
+profile" alone still sees it — the rule would correctly select `dayflow` and the
+week would validate nothing new. Point that profile's `databasePath` at a
+non-existent path (non-destructive), or move the app's support directory aside
+with a backup (never delete). The daily profile is not the validation profile,
+and the real week's record names which technique was used. This also makes the
+"missing `databasePath` flips to owned when capture is on" edge an intended
+part of the rule rather than a surprise: the panel's `source` and
+`dayflow_database_present` fields make the selection visible, and a profile that
+points at a typo'd path sees `dayflow_database_present: false` while capture is
+on.
+
+**Q5 — does the `dsh dayflow import` CLI join this line?** **After 1.0.0, as the
+first 1.0.x candidate — not a 1.0.0 blocker.** Migration already exists as the
+`journal_import` tool (read-only source, additive/idempotent) plus `source:
+owned`/`dayflow: false`; 0.11.1 exercises exactly that path and records it. The
+CLI is a new entry surface (5 → 6 commands) whose value is convenience for an
+import that already works, and landing it between the 0.11.0 cut and the week
+would move the tree the week validates after validation has effectively begun,
+for no validation gain. The 0.11.1 tail is a defensible alternative **only if**
+it stays a thin wrapper over `journal_import` and lands **before** the week
+starts (then the week validates the final tree); the cost is the sixth command,
+a command test, and the docs counts.
+
+**Q6 — does the panel get a new setup route (19 routes) or reuse the capture
+status (18)?** **Reuse — keep 18.** The three fields are additive on the
+existing `GET /api/dayflow/capture/status`, which the panel already polls; the
+first-run guide is display-only. A dedicated `GET /api/dayflow/setup/status`
+would duplicate that payload, widen the tested route union, and move every
+published count for no capability. A **write** route (POST profile config) is
+rejected harder: the panel has never written profile configuration, and a
+first-run flow that can enable screen recording or set a cloud consent from a
+webview is a permission-boundary change, not a cutover mechanic. If a later
+line adds a route, the exact-union test in `tests/panel.test.ts`, the docs
+counts, and the ROADMAP budget move together in that patch.
+
+**Q7 — is `first_run` persisted (a dismissal flag) or derived?** **Derived.**
+It is a pure function of three facts — capture off, no Dayflow database, no
+owned journal — so there is no onboarding table, no schema step, and no "mark as
+read" write. Once the owner sets `capture.enabled: true`, the card disappears by
+itself; if they turn capture off later, the journal exists, so it does not
+return. There is no dismissal flag, so the card stays until the profile is
+configured — acceptable, because it is the setup path and nothing else depends
+on it.
+
+## 5. Risks and mitigations, ranked
+
+1. **A misconfigured or missing `databasePath` flips a capturing profile to an
+   empty owned journal**, which looks like data loss even though nothing moved.
+   Mitigation: the panel always names `source` and `dayflow_database_present`;
+   the `dayflow_status` tool already reports `source`; CONFIGURATION's decision
+   table and RUNBOOK's troubleshooting name the exact symptom; the owned journal
+   is a separate file and the Dayflow database is never modified, so recovery is
+   one selector away.
+2. **An existing Dayflow user is silently converted.** Mitigation: the rule
+   returns `dayflow` whenever the database exists; 0.11.0's tests assert
+   payload equality for that profile; the release copy says migration is
+   explicit.
+3. **The real week validates the wrong profile** (a fresh profile that still
+   sees the user-level database). Mitigation: Q4's setup is part of the record;
+   the verdict is invalid without `dayflow_database_present: false` in the
+   captured status.
+4. **A red or date-rotten suite hides a regression at the cut.** Mitigation:
+   fix the `memory-lint-store` clock dependency before 0.11.0, gate every cut on
+   suite/typecheck/build/`check:package`/CI, and record the exact count.
+5. **The line is blocked behind 0.10.0's tag gate**, which is unrelated to the
+   cutover. Mitigation: plan and implement in parallel (this file), cut in tag
+   order, and keep the documented fold fallback (§7) as a lead decision.
+6. **"Replaced" is overclaimed in the release copy** — text-only, host-process
+   bound (capture stops when the host stops), no menu-bar app, no auto-migration.
+   Mitigation: §2's definition is the release copy's source, and 1.0.0's
+   acceptance forbids the overclaim.
+7. **A week's fix reopens the validation window.** Mitigation: code freeze
+   through the week; fixes land before PASS; anything behavioural after PASS
+   restarts the affected window or defers 1.0.0.
+8. **npm expectations.** D7 is answered but this machine is not logged in, so
+   1.0.0 ships as a tag and GitHub Release; the release copy says so.
+   Mitigation: publish stays a separate reviewed step (never a tag gate).
+
+## 6. Definition of Done, every patch
+
+- One theme; the declared file scope only; no unrelated refactor rides along.
+- Suite green at the measured baseline or above (0.11.0 starts from **583
+  cases**, none removed or weakened), `npm run typecheck`, `npm run build`, and
+  `npm run check:package` green; CI green on `main`.
+- Budgets held unless the patch's own section says otherwise: schema **v10**,
+  routes **18**, commands **5**, tools **23**, skills **8**, no new dependency or
+  host peer, no secret in the tree or in docs.
+- Privacy defaults unchanged: `capture.enabled: false`, `analysis.consent:
+  'none'`; no model call added by the cutover patches themselves.
+- Docs travel with the tag (README pair, CONFIGURATION, ARCHITECTURE,
+  NATIVE_PORT, RUNBOOK, CHANGELOG, ROADMAP §1.0.x, this file); the counts in
+  them are re-measured, not copied.
+- An annotated tag and GitHub Release per patch; npm publish only as a separate
+  owner-confirmed step. A defective tag is corrected by a forward patch, never
+  by moving it.
+
+## 7. Tag order, the 0.10.0 parallel, and rollback
+
+**Tag order.** The cutover line is planned in parallel with 0.10.0's pending
+tag, but it cannot be tagged ahead of it: with 0.10.0 tagged first, the tags are
+`v0.10.0` (23rd), `v0.11.0` (24th), `v0.11.1` (25th), `v1.0.0` (26th). The one
+recorded alternative — only if the lead chooses it explicitly — is to fold
+0.10.0's scope into 0.11.0 and never cut 0.10.0 (0.11.0 then ships cloud
+analysis + multi-model + cutover mechanics in one tag, the line's history is
+rewritten once, and every later count shifts); it is named here so the default
+remains "wait for the 0.10.0 tag", not "let the versions drift".
+
+**Rollback.** Every step is configuration-first (R8) and no step migrates data:
+
+- **0.11.0** — a normal revert of the rule and the additive payload; the owned
+  journal is untouched, no schema moved, and an older build reads the same
+  journal. A user who wants the previous behaviour sets `source: dayflow` (with
+  a database present) or `capture.enabled: false`.
+- **0.11.1** — the week is a record, not a migration; a failure stops 1.0.0,
+  produces a fix patch, and re-validates. Deleting the throwaway profile (or
+  naming it in the record) removes the test data; the daily profile is never
+  touched.
+- **1.0.0** — immutable once tagged; a defect is fixed forward in 1.0.1. A user
+  rollback is `source: dayflow` with the app database present, or
+  `capture.enabled: false` alone to stop recording while keeping the owned
+  journal readable; the plugin never deletes journal data on uninstall or on a
+  source change.
+
+## 8. What this line does not do
+
+- **No image admission** (D11): no pixels, no attachment peer, no
+  `includeImages`, no `privacy_apps` list, no vision pair. D11 stays open.
+- **No owned-journal write path**: the editing tools still go through the
+  Dayflow app while the source is `dayflow`; the owned path's writability is a
+  later product decision, not a cutover mechanic.
+- **No card-stack review, voice planning, or native app**: the replacement is
+  the journal product the roadmap defines, with `review.cards` still defaulting
+  off (3.5).
+- **No re-description of 0.9.x or 0.10.0**: 0.9.0–0.9.2 are tagged facts and stay
+  as recorded; 0.10.0 stays implemented-untagged until its own gate passes.
+- **No npm publish, no new credential**: D7 authorises publication, this line
+  does not execute it, and the plugin still holds no key.
+- **No schema change**: the cutover is a default and a surface, not a migration;
+  the owned journal stays at v10 through 1.0.0 unless a separate patch says
+  otherwise.
+
+## 9. Related records
+
+- [`ROADMAP.md`](ROADMAP.md) §1.0.x — the line's roadmap entry and the Phase 4
+  status; §Next line (1.0.0) carries the cross-line prerequisites.
+- [`OWNER_DECISIONS.md`](OWNER_DECISIONS.md) — D10 recorded as answered by the
+  2026-11-30 goal, D11 open and off this line, D2 partial, D1/D7 answered.
+- [`NATIVE_PORT.md`](NATIVE_PORT.md) §8 Phase 4 — the acceptance this line is
+  measured against.
+- [`CUTOVER_REHEARSAL.md`](CUTOVER_REHEARSAL.md) — the fixture chain (20/20) and
+  the real-week row 0.11.1 fills.
+- [`PATCH_PLAN_0.8.md`](PATCH_PLAN_0.8.md) §0.8.3 — the deferred cutover slot's
+  original scope, kept as history; the composition-time placement it sketched is
+  superseded by §4's single rule in config resolution (one rule for every
+  caller, with a pure helper for the three-input decision where practical and
+  one existence check).
+- [`PATCH_PLAN_0.10.md`](PATCH_PLAN_0.10.md) — the untagged parallel line and
+  the publish preconditions.
+- [`RUNBOOK.md`](RUNBOOK.md) — the operator manual 0.11.1 exercises and extends.
+- [`PUBLISH_PLAN.md`](PUBLISH_PLAN.md) — the separate publication step 1.0.0
+  may or may not take.

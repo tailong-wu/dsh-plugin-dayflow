@@ -1,25 +1,38 @@
 # Owner decisions: what the next line waits on — and what is now answered
 
-> Status: **partially answered — the project is moving again.** On 2026-11-27 the
-> owner answered **D1 = `cloud`** and **D7 = `yes`**, and partially answered
-> **D2** (several custom models wanted, DeepSeek first; the A/B/C form is still
-> open). **D10 and D11 are still open.** Measured on the current tree (`main` at
-> `844dd02`, after the annotated `v0.9.2` tag on `ccac653`): **558** green tests
-> (**557** at `v0.9.2`), schema **v10**, **18** panel routes, **5** slash
+> Status: **moving again — and the cutover is now owner-directed.** On
+> 2026-11-27 the owner answered **D1 = `cloud`** and **D7 = `yes`**, and
+> partially answered **D2** (several custom models wanted, DeepSeek first; the
+> A/B/C form is still open). **On 2026-11-30 the owner set the replacement goal
+> "装上即取代 Dayflow app"** — *installed, it replaces the Dayflow app* — which
+> **answers D10**: the default flip and the 1.0.0 cutover line are authorised.
+> **D11 is still open, but it is deliberately off the cutover line** — the
+> replacement is the journal, not pixels, so it ships text-only; image admission
+> remains its own later theme. Measured on the current tree (`main` at
+> `a3d9ce0`, after the annotated `v0.9.2` tag on `ccac653`): **583** test cases
+> (**582** pass / **1** fail when measured at `a3d9ce0` on 2026-11-30 — a wall-clock date-rot case in
+> `tests/memory-lint-store.test.ts`, unrelated to the decisions and a pre-cut
+> fix), schema **v10**, **18** panel routes, **5** slash
 > commands, **23** tools, **8** skills, DSH `0.2.2-rc.5` declared and pinned in
 > the development dependencies, **22 tags / 22 GitHub Releases**, and npm still
 > answers **404** (never published; this machine is not logged in either). The
 > 0.9.x line's record is unchanged: functional scope closed at `v0.9.1`, plus the
 > 0.9.2 maintenance tag.
 >
-> **These answers opened the 0.10.x line:** 0.10.0 — cloud analysis +
-> multi-model selection (option A baseline) + first-npm-publish preparation —
-> planned in [`PATCH_PLAN_0.10.md`](PATCH_PLAN_0.10.md) and recorded in
-> [`ROADMAP.md`](ROADMAP.md) §0.10.x. A default profile is still inert
-> (`analysis.consent: none`, empty pair, capture off), and the answered cloud
-> direction does **not** admit pixels: while **D11** is open every analysis call
-> stays **text-only**. The still-unanswered questions keep their safe defaults —
-> unanswered is still not the same as "not now".
+> **The answers opened two lines, and the second is the owner's:** the **0.10.x
+> line** (D1 + D2's direction) — 0.10.0 cloud analysis + multi-model selection
+> (option A baseline) + first-npm-publish preparation, planned in
+> [`PATCH_PLAN_0.10.md`](PATCH_PLAN_0.10.md), implemented but **untagged**
+> (`main` `0d8d3c8`; its tag waits on the real-cloud smoke PASS) — and the
+> planned **1.0.x cutover line** (D10), 0.11.0 mechanics → 0.11.1 real week →
+> 1.0.0 replacement, written in [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) and
+> recorded in [`ROADMAP.md`](ROADMAP.md) §1.0.x. **Nothing on the cutover line is
+> tagged or landed**, and **no privacy default moves**: a default profile is
+> still inert (`capture.enabled: false`, `analysis.consent: 'none'`, empty pair),
+> so "installed" does not mean "recording". The answered cloud direction does
+> **not** admit pixels: while **D11** is open every analysis call stays
+> **text-only**. A question left open keeps its safe default — unanswered is
+> still not the same as "not now".
 >
 > **No credential appears on this page.** The owner pasted a key in chat while
 > answering; no real key is recorded here or anywhere in this repository.
@@ -33,11 +46,13 @@
 
 ## The one-page list
 
-**D1** and **D7** are answered; **D2** is partially answered; **D10** and
-**D11** are open. Answer each remaining question in one line: every decision has
-a default that keeps the current behaviour if it is skipped, so a partial answer
-is safe; an **unanswered** question is not the same as a **"not now"** answer for
-the `1.0.0` checklist, which asks for each decision to be *decided*.
+**D1** and **D7** are answered; **D2** is partially answered; **D10** is
+**answered (2026-11-30)** by the owner's replacement goal; **D11** is open and
+deliberately off the cutover line. Answer each remaining question in one line:
+every decision has a default that keeps the current behaviour if it is skipped,
+so a partial answer is safe; an **unanswered** question is not the same as a
+**"not now"** answer for the `1.0.0` checklist, which asks each decision the
+release actually depends on to be *decided*.
 
 ### D1 — analysis destination
 
@@ -140,16 +155,31 @@ the `1.0.0` checklist, which asks for each decision to be *decided*.
 - **Options:** `yes` (flip the default, with the first-run walkthrough and
   rollback by `source: dayflow` alone) or `no` (keep `source: dayflow` as the
   default, mirroring Dayflow while it is installed).
-- **Safe default today:** `no` — `source` resolves to `dayflow` when unset, no
-  default has been flipped, and Phase 4 is **rehearsed only** (`npm run
-  rehearsal`). **Still open**; the explanation has been given, and the answer is
-  the owner's to make.
-- **Unlocks:** the cutover patch (the former 0.8.3 scope) and, with D1/D2, the
-  `1.0.0` line. Without it the owned journal remains opt-in by configuration and
-  the plugin keeps its Dayflow dependency for fresh profiles.
-- **If unanswered:** no cutover is scheduled, the real-week record is not
-  written, and 1.0.0 stays unplanned. This is unchanged by the 0.10.x line: the
-  line does not touch the default backend.
+- **Answered: `yes` (2026-11-30).** The answer came as the owner's goal
+  **"装上即取代 Dayflow app"** — *installed, it replaces the Dayflow app*. That
+  is the explicit authorisation the question asked for: a fresh install is meant
+  to fill and read the plugin's own journal, with the Dayflow app reduced to an
+  optional import source. The flip is then implemented as **0.11.0's cutover
+  mechanics** (`source: owned` auto-selected when capture is enabled and no
+  Dayflow database exists; an explicit selector still wins; a present database
+  keeps `dayflow`), validated by **0.11.1's real captured week**, and released as
+  **1.0.0** — [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md).
+- **What the answer does *not* mean.** It does not turn capture on
+  (`capture.enabled` stays `false` by default — screen recording is an explicit
+  act), does not admit pixels (**D11** is separate and still open), does not
+  convert an existing Dayflow profile silently (a present database keeps
+  `dayflow`; migration is `journal_import` + `source: owned`), and does not waive
+  the real week — the week is the validation gate before 1.0.0, not a decision.
+- **Safe default until 0.11.0 is tagged:** unchanged — `source` resolves to
+  `dayflow` when unset, no default is flipped in a tagged tree, and Phase 4 is
+  still **rehearsed only** (`npm run rehearsal`, 20/20 fixture checks). The
+  change is planned, not shipped.
+- **Unlocks:** the planned 1.0.x cutover line (the former 0.8.3 scope) and,
+  with D1/D2's option A, the `1.0.0` replacement release after the real week.
+- **Residual owner acts (not decisions):** the first-run walkthrough on the
+  owner's machine (permission grant, the explicit capture/consent switches) and
+  the real week itself. D10 being answered does not make either optional; it
+  makes them scheduled.
 
 ### D11 — image admission
 
@@ -161,13 +191,22 @@ the `1.0.0` checklist, which asks for each decision to be *decided*.
   `includeImages` key, and no `privacy_apps` list; every shipped release is
   text-only, and the 0.10.x cloud line does not change that. **Still open**; the
   explanation has been given.
+- **Off the cutover line (2026-11-30 re-scope).** The owner's replacement goal
+  is about the journal, not pixels, so **D11 does not block 1.0.0**: the
+  replacement ships text-only, and [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md)
+  keeps every image surface (attachment peer, `includeImages`, `privacy_apps`,
+  the 3.6 redaction copy) out of the 0.11.x/1.0.0 line. This supersedes the
+  earlier wording that listed D11 as a "decided" box on the 1.0.0 checklist;
+  D11 now gates only the image line.
 - **Unlocks:** the image-admission patch (0.8.2's scope as its own theme) on a
-  later line. It needs D1 (now answered `cloud`), D2 entries that are
+  later line. It needs D1 (answered `cloud`), D2 entries that are
   vision-capable, and the D11 answer itself, and once a pixel is sent it cannot
   be recalled.
-- **If unanswered:** nothing changes and releases stay text-only; the recorded
-  1.0.0 checklist still lists D11 as "decided", so an explicit `no`/`not now` is
-  what closes that box, while an unanswered question leaves it open.
+- **If unanswered:** nothing changes and releases stay text-only; 1.0.0 still
+  ships text-only, so the open question costs the image feature, not the
+  replacement. An explicit `no`/`not now` additionally lets the image decision
+  be closed and drops the 0.8.2 scope from the backlog instead of leaving it
+  parked.
 
 ## Key safety (applies to D1/D2/D7)
 
@@ -198,12 +237,11 @@ the `1.0.0` checklist, which asks for each decision to be *decided*.
 
 ## How to answer
 
-One line (or a short list) is enough. D1 and D7 are already answered, so the
-remaining list is:
+One line (or a short list) is enough. D1, D7, and **D10** are already answered,
+so the remaining list is:
 
 ```
 D2: A — accept the named model list for now
-D10: no, not now
 D11: no, not now
 ```
 
@@ -212,14 +250,16 @@ or with notes:
 ```
 D2: A+B — fall back to the second entry when a call fails
 D2 note: entries are DeepSeek <model-id> first, then <model-id>
-D10: yes, after the real week
 D11: no, not now
 ```
 
 Each answer is independent; a partial list is fine. `no`/`not now` is an answer
 that keeps the safe default and changes nothing structurally — it just closes the
-corresponding 1.0.0 checkbox instead of leaving it open. D2's `A` is already
-buildable; choosing it explicitly closes that box.
+corresponding box instead of leaving it open. D2's `A` is already buildable and
+is sufficient for the 1.0.0 validation week; choosing it explicitly closes the
+form box, and **B/C** stay optional later features. **D11 no longer gates
+1.0.0** — the replacement ships text-only either way; an explicit `no` only
+closes the image decision itself.
 
 ## What each answer unlocks
 
@@ -228,39 +268,45 @@ buildable; choosing it explicitly closes that box.
 | D1 | **answered (2026-11-27)** | `cloud` | a real analysed day/week through an explicit cloud consent (text-only while D11 is open); adds the 3.6 disclosure to the provider docs | 0.10.x / 1.0.0 |
 | D2 | **partially answered** | multiple custom models, DeepSeek first; A/B/C form open | a configurable named model entry (option A) and model calls; a vision pair would still be required for image admission; B/C await the form | 0.10.x (A baseline) / later |
 | D7 | **answered (2026-11-27)** | `yes` | npm publication as a separate reviewed step (owner-confirmed version, login/token, 2FA); it changes no tag | separate step, never a tag |
-| D10 | **open** | — | the Phase 4 cutover patch, first-run walkthrough, real-week record | cutover line / 1.0.0 |
-| D11 | **open** | — | the image-admission patch (attachment peer, `includeImages`, `privacy_apps`, 3.6 copy) | its own theme, later line |
+| D10 | **answered (2026-11-30)** | `yes` — the goal "装上即取代 Dayflow app" | the planned 1.0.x cutover line: 0.11.0 mechanics, 0.11.1 real-week validation, 1.0.0 replacement; capture stays opt-in and Dayflow profiles are not auto-converted | cutover line / 1.0.0 |
+| D11 | **open — off the cutover line** | — | the image-admission patch (attachment peer, `includeImages`, `privacy_apps`, 3.6 copy) only; it does **not** block the text-only 1.0.0 | its own theme, later line |
 
 ## How this maps to 1.0.0
 
 - **D1 + D2** are what make 1.0.0's analysis real. D1 is answered (`cloud`) and
-  option A makes a named pair configurable, so the "can an analysed week be
-  recorded" half is now actionable; **D2 is only partially answered**, so its
-  "decided" box stays open until the owner picks A/B/C (or explicitly accepts
-  A).
-- **D10 + a real captured week** is still the 1.0.0 prerequisite pair: the
-  decision authorises the default flip, and the cutover line then produces the
-  real-week record in [`CUTOVER_REHEARSAL.md`](CUTOVER_REHEARSAL.md) — capture
-  on, `source: owned`, Dayflow closed, zero data loss across restarts.
-  Engineering produces the week; only the owner can produce D10. This is
-  unchanged by the 0.10.x line.
+  option A makes a named pair configurable, so the analysed week is actionable;
+  **D2 is only partially answered** — option A is sufficient for the validation
+  week, and the "decided" box for the **B** (fallback)/**C** (custom `baseURL`)
+  forms stays open only for those later forms, not for 1.0.0.
+- **D10 + a real captured week** is the 1.0.0 gate pair, and **D10 is now
+  answered**: the owner's 2026-11-30 goal authorises the flip, which lands in
+  **0.11.0**, and **0.11.1** produces the real-week record in
+  [`CUTOVER_REHEARSAL.md`](CUTOVER_REHEARSAL.md) — capture on, `source: owned`
+  auto-selected, the Dayflow database absent for the validation profile, zero
+  data loss across restarts. Engineering produces the week; the owner produces
+  the walkthrough (permission grant, the capture/consent switches). What remains
+  is the week, not the decision.
 - **D7** is answered `yes`: the 1.0.0 "decided" box closes, but the publication
   itself is a separate reviewed step that needs npm credentials and the owner's
   version confirmation. 1.0.0 can ship as a tag and a GitHub Release even if the
   publish is still pending.
-- **D11** unlocks image admission (the deferred 0.8.2 scope). 1.0.0 can ship
-  text-only on an explicit "not now"; an unanswered D11 leaves that checklist box
-  open, and 0.10.0 does not admit images either way.
-- The remaining 1.0.0 prerequisites — the first-run/rollback runbook walkthrough,
-  the no-Dayflow runbook, and the `dsh dayflow import` CLI — are engineering work
-  the cutover line produces, not decisions on this page. The operator runbook
-  itself is now written ([`RUNBOOK.md`](RUNBOOK.md)); what the cutover line still
-  owes is its walkthrough against a real week.
+- **D11** unlocks image admission (the deferred 0.8.2 scope) and **is
+  deliberately off the cutover line**: 1.0.0 ships text-only, and an explicit
+  `no`/`not now` is no longer required to cut it (the earlier 1.0.0 checklist
+  that asked for it "decided" is re-scoped by the replacement goal). An
+  unanswered D11 costs the image feature, not the replacement.
+- The remaining 1.0.0 work — the first-run/rollback runbook walkthrough and the
+  real week — is engineering work the cutover line produces, not a decision on
+  this page; the `dsh dayflow import` CLI is queued **after** 1.0.0
+  ([`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §4.Q5). The operator runbook itself is
+  written ([`RUNBOOK.md`](RUNBOOK.md)); 0.11.1 owes its walkthrough against a
+  real week.
 
 **Not on this list, because no answer gates them:** the `dsh dayflow import` CLI
-is decision-free and queued for the cutover line beside the no-Dayflow runbook
-([`PATCH_PLAN_0.9.md`](PATCH_PLAN_0.9.md) §3); the owned-journal write path is a
-new write surface the roadmap deliberately leaves with Dayflow for now; and the
+is decision-free and queued after 1.0.0
+([`PATCH_PLAN_0.9.md`](PATCH_PLAN_0.9.md) §3,
+[`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §4.Q5); the owned-journal write path is
+a new write surface the roadmap deliberately leaves with Dayflow for now; and the
 older product-shape questions in [`ROADMAP.md`](ROADMAP.md) (mirroring, agent
 session logs, injection default, proposal volume) are questions no tag waits on.
 The 0.10.0 patch's own B/C and D10/D11 exclusions are recorded in
@@ -268,19 +314,29 @@ The 0.10.0 patch's own B/C and D10/D11 exclusions are recorded in
 
 ## What happens now that some answers are in
 
-- **The 0.10.x line is open.** D1 `cloud` and D7 `yes` plus D2's direction are
-  enough to open the line; its first patch is **0.10.0 — cloud analysis +
-  multi-model selection (option A baseline) + first-npm-publish preparation**
-  ([`PATCH_PLAN_0.10.md`](PATCH_PLAN_0.10.md)). The 0.9.x record is unchanged and
-  closed at `v0.9.1` for function, plus the 0.9.2 maintenance tag.
-- **D10 and D11 still hold their defaults and their patches.** No cutover default
-  is flipped, no `source: owned` default exists, and the analysis contract stays
-  text-only with no attachment peer. Their absence alone keeps 1.0.0 unplanned.
+- **The 0.10.x line is open and its 0.10.0 is implemented but untagged.** D1
+  `cloud` and D7 `yes` plus D2's direction opened it; its first patch is
+  **0.10.0 — cloud analysis + multi-model selection (option A baseline) +
+  first-npm-publish preparation** ([`PATCH_PLAN_0.10.md`](PATCH_PLAN_0.10.md)),
+  complete on `main` `0d8d3c8` and waiting on the real-cloud smoke PASS for its
+  tag. The 0.9.x record is unchanged and closed at `v0.9.1` for function, plus
+  the 0.9.2 maintenance tag.
+- **The 1.0.x cutover line is open too, and planned (not landed).** **D10 is
+  answered** by the owner's 2026-11-30 replacement goal, so **0.11.0** lands the
+  `source: owned` auto-selection + first-run/source surfaces, **0.11.1** records
+  the real week, and **1.0.0** is the replacement release after that week's PASS
+  ([`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md), [`ROADMAP.md`](ROADMAP.md)
+  §1.0.x). No cutover default is flipped in a tagged tree yet, and the privacy
+  defaults do not move (capture off, consent `none`).
+- **D11 still holds its safe default and its own patch.** The analysis contract
+  stays text-only with no attachment peer, and the image line waits on D11;
+  that open question does not keep 1.0.0 unplanned any more.
 - **npm publication is authorised but not performed.** The registry still answers
   404 and this machine is not logged in; publishing waits for the npm login/token
   and the owner's explicit version confirmation, and it will not create or move a
   tag.
 - **Nothing is deleted or abandoned.** The shipped scope stays as it is — the
   readable journal, briefs, review queue, panel views, native capture, and
-  text-only analysis on the safe defaults — and the remaining D10/D11 (plus D2's
-  form) are what the later line still waits on.
+  text-only analysis on the safe defaults — the cutover line replaces the app's
+  journal after its real week, and D11 (plus D2's B/C forms) are what the later
+  lines still wait on.
