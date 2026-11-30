@@ -281,11 +281,13 @@ is what the modules and tests above describe:
   configuration key, or default change.
 - `v0.8.1` — briefs reading view: the insights payload gains the additive
   `briefs` list, and the panel renders it as a read-only, expandable block.
-- `0.8.2` (planned, **deferred to the next line**) — image admission. The owner
-  has not answered D1/D2/D11, so every shipped release stays text-only.
+- `0.8.2` (planned, **deferred to the next line**) — image admission. At that
+  deferral the owner had not answered D1/D2/D11 (D1 is now answered `cloud`,
+  D2 partially, and D11 stays open), so every shipped release stays text-only.
 - `0.8.3` (planned, **deferred to the next line / 1.0.0 prerequisite**) — the
   Phase 4 cutover; only the rehearsal exists ([CUTOVER_REHEARSAL.md](CUTOVER_REHEARSAL.md)),
-  and the owner has not answered D10.
+  and D10 was unanswered at that deferral (it was answered on 2026-11-30 by the
+  owner's replacement goal).
 - `v0.8.4` — release close: documentation, release-trail verification, and the
   explicit deferral above. No plugin source, schema, route, command, tool,
   skill, configuration key, default, or dependency change; the package version
@@ -301,11 +303,19 @@ is what the modules and tests above describe:
   version is the only other `package.json` change.
 
 Every 0.8.x and 0.9.x release is text-only and adds no host peer or runtime
-dependency.
+dependency. The later lines are recorded in [ROADMAP.md](ROADMAP.md) and
+[PATCH_PLAN_0.12.md](PATCH_PLAN_0.12.md): the 0.10.0 scope folded into
+`v0.11.0` (never tagged on its own), the install-and-replace line ran `v0.11.0`
+(23rd), `v0.11.1` (24th), and `v0.11.2` (25th), and the panel-entry line closed
+at **`v0.12.0`** (the 26th tag and Latest, cut 2026-11-30); the owner's real week
+on that tree precedes `1.0.0`, planned as the 27th tag.
 
-The tagged tree runs **557** tests, serves **18** host Fetch routes (nine `GET`
-and nine `POST`), registers **5** slash commands and **23** tools (17 with
-`edits: false`), ships **8** skills, and keeps owned schema **v10**. Nothing is
+At the `v0.9.2` tag the tree ran **557** tests, served **18** host Fetch routes
+(nine `GET` and nine `POST`), registered **5** slash commands and **23** tools
+(17 with `edits: false`), shipped **8** skills, and kept owned schema **v10**.
+The current `v0.12.0` tree runs **757** tests, serves **26** unique host Fetch
+paths over **27** method entries (eleven `GET` and sixteen `POST`), and keeps the
+same **5** commands / **23** tools / **8** skills and schema **v10**. Nothing is
 on the npm registry: the line is tagged in the repository and the registry
 answers 404 (no publish authorization, owner decision D7).
 
@@ -340,7 +350,8 @@ Two other groups of scripts are documented where their subject is:
 - `dsh` ≥ 0.2.0-rc.2: the plugin peers on the 0.2 line of the harness. Supported
   DSH releases are `0.2.0-rc.2`, `0.2.1-rc.2`, and `0.2.2-rc.5` (declared in
   `dsh.compatibility.dshReleases`); as of 0.9.2 the development dependencies and
-  the verification run are on `0.2.2-rc.5` (`cordis` `4.1.0`). The 0.7.x and
+  the verification run are on `0.2.2-rc.5` (`cordis` `4.1.0`), and the `v0.12.0`
+  tree keeps that pin. The 0.7.x and
   0.8.x lines added **no** host peer beyond that declared cohort and no runtime
   dependency: `@deepseek-ai/dsh-llm` was already declared and is the only host
   service the analysis path calls, and `@deepseek-ai/dsh-attachment` is not a
@@ -350,8 +361,8 @@ Two other groups of scripts are documented where their subject is:
   dependency either: it only widens the declared cohort and moves the
   development-dependency pins, and its one source change is a type-only `Config`
   annotation (validation and defaults untouched). Image admission, which would
-  need that attachment service, is deferred to the next line (owner-gated
-  D1/D2/D11).
+  need that attachment service, is deferred to the next line (owner-gated: D11
+  stays open, while D1 and D10 are answered and D2 is partial).
 - `pnpm` on `PATH` is only needed for `dsh plugin add`; a linked development
   install does not need it.
 

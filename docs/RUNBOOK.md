@@ -2,7 +2,7 @@
 
 [← Back to README](../README.md)
 
-Operator manual for a **checkout install** of `dsh-plugin-dayflow` at `v0.9.2`: health checks, first run, safe switches, data and backup, upgrades between tags, rollback, the paused-line maintenance checklist, and troubleshooting. Checked against the `v0.9.2` release on 2026-11-27 with DSH host **0.2.2-rc.5**, Node v25.8.1 on macOS 15.1 (arm64); package **0.9.2**, npm **404**. The project is in maintenance, paused pending owner decisions D1/D2/D7/D10/D11 ([OWNER_DECISIONS.md](OWNER_DECISIONS.md)). Re-run §1 before trusting numbers.
+Operator manual for a **checkout install** of `dsh-plugin-dayflow` at `v0.12.0`: health checks, first run, safe switches, data and backup, upgrades between tags, rollback, the maintenance checklist, and troubleshooting. Checked against the `v0.12.0` release commit **`446fcf5`** on 2026-11-30 with DSH host **0.2.2-rc.5**, Node v25.8.1 on macOS 15.1 (arm64); package **0.12.0**, the `v0.12.0` tag is the 26th and Latest, and npm still answers **404**. D1 (`cloud`), D7 (`yes`), and D10 (the 2026-11-30 replacement goal) are answered; D2 is partially answered (custom models, the A/B/C form open), and D11 (pixels) stays open and off this line ([OWNER_DECISIONS.md](OWNER_DECISIONS.md)). The owner's real week runs on the `v0.12.0` tree before `1.0.0` (the 27th tag). Re-run §1 before trusting numbers.
 
 ## 1. What is installed
 
@@ -13,26 +13,26 @@ A default profile registers **23 tools** (17 with `edits: false`; 12 read tools,
 Run from the repository root:
 
 ```sh
-node -p "require('./package.json').version"   # 0.9.2
+node -p "require('./package.json').version"   # 0.12.0
 node -p "require('./package.json').dsh.compatibility.dshReleases['0.2.2-rc.5']"  # compatible
-git describe --tags                           # v0.9.2 (tag) / v0.9.2-N-g<sha> after later docs commits
-git tag --list | wc -l                        # 25
-npm test                                      # tests 757 · pass 757 · fail 0 (builds first; 557 at v0.9.2)
+git describe --tags                           # v0.12.0 (tag) / v0.12.0-N-g<sha> after later docs commits
+git tag --list | wc -l                        # 26
+npm test                                      # tests 757 · pass 757 · fail 0 (builds first; 557 at the v0.9.2 tag)
 npm run typecheck                             # exit 0, no output
 npm run rehearsal                             # REHEARSAL PASS: 20/20 checks passed
 npm run check:package                         # check-package: ok · 165 files · 2.79 MB packed · 4.84 MB unpacked (the count grows as docs land)
 J="${DSH_HOME:-$HOME/.dsh}/dayflow/journal.sqlite"; test -f "$J" && sqlite3 "$J" 'SELECT version FROM schema_version;'  # 10 once it exists
 ```
 
-- The host cohort is DSH `0.2.0-rc.2` / `0.2.1-rc.2` / `0.2.2-rc.5`; this runbook was checked against **0.2.2-rc.5**, and the DSH development dependencies are pinned to it (SDK packages plus three client host peers as devDependencies; `cordis` `4.1.0`). `0.9.2` is a compatibility patch only: no behaviour, default, schema, route, command, tool, skill, peer-range, or runtime-dependency change (its one source change is a type-only `Config` annotation for the new typings).
+- The host cohort is DSH `0.2.0-rc.2` / `0.2.1-rc.2` / `0.2.2-rc.5`; this runbook was checked against **0.2.2-rc.5**, and the DSH development dependencies are pinned to it (SDK packages plus three client host peers as devDependencies; `cordis` `4.1.0`). The `0.9.2` tag is a compatibility patch only: no behaviour, default, schema, route, command, tool, skill, peer-range, or runtime-dependency change (its one source change is a type-only `Config` annotation for the new typings).
 - `npm run rehearsal` is the fixture-only Phase 4 dry run (no screen, no network); a clean run also prints the restart table 13/13 unchanged, and exit code 2 means `lib/` is missing — build first.
 - `npm view dsh-plugin-dayflow version` answers **E404**, not a version: nothing is published (owner decision D7), so `dsh plugin add` and `npm install` of the package name are not install or upgrade paths here — use a checkout.
-- Release trail: **25 tags / 25 GitHub Releases**, `v0.11.2` Latest; the tag is annotated. With an authenticated `gh`: `gh release list -R tailong-wu/dsh-plugin-dayflow --limit 30 | wc -l` → `22`. A tag without a Release is a trail gap only (§7).
+- Release trail: **26 tags / 26 GitHub Releases**, `v0.12.0` Latest; the tag is annotated. With an authenticated `gh`: `gh release list -R tailong-wu/dsh-plugin-dayflow --limit 30 | wc -l` → `26`. A tag without a Release is a trail gap only (§7).
 - In the app, the second health check is the panel's Journal insights view: its capture, analysis, and close-state lines must agree with the profile, the header **Dayflow** button must open the tab, and the fourth **Settings** view must show the profile's resolved values (read-only when this profile cannot write them).
 
 ## 2. First run
 
-1. **Prerequisites.** macOS; Dayflow installed and recording (`dayflow_status` names what is missing and the `onboarding` skill walks through it); Node ≥ 22.5 (22.5–22.12 and 23.0–23.3 need `--experimental-sqlite`, which CI sets via `NODE_OPTIONS`; 22.13+ and 23.4+ do not); `dsh` ≥ 0.2.0-rc.2 (declared compatible `0.2.0-rc.2`/`0.2.1-rc.2`/`0.2.2-rc.5`; this guide was checked on `0.2.2-rc.5`). `pnpm` is only needed for `dsh plugin add`, unusable until D7.
+1. **Prerequisites.** macOS; Dayflow installed and recording (`dayflow_status` names what is missing and the `onboarding` skill walks through it); Node ≥ 22.5 (22.5–22.12 and 23.0–23.3 need `--experimental-sqlite`, which CI sets via `NODE_OPTIONS`; 22.13+ and 23.4+ do not); `dsh` ≥ 0.2.0-rc.2 (declared compatible `0.2.0-rc.2`/`0.2.1-rc.2`/`0.2.2-rc.5`; this guide was checked on `0.2.2-rc.5`). `pnpm` is only needed for `dsh plugin add`, unusable until the package is published (D7 is answered; the registry still answers 404).
 2. **Build and link** ([README §Install](../README.md#install), [ARCHITECTURE.md](ARCHITECTURE.md#setting-dayflow-up)):
 
    ```sh
@@ -144,23 +144,23 @@ Nothing is on npm, so an upgrade is a move between tags; a newer tag is not a ne
 cd dsh-plugin-dayflow
 # 1. back up first if the owned journal has data: see §4
 git fetch --tags
-git checkout v0.9.2            # the target tag
+git checkout v0.12.0           # the target tag
 npm ci                         # or npm install; the lockfile is committed
 npm run build
-npm test                       # 557 pass at v0.9.2; a later line reports its own count
+npm test                       # 757 pass at v0.12.0; a later line reports its own count
 ```
 
 Let the host reload (HMR) or restart `dsh web`; quit/reopen the Desktop App if that profile is the linked one. Verify:
 
 ```sh
-git describe --tags --exact-match            # v0.9.2
-node -p "require('./package.json').version"  # 0.9.2
+git describe --tags --exact-match            # v0.12.0
+node -p "require('./package.json').version"  # 0.12.0
 J="${DSH_HOME:-$HOME/.dsh}/dayflow/journal.sqlite"; test -f "$J" && sqlite3 "$J" 'SELECT version FROM schema_version;'
 ```
 
 - CI enforces the tag/version pairing: on a tag push, `release-check` fails unless the tag equals `v$(package.json version)`. A mismatch on your checkout means you are between commits, not that the tag is wrong.
 - The owned journal migrates forward the first time the new plugin opens it (read or write), so back it up before the first start after an upgrade. Read the target version's section in [CHANGELOG.md](../CHANGELOG.md), the line status in [ROADMAP.md](ROADMAP.md), and — for the native chain — the records in [CUTOVER_REHEARSAL.md](CUTOVER_REHEARSAL.md).
-- The 0.9.x line is closed at `v0.9.2`; no newer tag exists yet. `v0.9.2` is a compatibility patch: it declares DSH `0.2.2-rc.5` and pins the DSH development dependencies to it (`cordis` `4.1.0`), with no host peer, runtime dependency, schema, route, or default change, so the upgrade is a checkout/rebuild, not a data migration. A step from a `0.8.x` tree adds no host peer and no runtime dependency either (the 0.9 patches are additive panel payloads with no schema step). The peer range stays `^0.2.0-rc.2`, so the declared cohort on an older 0.2 host is unchanged; the 0.9.2 verification itself ran on DSH `0.2.2-rc.5`. Verify with §1 and the panel status lines: the test count changes per tag (544 on `v0.9.0`, 557 on `v0.9.1` and `v0.9.2`), so compare against that tag's record, not this file.
+- The 0.9.x line is closed at `v0.9.2` (557 tests, 18 routes); the 0.11.x install-and-replace line followed, and the panel-entry line closed at **`v0.12.0`** (the 26th tag and Latest, 2026-11-30) — its `v0.11.0` (23rd), `v0.11.1` (24th), and `v0.11.2` (25th) tags are the previous tags. `v0.12.0` declares DSH `0.2.2-rc.5` and pins the DSH development dependencies to it (`cordis` `4.1.0`), with **no** host peer, runtime dependency, or schema change across the 0.11.x/0.12.x cuts (schema stays **v10**), so the upgrade is a checkout/rebuild, not a data migration. The peer range stays `^0.2.0-rc.2`, so the declared cohort on an older 0.2 host is unchanged; the 0.12.0 verification itself ran on DSH `0.2.2-rc.5`. Verify with §1 and the panel status lines: the test count changes per tag (544 on `v0.9.0`, 557 on `v0.9.1`/`v0.9.2`, 610 on `v0.11.0`, 631 on `v0.11.1`, 635 on `v0.11.2`, 757 on `v0.12.0`), so compare against that tag's record, not this file.
 
 ## 6. Rollback
 
@@ -191,25 +191,25 @@ Apply it in the profile's patch and reload; Dayflow's own app data is untouched.
 - **Deleting frames** — the panel's **Storage** block deletes frame files only (older than retention, or all); the journal's cards and observations stay, their `file_path`/`file_size` cleared, and the Dayflow app's database and recordings are never touched. A deleted frame is gone: analysis skips it and only future frames can be captured.
 - **Edits through Dayflow** — forwarded to the app, outside the plugin's undo surface.
 
-## 7. Maintenance checklist (paused line)
+## 7. Maintenance checklist
 
-**Status:** as of 2026-11-27 the project is in **maintenance, paused pending owner decisions D1/D2/D7/D10/D11** ([OWNER_DECISIONS.md](OWNER_DECISIONS.md)). Maintenance means verification and necessary fixes only: no roadmap patch, no `1.0.0`, no default change; the only tag taken during the pause is the `0.9.2` compatibility patch. CI already runs `npm test` and `check:package` on macOS 15 with Node 22 (with `--experimental-sqlite`) and 24 on every push, and the release check gates a tag against `package.json`.
+**Status:** as of 2026-11-30 the line is active: **`v0.12.0` is cut — the 26th tag and GitHub Release, Latest** — and the owner's real week on the `v0.12.0` tree precedes `1.0.0` (the 27th tag; the 28th if a blocking finding forces `v0.12.1` = 27th). D1 (`cloud`), D7 (`yes`), and D10 (the replacement goal) are answered; D2 is partially answered, and D11 (pixels) stays open and off the line ([OWNER_DECISIONS.md](OWNER_DECISIONS.md)). The 2026-11-27 pause was verification and necessary fixes only and produced the `0.9.2` compatibility patch; it is over. CI runs `npm test` and `check:package` on macOS 15 with Node 22 (with `--experimental-sqlite`) and 24 on every push, and the release check gates a tag against `package.json`.
 
-| Check | Command (repo root) | Expected while paused |
+| Check | Command (repo root) | Expected on the current line |
 | --- | --- | --- |
-| Suite | `npm test` | `757 pass / 0 fail` (557 at `v0.9.2`) |
+| Suite | `npm test` | `757 pass / 0 fail` (557 at the `v0.9.2` tag) |
 | Types | `npm run typecheck` | exit 0, no output |
 | Fixture rehearsal | `npm run rehearsal` | `REHEARSAL PASS: 20/20 checks passed` |
 | Package shape | `npm run check:package` | `check-package: ok`, exactly one package, no `src/`, `tests/`, `scripts/`, sourcemaps |
-| Tag trail | `git tag --list \| wc -l` | `25` |
-| Release trail | `gh release list -R tailong-wu/dsh-plugin-dayflow --limit 30 \| wc -l` | `25`, `v0.11.2` Latest |
+| Tag trail | `git tag --list \| wc -l` | `26` |
+| Release trail | `gh release list -R tailong-wu/dsh-plugin-dayflow --limit 30 \| wc -l` | `26`, `v0.12.0` Latest |
 | npm | `npm view dsh-plugin-dayflow version` | `E404` (expected; D7) |
-| Defaults untouched | `git diff v0.9.2 -- src/config.ts cordis.patch.yml package.json` | empty |
+| Defaults untouched | `git diff v0.12.0 -- src/config.ts cordis.patch.yml package.json` | empty (the tree is at the tag; the commits after it are docs-only) |
 | Schema | `J="${DSH_HOME:-$HOME/.dsh}/dayflow/journal.sqlite"; test -f "$J" && sqlite3 "$J" 'SELECT version FROM schema_version;'` | `10` |
 | Docs links | open the changed pages; no repository script checks links | every relative link resolves |
-| Shipped counts | README/ROADMAP/ARCHITECTURE: 757 tests in the current tree (557 at `v0.9.2`), 26 routes / 27 method entries, 5 commands, 23 tools, 8 skills, schema v10 | unchanged |
+| Shipped counts | README/ROADMAP/ARCHITECTURE: 757 tests in the current tree (557 at the `v0.9.2` tag), 26 paths / 27 method entries, 5 commands, 23 tools, 8 skills, schema v10 | unchanged |
 
-Record **date, commit (`git rev-parse --short HEAD`), tag, Node version, macOS version, and each result**, including deviations. A green run is the expected state; during the pause any change in a shipped count or default is a finding to explain, not a routine bump. A tag without a GitHub Release is a release-trail gap only — fix it by hand (the `v0.6.0` gap was backfilled that way) and record it; it does not affect the plugin's runtime or this runbook's upgrade path.
+Record **date, commit (`git rev-parse --short HEAD`), tag, Node version, macOS version, and each result**, including deviations. A green run is the expected state; against a tagged record any change in a shipped count or default is a finding to explain, not a routine bump. A tag without a GitHub Release is a release-trail gap only — fix it by hand (the `v0.6.0` gap was backfilled that way) and record it; it does not affect the plugin's runtime or this runbook's upgrade path.
 
 ## 8. Troubleshooting
 
@@ -235,19 +235,19 @@ Deeper routes: [PANEL.md](PANEL.md), [NATIVE_PORT.md](NATIVE_PORT.md) for the ca
 
 ## 9. Maintenance notes
 
-**Revision checked.** This runbook was revised on **2026-11-30** for the current 0.12.x tree: package version **0.11.2**, DSH host **0.2.2-rc.5** (declared compatible and pinned in the development dependencies, with `cordis` `4.1.0`), Node **v25.8.1**, macOS **15.1** (arm64). The §1 release-gate numbers for this tree: 757/757 tests (557 at `v0.9.2`), typecheck clean, rehearsal 20/20, package shape OK, npm 404, 25 tags and 25 GitHub Releases with `v0.11.2` Latest; re-run §1 before trusting them. The runbook is **written, not exercised**: no first-run or rollback has been walked through on a real cutover profile, because that needs D10 and a real captured week.
+**Revision checked.** This runbook was revised on **2026-11-30** for the current `v0.12.0` tree: package version **0.12.0**, release commit **`446fcf5`**, DSH host **0.2.2-rc.5** (declared compatible and pinned in the development dependencies, with `cordis` `4.1.0`), Node **v25.8.1**, macOS **15.1** (arm64). The §1 release-gate numbers for this tree: 757/757 tests (557 at the `v0.9.2` tag), typecheck clean, rehearsal 20/20, package shape OK, npm 404, **26 tags and 26 GitHub Releases with `v0.12.0` Latest**; re-run §1 before trusting them. The runbook is **written, not exercised**: no first-run or rollback has been walked through on a real cutover profile, because that is the owner's real week on this tree — D10 is answered, D11 stays open.
 
-**Host cohort.** DSH `0.2.0-rc.2`, `0.2.1-rc.2`, and `0.2.2-rc.5` are declared compatible in `dsh.compatibility.dshReleases`; this Mac runs **0.2.2-rc.5**, and the DSH development dependencies are pinned to it (`cordis` `4.1.0`). `0.9.2` is a compatibility patch only: no behaviour, default, schema, route, command, tool, skill, peer-range, or runtime-dependency change, and no owner decision changed — npm remains **404** (D7) and the pause continues.
+**Host cohort.** DSH `0.2.0-rc.2`, `0.2.1-rc.2`, and `0.2.2-rc.5` are declared compatible in `dsh.compatibility.dshReleases`; this Mac runs **0.2.2-rc.5**, and the DSH development dependencies are pinned to it (`cordis` `4.1.0`). The `0.9.2` tag was a compatibility patch only: no behaviour, default, schema, route, command, tool, skill, peer-range, or runtime-dependency change, and it changed no owner decision. The 2026-11-27 pause it belonged to is over: D1, D7, and D10 are answered, D2 is partially answered, D11 stays open, and npm remains **404** (D7).
 
-**Owner-gated abilities — do not document or advertise these as shipped:**
+**Owner-gated abilities — the owner's answer and the safe state each still implies:**
 
-| Decision | What is gated | Safe state today |
+| Decision | What is gated | Answer and safe state today |
 | --- | --- | --- |
-| D1 | analysis destination (may screen metadata leave the Mac) | `analysis.consent: none`; no model call, no analysed week |
-| D2 | provider/model pair (and a vision pair if image admission ever happens) | `analysis.provider`/`model` empty; no implicit host default |
-| D7 | npm publication | package **404**; every release is a tag + GitHub Release |
-| D10 | Phase 4 cutover, `source: owned` as default | `source: dayflow` when unset; the owned journal is opt-in preview |
-| D11 | image admission (pixels through the host attachment contract) | text-only; no attachment peer, no `includeImages`, no `privacy_apps` |
+| D1 | analysis destination (may screen metadata leave the Mac) | answered **`cloud`**; the shipped default is still `analysis.consent: none`, so no model call and no analysed week until the user consents |
+| D2 | provider/model pair (and a vision pair if image admission ever happens) | **partially answered** (several custom models, DeepSeek first; the A/B/C form open); `analysis.provider`/`model` ship empty, with no implicit host default |
+| D7 | npm publication | answered **`yes`** (a separate reviewed step); package **404**; every release is a tag + GitHub Release |
+| D10 | Phase 4 cutover, `source: owned` as default | answered by the 2026-11-30 replacement goal; `source: dayflow` when unset, and the owned journal / migration card are the explicit opt-in path |
+| D11 | image admission (pixels through the host attachment contract) | **open**; text-only; no attachment peer, no `includeImages`, no `privacy_apps` |
 
 So there is **no image analysis**, **no `source: owned` default**, **no npm install**, and **no weekly reflection** (the weekly close stores exactly one week *brief*; a week reflection is a manual `journal_reflection` action). No shipped line ever gives the model pixels — analysis sends app / window title / frame hash only.
 

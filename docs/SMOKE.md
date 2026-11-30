@@ -2,18 +2,26 @@
 
 [← Back to README](../README.md)
 
-> **Status: the tool and this page are new in the 0.10.0 line; no real-key PASS
-> is recorded yet.** Checked against `main` @ `d722892` on **2026-11-27**,
-> package still **0.9.2** (the version bump happens at the cut), Node v25.8.1,
-> macOS 15.1 (arm64). The 0.10.0 implementation is complete and **untagged**;
-> its hard gate is one recorded **provider-level** real-cloud run
-> ([`PATCH_PLAN_0.10.md`](PATCH_PLAN_0.10.md) §3.7 "Real-cloud smoke — the tag
-> gate" and §3.9 gate order item 8, with the publish preconditions in
-> [`PUBLISH_PLAN.md`](PUBLISH_PLAN.md) §2). `scripts/cloud-smoke.mjs` is that
-> gate made **executable one command at a time**: it runs the shipped analysis
-> prompt, host adapter, and retry/usage wrapper against a real
-> OpenAI-compatible provider and writes a key-free record. Do not call the
-> cloud path "verified" until one `PASS` record exists.
+> **Status: a real-key `PASS` is recorded, most recently on the `v0.12.0`
+> release commit.** The gate was re-run on the release commit **`446fcf5`** on
+> **2026-11-30**: **`SMOKE PASS`**, provider `deepseek`, endpoint host
+> `api.deepseek.com`, model `deepseek-chat`, **1142 ms**, 1 attempt,
+> **720 input / 93 output tokens**, `valid: true`, `gitDirty: false`, record
+> **`/tmp/dayflow-cloud-smoke-v0.12.0.json`** (outside the repository, not
+> committed, **no key**). Earlier release rounds PASSed the same gate — the
+> folded 0.10.0 scope at `5e302b3` (1095 ms, 720/94) and the `v0.11.1` round at
+> `535de57` (846 ms, 720/96) — and those records stay historical. This page was
+> written in the 0.10.0 line when **no** real-key PASS existed yet; it is now
+> checked against the current tree (package **0.12.0**, Node v25.8.1, macOS
+> 15.1 arm64; 26 tags / 26 GitHub Releases, `v0.12.0` Latest). `scripts/cloud-smoke.mjs`
+> is the gate made **executable one command at a time**: it runs the shipped
+> analysis prompt, host adapter, and retry/usage wrapper against a real
+> OpenAI-compatible provider and writes a key-free record. The gate's definition
+> is [`PATCH_PLAN_0.10.md`](PATCH_PLAN_0.10.md) §3.7 ("Real-cloud smoke — the tag
+> gate") and §3.9 gate order item 8, with the publish preconditions in
+> [`PUBLISH_PLAN.md`](PUBLISH_PLAN.md) §2 (the current smoke record is in its §8).
+> Do not widen a record beyond what the run proves: it is provider-level, not
+> the DSH capture chain.
 
 ## 1. What this smoke is — and what it is not
 
@@ -242,8 +250,8 @@ and endpoint host, model, latency, input/output tokens, validity, the
 ≤500-character preview, and `git` HEAD. It makes **no** captured-window,
 `analysis_jobs`, or activity-row claim — do not add one to the record or the tag
 message. Then, for the publish step, [`PUBLISH_PLAN.md`](PUBLISH_PLAN.md) §2
-**P5/P6** require the run from the final clean tag, and its §6.2 record sheet is
-where the one-line summary belongs.
+**P5/P6** require the run from the final clean tag, and its §8 measured-evidence
+record is where the one-line summary belongs.
 
 A summary line stable enough to paste into the tag message or either record
 block:
@@ -252,6 +260,24 @@ block:
 cloud smoke PASS: provider-level analysis call <provider>/<model> at <gitHead> (clean),
 <date>, <input>/<output> tokens, <latency> ms, formatVersion 1, record <path> (no key).
 ```
+
+**Recorded runs at release commits.** Every tagged cut of the install-and-replace
+and panel-entry lines PASSed this gate on its release commit, from a clean tree,
+against `deepseek`/`deepseek-chat` with no key — the records live under `/tmp`
+and are not committed. They are the same evidence class as the current
+`v0.12.0` record, and each tag's own copy of this page stays historical:
+
+| Release | Release commit | Latency | Input / output tokens | Record |
+| --- | --- | --- | --- | --- |
+| `v0.11.0` (23rd) | `8a45ffa` | 1034 ms | 720 / 101 | `/tmp/dayflow-cloud-smoke-v0.11.0.json` |
+| `v0.11.1` (24th) | `535de57` | 846 ms | 720 / 96 | `/tmp/dayflow-cloud-smoke-v0.11.1.json` |
+| `v0.11.2` (25th) | `7417844` | 1012 ms | 720 / 92 | `/tmp/dayflow-cloud-smoke-v0.11.2.json` |
+| `v0.12.0` (26th, Latest) | `446fcf5` | **1142 ms** | **720 / 93** | `/tmp/dayflow-cloud-smoke-v0.12.0.json` |
+
+The evidence line for the current cut: `cloud smoke PASS: provider-level
+analysis call deepseek/deepseek-chat at 446fcf5 (clean), 2026-11-30T10:01:29Z,
+720/93 tokens, 1142 ms, formatVersion 1, record
+/tmp/dayflow-cloud-smoke-v0.12.0.json (no key).`
 
 After a `PASS`, the tag message can cite it; **do not** rewrite the plan's
 "not met" wording until the record exists, and never write "cloud verified"
@@ -331,8 +357,10 @@ createServer((request, response) => {
 
 ## 10. Last checked, related pages
 
-- Last checked: 2026-11-27, `main` @ `d722892`, package **0.9.2**, Node
-  v25.8.1, macOS 15.1 (arm64); no real-key PASS yet.
+- Last checked: 2026-11-30, the **`v0.12.0` release commit `446fcf5`**, package
+  **0.12.0**, Node v25.8.1, macOS 15.1 (arm64); a real-key `PASS` is recorded
+  (§7: 1142 ms, 720/93 tokens, no key). The 2026-11-27 mock-only state (`main`
+  @ `d722892`, package 0.9.2, no real-key PASS yet) is historical.
 - The gate itself: [`PATCH_PLAN_0.10.md`](PATCH_PLAN_0.10.md) §3.7, §3.9 (gate
   order / item 8) and §4 (tag-then-publish strategy).
 - The publish step after the tag: [`PUBLISH_PLAN.md`](PUBLISH_PLAN.md) §2

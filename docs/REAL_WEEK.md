@@ -10,13 +10,14 @@
 > **"REAL_WEEK.md completed on v0.12.0 with 7 PASS days"** — is the 1.0.0
 > prerequisite and the 1.0.0 gate
 > ([`ROADMAP.md`](ROADMAP.md) §1.0.x, [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md)
-> §0.11.2's real week). The week is a **manual record**: the fixture rehearsal
+> §0.12.0's real week). The week is a **manual record**: the fixture rehearsal
 > ([`CUTOVER_REHEARSAL.md`](CUTOVER_REHEARSAL.md), 20/20 checks), the migration
 > smoke ([`MIGRATION.md`](MIGRATION.md) §2), and CI prove the code paths; none of
 > them can prove that an **installed** plugin records a real week, analyses it,
 > closes the days, restarts, and loses nothing. A FAIL day is a blocking finding:
 > it produces `v0.12.1` (the 27th tag) and a re-validated window, and 1.0.0 is
-> not cut.
+> not cut (it would then be the 28th tag). With no blocking finding, `1.0.0`
+> follows a PASS as the 27th tag.
 >
 > **What the week proves.** The plugin, installed from the `v0.12.0` tag into a
 > profile, either (a) imports an existing Dayflow app's history and switches to
@@ -44,7 +45,7 @@ the finding the week exists to avoid.
 git fetch --tags
 git checkout v0.12.0
 git describe --tags --exact-match            # v0.12.0
-node -p "require('./package.json').version"  # 0.11.2
+node -p "require('./package.json').version"  # 0.12.0
 npm ci
 npm run build
 npm test                                     # 757 pass / 0 fail on v0.12.0
@@ -439,7 +440,8 @@ A day is **FAIL** if any of these happened, and the **week is FAIL** with it:
 
 **Any FAIL day means 1.0.0 is not cut.** The finding is a **blocking fix** —
 `v0.12.1` (the 27th tag) with the affected window **re-validated**, which shifts
-`v1.0.0` to the 27th tag. A week with a fix in it restarts the seven counted days
+`v1.0.0` to the 28th tag; with no blocking finding, 1.0.0 follows a PASS as the
+27th tag. A week with a fix in it restarts the seven counted days
 on the fixed tree. This is the same rule the fixture rehearsal states: data loss
 is a blocking finding, not a note.
 
@@ -469,7 +471,7 @@ rehearsal, or the migration smoke substitutes for it.
 | --- | --- |
 | Week window (Day 1 start 04:00 → Day 7 end 04:00, local) | |
 | Validated tag / commit | `v0.12.0` / |
-| Package version · DSH host · Node · macOS | 0.11.2 · · · |
+| Package version · DSH host · Node · macOS | 0.12.0 · · · |
 | Profile under test (web/desktop) and route (A migration / B fresh first run) | |
 | Days PASS | / 7 |
 | Host restarts performed (mid-day + across display sleep/lock) | / 2 |
@@ -528,7 +530,7 @@ of them is a loss.
 - [`CUTOVER_REHEARSAL.md`](CUTOVER_REHEARSAL.md) — the fixture chain (20/20) and
   the real-profile row this week fills; its v0.8.4 baseline stays historical.
 - [`ROADMAP.md`](ROADMAP.md) §1.0.x and [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md)
-  §0.11.2's real week — the line this manual gates; 1.0.0's scope and the tag
+  §0.12.0's real week — the line this manual gates; 1.0.0's scope and the tag
   order.
 - [`OWNER_DECISIONS.md`](OWNER_DECISIONS.md) — D10, the replacement authorisation
   this week validates; D11 (pixels) stays open and off this line.
