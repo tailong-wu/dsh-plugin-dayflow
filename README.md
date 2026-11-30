@@ -83,7 +83,7 @@ stayed. That is the whole dataset.
   app's local Unix socket, while the owned journal has its own SQLite file.
 
 Deep documentation: [tools](docs/TOOLS.md) · [panel](docs/PANEL.md) · [quick capture](docs/QUICK_CAPTURE.md) ·
-[configuration](docs/CONFIGURATION.md) · [providers](docs/PROVIDERS.md) · [migration](docs/MIGRATION.md) · [architecture](docs/ARCHITECTURE.md) ·
+[configuration](docs/CONFIGURATION.md) · [providers](docs/PROVIDERS.md) · [migration](docs/MIGRATION.md) · [real week](docs/REAL_WEEK.md) · [architecture](docs/ARCHITECTURE.md) ·
 [native capture](docs/NATIVE_CAPTURE.md) · [native port plan](docs/NATIVE_PORT.md) ·
 [cutover rehearsal](docs/CUTOVER_REHEARSAL.md) · [roadmap](docs/ROADMAP.md).
 

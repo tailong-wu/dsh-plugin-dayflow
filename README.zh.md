@@ -65,7 +65,7 @@ Dayflow 只看屏幕：前台是哪个应用或网站、上面有什么、持续
 - **除 `dsh` 外零运行时依赖**：SQLite 来自 `node:sqlite`；Dayflow 编辑走应用的本地 Unix socket，自建日志则写自己的 SQLite 文件。
 
 深入文档（英文）：[工具](docs/TOOLS.md) · [面板](docs/PANEL.md) · [快速记录](docs/QUICK_CAPTURE.md) ·
-[配置](docs/CONFIGURATION.md) · [providers](docs/PROVIDERS.md) · [迁移](docs/MIGRATION.md) · [架构](docs/ARCHITECTURE.md) ·
+[配置](docs/CONFIGURATION.md) · [providers](docs/PROVIDERS.md) · [迁移](docs/MIGRATION.md) · [真实一周验证](docs/REAL_WEEK.md) · [架构](docs/ARCHITECTURE.md) ·
 [原生采集](docs/NATIVE_CAPTURE.md) · [原生移植计划](docs/NATIVE_PORT.md) ·
 [cutover 预演](docs/CUTOVER_REHEARSAL.md) · [路线图](docs/ROADMAP.md)。
 

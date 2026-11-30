@@ -22,6 +22,17 @@ data loss. Nothing is on npm: the line is tagged in this repository, the
 registry answers 404, and the owner's publish authorization (D7) is not taken.
 No image is admitted; every shipped release, 0.7.x through 0.8.4, is text-only.
 
+**The real week is a different record, and it now has its own page.** The
+seven-day validation of the install-and-replace tree on `v0.11.2` — the 1.0.0
+prerequisite — is written down as [`REAL_WEEK.md`](REAL_WEEK.md): the tagged
+install, the migration (or fresh first-run) switch, the seven daily checks, the
+restart/pause-recovery evidence, the data-integrity comparison, the rollback
+drill, and the 1.0.0 sign-off. Its gate is
+**"REAL_WEEK.md completed on v0.11.2 with 7 PASS days"**. This page keeps its
+`v0.8.4` fixture baseline and the
+optional real-day step **as history**: the `v0.11.2` week records its evidence
+in REAL_WEEK.md and copies only its summary row into §6 below.
+
 ---
 
 ## 1. Safety boundaries
@@ -239,6 +250,12 @@ Operator: ____________________ · macOS: ____________________ ·
 Command: `npm run rehearsal` / real-profile run (circle one) ·
 Deviations: ____________________________________________________________
 
+The `v0.11.2` real week does not add rows to this fixture table: its per-day
+record and sign-off live in [`REAL_WEEK.md`](REAL_WEEK.md) §7, and only the
+summary row (operator, macOS, permission, frames, cards, standup, brief,
+reflection, proposals, restart loss, verdict) is copied into the real-profile
+row above so this page keeps its fixture history intact.
+
 ### Recorded fixture run — 2026-11-27
 
 The first dry run on the 0.7.6 worktree (source identical to `81af8e3`; only
@@ -312,7 +329,8 @@ the same defaults across the 0.7.x–0.8.x lines; `source` still defaults to
   next line (owner-gated D10) and a 1.0.0 prerequisite.
 - npm publication: not taken — the package is tagged in the repository, the
   registry answers 404, and publishing is a separate owner decision (D7).
-- A multi-day/real-week dogfood run: the 1.0.0 bar, not this checklist.
+- A multi-day/real-week dogfood run: the 1.0.0 bar, not this checklist — it is
+  written down as [`REAL_WEEK.md`](REAL_WEEK.md).
 
 ## 9. 0.8.x line close record (`v0.8.4`)
 

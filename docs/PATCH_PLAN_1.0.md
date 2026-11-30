@@ -34,7 +34,12 @@
 > `scripts/migration-smoke.mjs` + `docs/MIGRATION.md`; the 25th tag), **the
 > owner's real week on `v0.11.2`** (the real-capture validation, the first-run
 > walkthrough recorded), and **1.0.0 — the replacement release**, cut only
-> after that week passes without data loss. **D10 is answered
+> after that week passes without data loss. **The week's owner-facing manual and
+> sign-off are [`REAL_WEEK.md`](REAL_WEEK.md)** (prerequisites and backups, the
+> Day 0 migration/analysis switch, the Day 1–7 check table, the restart and
+> data-integrity evidence, the rollback drill, and the 1.0.0 go/no-go); its
+> completion — **"REAL_WEEK.md completed on `v0.11.2` with 7 PASS days"** — is the
+> 1.0.0 gate. **D10 is answered
 > by this goal; D11 stays open and is not on this line:** image admission is an
 > enhancement, not a prerequisite for replacing the app's journal, so the line
 > ships **text-only** and no attachment peer, `includeImages` key, or
@@ -406,7 +411,7 @@ fix 4, fix 4a, and the migration smoke tooling on top of it (this round's cut:
 | 0.11.0 | **Cutover mechanics**: the `source: owned` auto-selection rule, the panel naming the active source, the first-run guide **and its two setup actions** (`POST /api/dayflow/capture/enable`, the 19th route, and `POST /api/dayflow/analysis/setup`, the 20th), the docs/tests for the rule, and the route budget moved **18 → 20**; the tag also carries the **folded 0.10.0 scope** (cloud analysis + the named `analysis.models` list + provider setup) | Native port Phase 4 (mechanics) + the folded analysis line | **landed — cut at `v0.11.0` in this release round (23rd tag and Release).** 610 tests / 20 routes / schema v10; the recorded provider-level real-cloud smoke PASS meets the release gate; no npm publish. The 0.10.0 fold is recorded in §7. **The post-tag client-only first-run fixes and feature 3 are not in this tag** (no route/schema/default change; the tagged tree keeps both bugs and its 20 routes — §0.11.0 post-tag fixes 1–2 and feature 3): fix 1 keeps the card after its own capture action, fix 2 opens the panel on **insights** instead of **month** while the capture status reports `first_run`, and feature 3 is the existing-Dayflow migration onboarding (the **21st** route `POST /api/dayflow/setup/migrate`, 9 `GET` + **12** `POST`, plus the migration card). All three are **cut in the `v0.11.1` row below** |
 | 0.11.1 | **Install-ready hotfix**: the two post-tag first-run fixes (card visibility after its own action; insights auto-open on a first run) **and the existing-Dayflow migration onboarding** — the **21st** route `POST /api/dayflow/setup/migrate` (20 → 21, 9 `GET` + 12 `POST`), the three additive capture-status fields (`owned_journal_present` / `owned_activity_count` / `migration_needed`), and the **Replace the Dayflow app** card that imports read-only and idempotently (about 8 s on this Mac's 190 MB database) and writes `source: owned` + `capture.enabled: true` in one edit; **no** schema, command, tool, skill, entry point, privacy default, or persisted-state change | Native port Phase 4 (install-ready cut) | **cut earlier in this release round — the 24th tag and GitHub Release, Latest until the `v0.11.2` cut.** It was the **install-and-replace installable version** until the follow-up cut: **631/631** tests, **21** routes, schema v10, typecheck/build/`check:package` green; the folded 0.10.0 scope's recorded provider-level real-cloud smoke PASS (no key; may be re-run on the release commit) is the release gate; **npm publish still pending** (registry 404, no login). The post-`v0.11.1` fixes 4/4a and the migration tooling are **cut in the `v0.11.2` row below** (the 25th tag), which supersedes this tag as the validation tree; a blocking finding during the week on `v0.11.2` adds `v0.11.3` (26th) and shifts 1.0.0 to the 27th |
 | 0.11.2 | **Install-ready follow-up**: fix 4 (the permission-aware first-run card — a `denied` Screen Recording permission turns the card amber, names the System Settings path and the host app, and disables **Start native capture** as **Screen Recording permission is off** / **屏幕录制权限未开启**, while `granted`/`unknown` keep the shipped card and the migration import stays usable), fix 4a (**Open System Settings** / **打开系统设置** — an anchor to `x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture`, a browser navigation with no route and no fetch), and the migration smoke tooling (`scripts/migration-smoke.mjs` read-only into a temporary journal with a PASS/FAIL verdict + `docs/MIGRATION.md` operator page); **no** route (still 21), schema, default, command, tool, skill, entry point, or persisted-state change | Native port Phase 4 (install-ready follow-up) | **cut in this release round — the 25th tag and GitHub Release, Latest from the cut.** It is the **install-and-replace installable version** and the tree the owner's real week validates: **635/635** tests, **21** routes, schema v10, typecheck/build/`check:package` green; the recorded provider-level real-cloud smoke PASS (no key; may be re-run on the release commit) is the release gate; **npm publish still pending** (registry 404, no login). The `v0.11.1` tag keeps its own 631/631 / 21-route record; a blocking finding during the real week is the only thing that adds `v0.11.3` (26th) and shifts 1.0.0 to the 27th |
-| 1.0.0 | **Replacement release**: the first release whose fresh-install story is "the plugin owns the journal"; version bump, honest release copy, tag and GitHub Release; npm publication only if separately confirmed | The owner's 2026-11-30 goal | **planned** — cut only after the real week on `v0.11.2` PASSes; the **26th** tag (the 27th if a blocking fix needed `v0.11.3`) |
+| 1.0.0 | **Replacement release**: the first release whose fresh-install story is "the plugin owns the journal"; version bump, honest release copy, tag and GitHub Release; npm publication only if separately confirmed | The owner's 2026-11-30 goal | **planned** — cut only after **"REAL_WEEK.md completed on `v0.11.2` with 7 PASS days"** ([`REAL_WEEK.md`](REAL_WEEK.md)); the **26th** tag (the 27th if a blocking fix needed `v0.11.3`) |
 
 ### 0.11.0 — cutover mechanics
 
@@ -1414,33 +1419,62 @@ card included). This is no longer a patch of its own — it is the **validation
 activity on the tag** cut above; a blocking finding would add `v0.11.3` (the
 26th tag) and a re-validated window.
 
-**Week setup (recorded before it starts).** A throwaway profile — never the
-daily one — with the **Dayflow database absent from that profile's point of
-view**: either `databasePath` pointed at a path that does not exist (the
-non-destructive way to say "no Dayflow database" on a machine that has one) or
-the app's support directory moved aside with a backup; never deleted. Then, **on
-the tagged `v0.11.2` build** (package **0.11.2**, **635/635** tests, **21**
-routes — not on untagged `main`), `capture.enabled: true`, Screen Recording
-granted, `analysis.consent` and an
-explicit provider/model pair (the folded 0.10.0 named list is enough; D2 option
-A),
-`automation.enabled: true`, and the Dayflow app not running. The source is left
-unwritten so the new rule selects `owned` — that selection is the thing being
-validated. If the first run is denied the permission, the card's amber warning
-and the **Open System Settings** link are the walkthrough's first state; granting
-it and reloading returns the shipped action (fix 4/4a), and the walkthrough
-records that round trip.
+**The operator manual and the gate.** The week is run from
+[`REAL_WEEK.md`](REAL_WEEK.md): prerequisites and backups, the Day 0
+migration/analysis switch, the Day 1–7 daily check table, the restart and
+data-integrity evidence, the rollback drill, and the owner sign-off. **Its
+completion — "REAL_WEEK.md completed on `v0.11.2` with 7 PASS days" — is the
+1.0.0 gate.** It is a manual record; the fixture rehearsal, the migration smoke,
+and CI prove the code paths and are not a substitute for it.
 
-**The week.** Seven consecutive Dayflow days (04:00–04:00). Record the
-per-day counts and **at least two host restarts** (including one across a
-display sleep/lock and one mid-day), then compare every count before and after.
-Record the first-run walkthrough step by step — install, permission, guide,
+**Week setup (recorded before it starts).** One profile, named in the record —
+the profile the owner keeps, or a copy of it. Two routes are valid and the record
+must say which one ran (§4 Q4 requires the technique to be named):
+
+- **Migration (the existing-Dayflow replacement; [`REAL_WEEK.md`](REAL_WEEK.md)
+  §2 walks it).** The profile sees the real Dayflow database and the owned
+  journal holds no activity, so the panel reports `migration_needed` and offers
+  **Import Dayflow history and switch**; the one click imports read-only,
+  additively, and writes the cutover pair (`source: owned`, `dayflow: false`,
+  `capture.enabled: true`). The analysis step follows on the same card.
+- **Fresh first run.** The **Dayflow database is absent from that profile's
+  point of view**: either `databasePath` pointed at a path that does not exist
+  (the non-destructive way to say "no Dayflow database" on a machine that has
+  one) or the app's support directory moved aside with a backup; never deleted.
+  The source is left unwritten so the new rule selects `owned` — that selection
+  is the thing being validated on this route.
+
+Either way the week runs **on the tagged `v0.11.2` build** (package **0.11.2**,
+**635/635** tests, **21** routes — not on untagged `main`), with
+`capture.enabled: true` after the switch, Screen Recording granted,
+`analysis.consent` and an explicit provider/model pair (the folded 0.10.0 named
+list is enough; D2 option A), `automation.enabled: true`, and the **Dayflow app
+quit for the week** so the source database can be shown unchanged. If the first
+run is denied the permission, the card's amber warning and the **Open System
+Settings** link are the walkthrough's first state; granting it and reloading
+returns the shipped action (fix 4/4a), and the walkthrough records that round
+trip.
+
+**The week.** Seven consecutive Dayflow days (04:00–04:00), recorded in
+[`REAL_WEEK.md`](REAL_WEEK.md)'s daily table: the per-day frame count,
+`analysis_jobs` by status, the `activities`/`observations` growth, the previous
+day's close (standup + day reflection), the Monday week close and its one
+`briefs` row, the call/token ledger, all four panel views, and the plugin log.
+Then **at least two host restarts** (including one across a display sleep/lock
+and one mid-day) with every count compared before and after, a pause/resume round
+trip, the data-integrity comparison against the Day 0 backup, and the rollback
+drill. Record the walkthrough step by step — install, permission, card,
 switches, the moment the panel says `source: owned` — and the negative checks: a
 default profile still records nothing, and an existing Dayflow profile is still
-not converted.
+not converted without the click.
 
 **Acceptance.**
 
+- [ ] **The gate itself:** [`REAL_WEEK.md`](REAL_WEEK.md) is **completed on
+      `v0.11.2` with 7 PASS days** — the Day 0 switch recorded, the Day 1–7
+      verdicts all PASS, at least two restarts with zero loss, the integrity
+      comparison and the rollback drill done, and the §7 sign-off filled with
+      **GO**. A FAIL day is a blocking finding and 1.0.0 is not cut.
 - [ ] [`NATIVE_PORT.md`](NATIVE_PORT.md) §8 Phase 4: a fresh profile with the
       database absent and Dayflow closed goes install → permission → capture →
       a day in the panel → next morning the standup, reflection, and review
@@ -1448,7 +1482,7 @@ not converted.
       the window crosses a Monday 04:00.
 - [ ] **Zero data loss**: every recorded count identical across each restart,
       no duplicated rows, no fabricated rows, and the restart delta in
-      [`CUTOVER_REHEARSAL.md`](CUTOVER_REHEARSAL.md)'s own terms is zero. Any
+      [`REAL_WEEK.md`](REAL_WEEK.md) §4 is zero. Any
       loss is a **blocking finding**, not a note, and 1.0.0 is not cut.
 - [ ] Frame retention behaves as configured (`keepFramesDays: 0` releases frames
       after analysis); permission revocation stops capture and the status line
@@ -1458,11 +1492,13 @@ not converted.
       `source: owned`, and the panel's migration card cut in `v0.11.1`) is
       exercised once and recorded in
       [`RUNBOOK.md`](RUNBOOK.md).
-- [ ] The week's record joins [`CUTOVER_REHEARSAL.md`](CUTOVER_REHEARSAL.md)
-      as a real-profile row (operator, macOS, permission, frames, cards,
-      standup, brief, reflection, proposals, restart loss, verdict) with its
-      deviations paragraph; the record and the 1.0.0 release copy travel with
-      the 1.0.0 cut (README pair, RUNBOOK, NATIVE_PORT, ROADMAP §1.0.x,
+- [ ] The week's record is [`REAL_WEEK.md`](REAL_WEEK.md) §7 (the Day 0 and
+      Day 1–7 verdict rows plus the sign-off block), and its summary row
+      (operator, macOS, permission, frames, cards, standup, brief, reflection,
+      proposals, restart loss, verdict) is copied into
+      [`CUTOVER_REHEARSAL.md`](CUTOVER_REHEARSAL.md) §6 as the real-profile row
+      with its deviations paragraph; the record and the 1.0.0 release copy travel
+      with the 1.0.0 cut (README pair, RUNBOOK, NATIVE_PORT, ROADMAP §1.0.x,
       CHANGELOG, this file — the fix, deep-link, migration, and tooling docs
       already travelled with `v0.11.2`).
 - [ ] **Code freeze at the tag:** the week runs on the tagged `v0.11.2` build
@@ -1485,9 +1521,12 @@ install-ready follow-up `v0.11.2` (25th) is what the owner's real week validates
    follow-up `v0.11.2` (25th) are tagged with GitHub Releases in this release
    round (or, if the week forced it, `v0.11.3` replaces `v0.11.2` as the
    validated tag).
-2. The real week **on `v0.11.2`** is **PASS** with zero restart loss and no
-   blocking finding; the first-run walkthrough — including the permission-denied
-   card and its **Open System Settings** link — is recorded.
+2. **"REAL_WEEK.md completed on v0.11.2 with 7 PASS days"**
+   ([`REAL_WEEK.md`](REAL_WEEK.md) §7 sign-off: GO) with zero restart loss and
+   no blocking finding; the first-run/migration walkthrough — including the
+   permission-denied card and its **Open System Settings** link — is recorded.
+   A FAIL day, a lost or duplicated row, or an integrity failure is a NO-GO:
+   `v0.11.3` and a re-validated window, never 1.0.0.
 3. The release copy states the honest scope: **text-only** analysis (D11 open),
    capture **opt-in**, runs inside the DSH host, Dayflow optional and imported
    explicitly (the panel card is the explicit one-click path; no automatic
@@ -1582,18 +1621,31 @@ images. This is a **re-scope of the old 1.0.0 checklist** (which listed D11 as
 (attachment/vision contract, `privacy_apps` redaction, the 3.6 copy).
 
 **Q4 — where does the real week run when the owner's Mac has a Dayflow
-database?** **In a throwaway profile that makes the database absent
-explicitly**, because the default database path is user-level and a "fresh
-profile" alone still sees it — the rule would correctly select `dayflow` and the
-week would validate nothing new. Point that profile's `databasePath` at a
-non-existent path (non-destructive), or move the app's support directory aside
-with a backup (never delete). The daily profile is not the validation profile,
-and the real week's record names which technique was used. This also makes the
-"missing `databasePath` flips to owned when capture is on" edge an intended
-part of the rule rather than a surprise: the panel's `source` and
-`dayflow_database_present` fields make the selection visible, and a profile that
-points at a typo'd path sees `dayflow_database_present: false` while capture is
-on.
+database?** **On a profile whose route is named in the record**, because the
+default database path is user-level and a "fresh profile" alone still sees it —
+the rule would correctly select `dayflow` and the week would validate nothing
+new. Two routes are valid and [`REAL_WEEK.md`](REAL_WEEK.md) §1.4 carries both:
+
+- **Migration:** the profile the owner keeps sees the real Dayflow database with
+  an empty owned journal, so the panel reports `migration_needed` and its
+  **Import Dayflow history and switch** card performs the read-only, additive
+  import and the cutover pair. This is the existing-user replacement the owner's
+  goal is about, and the week records the import (rows, elapsed, the `source` /
+  `owned_journal_present` / `migration_needed` / `owned_activity_count` status
+  fields before and after).
+- **Fresh first run:** make the database absent explicitly — point that profile's
+  `databasePath` at a non-existent path (non-destructive), or move the app's
+  support directory aside with a backup (never delete) — and the profile reports
+  `first_run`; that route makes the "missing `databasePath` flips to owned when
+  capture is on" edge an intended part of the rule rather than a surprise: the
+  panel's `source` and `dayflow_database_present` fields make the selection
+  visible, and a profile that points at a typo'd path sees
+  `dayflow_database_present: false` while capture is on.
+
+Either way the record names the profile and the technique, the Dayflow app is
+quit for the week so the source database can be shown unchanged, and the negative
+check — an existing Dayflow profile on `source: dayflow` is not converted without
+the click — is recorded too.
 
 **Q5 — does the `dsh dayflow import` CLI join this line?** **After 1.0.0, as the
 first 1.0.x candidate — not a 1.0.0 blocker.** Migration already exists as the
@@ -1855,11 +1907,14 @@ separate-hotfix alternatives are closed by these cuts.
   no stored data, no configuration, no schema, and no route, so a revert leaves
   every journal and profile byte-identical; the blocked state is derived, never
   persisted, so there is no state to unset.
-- **The real week on `v0.11.2`** — the week is a record, not a migration; a
+- **The real week on `v0.11.2`** — the week is a record, not a migration
+  ([`REAL_WEEK.md`](REAL_WEEK.md) is the manual and the sign-off); a
   failure stops 1.0.0, produces a fix patch (`v0.11.3`), and re-validates.
-  Deleting the throwaway profile (or
-  naming it in the record) removes the test data; the daily profile is never
-  touched.
+  The record names the profile, so the week's data is identified: a copy or
+  throwaway profile can be deleted after the week, while the kept profile's owned
+  journal stays — it is the user's data and a rollback to `source: dayflow` only
+  hides it. The Dayflow app database is never deleted or modified by the week,
+  and the record's backups (§1.3 of the manual) are taken before any click.
 - **1.0.0** — immutable once tagged; a defect is fixed forward in 1.0.1. A user
   rollback is `source: dayflow` with the app database present, or
   `capture.enabled: false` alone to stop recording while keeping the owned
@@ -1914,8 +1969,16 @@ separate-hotfix alternatives are closed by these cuts.
   and twelve `POST`), the first-run setup section with all three states and
   their actions — the two 0.11.0 setup actions and the `v0.11.1` migration
   action — and each button's copy and failure behaviour.
+- [`REAL_WEEK.md`](REAL_WEEK.md) — the seven-day owner-facing manual and sign-off
+  for the tagged `v0.11.2` tree: prerequisites and backups, the Day 0
+  migration/analysis switch, the Day 1–7 daily checks, the restart and
+  data-integrity evidence, the rollback drill, and the 1.0.0 go/no-go. Its
+  completion — **"REAL_WEEK.md completed on `v0.11.2` with 7 PASS days"** — is the
+  1.0.0 gate.
 - [`CUTOVER_REHEARSAL.md`](CUTOVER_REHEARSAL.md) — the fixture chain (20/20) and
-  the real-week row the `v0.11.2` week fills.
+  its historical `v0.8.4` baseline; the `v0.11.2` week's summary row is copied
+  into its real-profile row, while the week's day-by-day record lives in
+  REAL_WEEK.md.
 - [`MIGRATION.md`](MIGRATION.md) — the existing-Dayflow operator page shipped
   with the `v0.11.2` cut: run the smoke, then the card's import, then analysis;
   read-only source, backup/rollback, and troubleshooting.
