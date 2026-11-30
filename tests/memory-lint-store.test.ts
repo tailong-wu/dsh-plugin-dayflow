@@ -379,7 +379,7 @@ test('the subject filter narrows the scan and the limit caps each finding list',
       observed_on: '2026-10-03',
     });
 
-    const all = lintMemoryClaims(db);
+    const all = lintMemoryClaims(db, { now: NOW });
     assert.equal(all.scanned, 6);
     assert.deepEqual(
       all.contradictions.map((group) => group.subject),
@@ -395,7 +395,7 @@ test('the subject filter narrows the scan and the limit caps each finding list',
     assert.equal(all.supersededByNewer.length, 2);
 
     // The exact subject filter applies to every finding list and to scanned.
-    const alpha = lintMemoryClaims(db, { subject: 'Alpha' });
+    const alpha = lintMemoryClaims(db, { now: NOW, subject: 'Alpha' });
     assert.equal(alpha.scanned, 2);
     assert.deepEqual(
       alpha.contradictions.map((group) => group.subject),
@@ -407,12 +407,12 @@ test('the subject filter narrows the scan and the limit caps each finding list',
       alpha.supersededByNewer.map((pair) => [pair.older.id, pair.newer.id]),
       [[alphaOld.id, alphaNew.id]],
     );
-    assert.equal(lintMemoryClaims(db, { subject: '  Alpha  ' }).scanned, 2, 'the filter is trimmed');
-    assert.equal(lintMemoryClaims(db, { subject: 'Missing' }).scanned, 0);
-    assert.equal(lintMemoryClaims(db, { subject: 'Alpha', limit: 1 }).scanned, 2, 'limit never changes scanned');
+    assert.equal(lintMemoryClaims(db, { now: NOW, subject: '  Alpha  ' }).scanned, 2, 'the filter is trimmed');
+    assert.equal(lintMemoryClaims(db, { now: NOW, subject: 'Missing' }).scanned, 0);
+    assert.equal(lintMemoryClaims(db, { now: NOW, subject: 'Alpha', limit: 1 }).scanned, 2, 'limit never changes scanned');
 
     // limit=1 keeps at most one finding per list, starting from the earliest.
-    const limited = lintMemoryClaims(db, { limit: 1 });
+    const limited = lintMemoryClaims(db, { now: NOW, limit: 1 });
     assert.equal(limited.scanned, 6);
     assert.equal(limited.contradictions.length, 1);
     assert.equal(limited.contradictions[0].subject, 'Alpha');
@@ -420,17 +420,17 @@ test('the subject filter narrows the scan and the limit caps each finding list',
     assert.deepEqual(claimIds(limited.unsourced), [delta.id]);
     assert.deepEqual(claimIds(limited.aged), [delta.id]);
 
-    const full = lintMemoryClaims(db, { limit: 100 });
+    const full = lintMemoryClaims(db, { now: NOW, limit: 100 });
     assert.equal(full.contradictions.length, 2);
     assert.equal(full.unsourced.length, 6);
     assert.equal(full.aged.length, 2);
 
-    assert.throws(() => lintMemoryClaims(db, { limit: 0 }), isInvalidInput);
-    assert.throws(() => lintMemoryClaims(db, { limit: 101 }), isInvalidInput);
-    assert.throws(() => lintMemoryClaims(db, { limit: -1 }), isInvalidInput);
-    assert.throws(() => lintMemoryClaims(db, { limit: 1.5 }), isInvalidInput);
-    assert.throws(() => lintMemoryClaims(db, { limit: '5' as unknown as number }), isInvalidInput);
-    assert.throws(() => lintMemoryClaims(db, { subject: 5 as unknown as string }), isInvalidInput);
+    assert.throws(() => lintMemoryClaims(db, { now: NOW, limit: 0 }), isInvalidInput);
+    assert.throws(() => lintMemoryClaims(db, { now: NOW, limit: 101 }), isInvalidInput);
+    assert.throws(() => lintMemoryClaims(db, { now: NOW, limit: -1 }), isInvalidInput);
+    assert.throws(() => lintMemoryClaims(db, { now: NOW, limit: 1.5 }), isInvalidInput);
+    assert.throws(() => lintMemoryClaims(db, { now: NOW, limit: '5' as unknown as number }), isInvalidInput);
+    assert.throws(() => lintMemoryClaims(db, { now: NOW, subject: 5 as unknown as string }), isInvalidInput);
     assert.throws(() => lintMemoryClaims(db, { now: new Date(Number.NaN) }), isInvalidInput);
   } finally {
     db.close();
