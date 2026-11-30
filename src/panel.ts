@@ -833,6 +833,11 @@ async function probeCapturePermission(probe: () => Promise<PanelCapturePermissio
  * recorded nothing yet, and a status read must stay a read. An existing journal
  * contributes the persisted pause flag, the last frame time, and today's native
  * screenshot count. The switches themselves always come from the profile.
+ *
+ * The line also reports the cutover state additively: the resolved `source`, a
+ * read-only `dayflow_database_present` check, and `first_run` — capture off, no
+ * Dayflow database, and no owned journal yet. None of these checks creates a
+ * file, so reading the status on a fresh profile stays side-effect free.
  * @param runtime - the plugin runtime.
  * @param probe - the host's permission probe.
  * @returns the status payload.
@@ -842,6 +847,11 @@ async function buildCaptureStatus(
   probe: () => Promise<PanelCapturePermission>,
 ): Promise<PanelCaptureStatus> {
   const permission = await probeCapturePermission(probe);
+  // The cutover detection is a pair of read-only existence checks: the app's
+  // database decides whether Dayflow can be read, and the missing journal says
+  // the plugin has not recorded anything yet. Neither check creates a file.
+  const dayflowDatabasePresent = existsSync(runtime.config.databasePath);
+  const journalPresent = existsSync(runtime.config.journalPath);
   const status: PanelCaptureStatus = {
     enabled: runtime.config.capture.enabled,
     paused: false,
@@ -849,8 +859,11 @@ async function buildCaptureStatus(
     analysis_enabled: runtime.config.analysis.enabled,
     analysis_consent: runtime.config.analysis.consent,
     frames_today: 0,
+    source: runtime.config.source,
+    dayflow_database_present: dayflowDatabasePresent,
+    first_run: !runtime.config.capture.enabled && !dayflowDatabasePresent && !journalPresent,
   };
-  if (!existsSync(runtime.config.journalPath)) return status;
+  if (!journalPresent) return status;
   const today = dayWindowContaining(new Date()).dayKey;
   return withJournal(runtime.config.journalPath, (db) => {
     // Dayflow days run 04:00 to 04:00, so "today" is the day containing now.

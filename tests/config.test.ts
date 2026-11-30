@@ -1,5 +1,6 @@
 /**
- * The named analysis-model list in the resolved configuration.
+ * The named analysis-model list in the resolved configuration, and the safe
+ * cutover `source` selection.
  *
  * 0.10.0 added `analysis.models`: a profile may name up to eight models and
  * pick one active entry per run. The frozen contract is that an absent or
@@ -9,12 +10,19 @@
  * pair they always did. A non-empty list resolves the selected entry's pair
  * into the same two fields, so those consumers cannot tell the shapes apart.
  *
+ * 0.11.0 adds the safe cutover default for `source`: an explicit `source` or
+ * `dayflow` alias still wins, and only an unwritten selector on a natively
+ * capturing profile with no Dayflow database resolves to the owned journal.
+ *
  * The selection and its validation live in `src/analyse/models.ts` and are
  * exercised here through both `resolveConfig` and the loader `Config` schema.
  * These are pure configuration tests: no journal, no network, no model call.
  */
 import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, test } from 'node:test';
 
 import type { AnalysisModelConfig } from '../src/analyse/models.js';
 import { resolveAnalysisModels } from '../src/analyse/models.js';
@@ -270,4 +278,87 @@ test('an unknown entry key is never read into or echoed by the resolved config',
     assert.equal(serialized.includes('baseURL'), false);
     assert.deepEqual(Object.keys(resolved.analysis.models![0]!).sort(), ['id', 'model', 'provider']);
   }
+});
+
+// ---------------------------------------------------------------------------
+// Safe cutover: automatic `source` selection
+// ---------------------------------------------------------------------------
+
+/** A disposable directory for the database-existence fixtures. */
+const sourceDirectory = mkdtempSync(join(tmpdir(), 'dsh-dayflow-source-'));
+after(() => {
+  rmSync(sourceDirectory, { recursive: true, force: true });
+});
+
+/** A database path inside the disposable directory, created only when asked. */
+function sourceDatabase(label: string, created: boolean): string {
+  const path = join(sourceDirectory, `${label}.sqlite`);
+  if (created) writeFileSync(path, '');
+  else assert.equal(existsSync(path), false, `${label} must start absent`);
+  return path;
+}
+
+/** A journal path that never collides with a fixture database. */
+function sourceJournal(label: string): string {
+  return join(sourceDirectory, `${label}-journal.sqlite`);
+}
+
+test('capture on without a Dayflow database resolves the owned journal', () => {
+  const journalPath = sourceJournal('auto-owned');
+  const resolved = resolveConfig({
+    databasePath: sourceDatabase('missing-db', false),
+    journalPath,
+    capture: { enabled: true },
+  });
+  assert.equal(resolved.source, 'owned', 'native capture with nothing to read starts from the owned journal');
+  assert.equal(resolved.dayflow, false);
+  assert.equal(resolved.capture.enabled, true);
+  assert.equal(resolved.journalPath, journalPath, 'an explicit journal path is carried through');
+  assert.equal(resolved.analysis.enabled, true, 'analysis defaults stay untouched');
+  assert.equal(resolved.automation.enabled, true, 'automation defaults stay untouched');
+
+  // The owned default is still the plugin journal under $DSH_HOME.
+  const defaults = resolveConfig({
+    databasePath: sourceDatabase('missing-default-journal', false),
+    capture: { enabled: true },
+  });
+  assert.ok(defaults.journalPath.endsWith('journal.sqlite'));
+});
+
+test('capture on with an existing Dayflow database keeps the dayflow source', () => {
+  const databasePath = sourceDatabase('present-db', true);
+  const resolved = resolveConfig({ databasePath, capture: { enabled: true } });
+  assert.equal(resolved.source, 'dayflow');
+  assert.equal(resolved.dayflow, true);
+  assert.equal(resolved.databasePath, databasePath);
+});
+
+test('capture off keeps the historical dayflow default without a database', () => {
+  const resolved = resolveConfig({ databasePath: sourceDatabase('missing-off-db', false) });
+  assert.equal(resolved.capture.enabled, false);
+  assert.equal(resolved.source, 'dayflow');
+  assert.equal(resolved.dayflow, true);
+  assert.equal(resolveConfig({}).source, 'dayflow', 'a default profile still reads the app');
+});
+
+test('an explicit source or dayflow alias wins over the cutover default', () => {
+  const missing = sourceDatabase('explicit-db', false);
+  // `source: dayflow` keeps the app backend even when capture is on and no database exists.
+  assert.equal(resolveConfig({ databasePath: missing, capture: { enabled: true }, source: 'dayflow' }).source, 'dayflow');
+  // The compatibility alias is just as explicit.
+  assert.equal(resolveConfig({ databasePath: missing, capture: { enabled: true }, dayflow: true }).source, 'dayflow');
+
+  // `source: owned` stays owned even with an existing database and capture off.
+  const owned = resolveConfig({ databasePath: sourceDatabase('explicit-present-db', true), source: 'owned' });
+  assert.equal(owned.source, 'owned');
+  assert.equal(owned.dayflow, false);
+  assert.equal(resolveConfig({ dayflow: false }).source, 'owned');
+});
+
+test('presence is a read-only existence check, not a database open', () => {
+  // An empty file is not a Dayflow database, but it counts as present: the
+  // resolver only tests for the file, so no new IO error can come from config.
+  const databasePath = sourceDatabase('not-a-database', true);
+  const resolved = resolveConfig({ databasePath, capture: { enabled: true } });
+  assert.equal(resolved.source, 'dayflow');
 });

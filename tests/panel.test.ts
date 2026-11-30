@@ -32,7 +32,15 @@ import {
   PANEL_WEEK_PATH,
   shiftDayKey,
 } from '../src/panel-contract.js';
-import type { PanelConfig, PanelDay, PanelInsights, PanelMonth, PanelWeek } from '../src/panel-contract.js';
+import type {
+  PanelCaptureStatusResponse,
+  PanelConfig,
+  PanelDay,
+  PanelInsights,
+  PanelMonth,
+  PanelWeek,
+} from '../src/panel-contract.js';
+import type { ResolvedConfig } from '../src/config.js';
 import {
   buildPanelDay,
   buildPanelInsights,
@@ -750,4 +758,111 @@ test('the insights route answers JSON from the owned journal', async () => {
     briefs: [],
     closes: [],
   });
+});
+
+// ---------------------------------------------------------------------------
+// Safe cutover: the capture status source and first-run line
+// ---------------------------------------------------------------------------
+
+/** The resolved capture block, on or off, for the cutover status tests. */
+function captureConfig(enabled: boolean): ResolvedConfig['capture'] {
+  return {
+    enabled,
+    intervalSeconds: 45,
+    idleSeconds: 120,
+    maxFramesPerDay: 1200,
+    keepFramesDays: 0,
+    dedupeDistance: 4,
+    retentionCheckMinutes: 60,
+    pauseApps: [],
+    displays: 'main',
+  };
+}
+
+/** Fetch and parse the capture status route from a fake host. */
+async function readCaptureStatus(routes: Map<string, RegisteredRoute>): Promise<PanelCaptureStatusResponse> {
+  const route = routes.get(PANEL_CAPTURE_STATUS_PATH);
+  assert.ok(route);
+  const response = await route.fetch(new Request(`http://127.0.0.1${PANEL_CAPTURE_STATUS_PATH}`));
+  assert.equal(response.status, 200);
+  return (await response.json()) as PanelCaptureStatusResponse;
+}
+
+test('a fresh profile reports first_run without creating the journal', async () => {
+  const journalPath = journalFile('capture-first-run');
+  assert.equal(existsSync(journalPath), false);
+  const runtime = makeRuntime('/nonexistent/dayflow/chunks.sqlite', { journalPath });
+
+  const payload = await readCaptureStatus(fakeHost(runtime));
+  assert.deepEqual(payload.capture, {
+    enabled: false,
+    paused: false,
+    permission: 'unknown',
+    analysis_enabled: true,
+    analysis_consent: 'none',
+    frames_today: 0,
+    source: 'dayflow',
+    dayflow_database_present: false,
+    first_run: true,
+  });
+  assert.equal(existsSync(journalPath), false, 'a status read must not create the journal');
+});
+
+test('an existing Dayflow database is reported and clears first_run', async () => {
+  const journalPath = journalFile('capture-db-present');
+  const runtime = makeRuntime(fixture.path, { journalPath });
+
+  const payload = await readCaptureStatus(fakeHost(runtime));
+  assert.equal(payload.capture.dayflow_database_present, true);
+  assert.equal(payload.capture.source, 'dayflow');
+  assert.equal(payload.capture.first_run, false, 'a readable app database is not a first run');
+  assert.equal(payload.capture.enabled, false);
+});
+
+test('an existing owned journal clears first_run without a Dayflow database', async () => {
+  const journalPath = journalFile('capture-journal-present');
+  openJournal(journalPath).close();
+  const runtime = makeRuntime('/nonexistent/dayflow/chunks.sqlite', { journalPath });
+
+  const payload = await readCaptureStatus(fakeHost(runtime));
+  assert.equal(payload.capture.dayflow_database_present, false);
+  assert.equal(payload.capture.first_run, false, 'a journal that already exists means recording started');
+});
+
+test('capture on without a Dayflow database reports the owned source', async () => {
+  const journalPath = journalFile('capture-owned');
+  const runtime = makeRuntime('/nonexistent/dayflow/chunks.sqlite', {
+    journalPath,
+    source: 'owned',
+    dayflow: false,
+    capture: captureConfig(true),
+  });
+
+  const payload = await readCaptureStatus(fakeHost(runtime));
+  assert.deepEqual(payload.capture, {
+    enabled: true,
+    paused: false,
+    permission: 'unknown',
+    analysis_enabled: true,
+    analysis_consent: 'none',
+    frames_today: 0,
+    source: 'owned',
+    dayflow_database_present: false,
+    first_run: false,
+  });
+  assert.equal(existsSync(journalPath), false, 'the owned source does not create its journal on a status read');
+});
+
+test('capture on with a Dayflow database keeps the dayflow source and clears first_run', async () => {
+  const journalPath = journalFile('capture-on-db');
+  const runtime = makeRuntime(fixture.path, {
+    journalPath,
+    capture: captureConfig(true),
+  });
+
+  const payload = await readCaptureStatus(fakeHost(runtime));
+  assert.equal(payload.capture.source, 'dayflow');
+  assert.equal(payload.capture.dayflow_database_present, true);
+  assert.equal(payload.capture.first_run, false);
+  assert.equal(payload.capture.enabled, true);
 });

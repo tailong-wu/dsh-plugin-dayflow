@@ -2306,6 +2306,18 @@ export const PANEL_CSS = `
   white-space: nowrap;
 }
 
+/* The active capture source the strip reports: the Dayflow app's database or
+ * the owned native journal. It is context, not a warning, so it keeps the quiet
+ * secondary tone; on a narrow sidebar it wraps inside its own flex item rather
+ * than widening the strip or clipping the backend name. */
+.dfp-capture-source {
+  min-width: 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11px;
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}
+
 .dfp-capture-side {
   display: flex;
   flex: none;
@@ -2363,6 +2375,101 @@ export const PANEL_CSS = `
   color: var(--dsw-static-amber-600);
   font-size: 11px;
   line-height: 16px;
+}
+
+/* The read-only first-run guide under the capture strip: it appears only while
+ * the host reports first_run (no Dayflow database, no owned journal, capture
+ * off) and lists the profile edits that switch native capture on plus the
+ * automatic source switch. It is display-only — no button, tab, or entry point —
+ * and its only interactive parts are the plain setup-note links. The card wraps
+ * and hyphen-free breaks on a narrow sidebar; only host tokens are used, so both
+ * light and dark themes adapt on their own. */
+
+.dfp-first-run {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 13px;
+  border: 0.5px solid var(--dsw-alias-border-l1);
+  border-left: 2.5px solid var(--dsw-static-blue-500);
+  border-radius: 10px;
+  background: var(--dsw-alias-bg-layer-1);
+  box-shadow: var(--dsw-elevation-soft);
+}
+
+.dfp-first-run-title {
+  margin: 0;
+  color: var(--dsw-alias-label-primary);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+.dfp-first-run-body {
+  margin: 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11.5px;
+  line-height: 17px;
+  overflow-wrap: anywhere;
+}
+
+.dfp-first-run-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding-left: 18px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11.5px;
+  line-height: 17px;
+}
+
+.dfp-first-run-step {
+  overflow-wrap: anywhere;
+}
+
+.dfp-first-run-docs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  margin: 0;
+  padding-top: 8px;
+  border-top: 0.5px solid var(--dsw-alias-border-l1);
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.dfp-first-run-link {
+  color: var(--dsw-alias-state-business-primary, var(--dsw-alias-label-primary));
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+  text-underline-offset: 2px;
+  overflow-wrap: anywhere;
+}
+
+.dfp-first-run-link:hover {
+  color: var(--dsw-alias-label-primary);
+}
+
+.dfp-first-run-link:focus-visible {
+  border-radius: 3px;
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color);
+  outline-offset: 1px;
+}
+
+.dfp-first-run-footnote {
+  margin: 0;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 10.5px;
+  line-height: 15px;
+  overflow-wrap: anywhere;
 }
 
 /* The analysis status strip sits directly under the capture line: the same

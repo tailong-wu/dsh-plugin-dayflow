@@ -1015,6 +1015,9 @@ test('the capture status route reports capture off without creating the journal'
     analysis_enabled: true,
     analysis_consent: 'none',
     frames_today: 0,
+    source: 'dayflow',
+    dayflow_database_present: false,
+    first_run: true,
   });
   assert.equal(existsSync(journalPath), false, 'a status read must not create the journal');
 });
@@ -1058,6 +1061,9 @@ test('the capture status route reads the pause flag, today frame count, and inje
       analysis_consent: 'none',
       frames_today: 2,
       last_frame_at: todayFrameAt,
+      source: 'dayflow',
+      dayflow_database_present: false,
+      first_run: false,
     },
   });
 });

@@ -336,6 +336,17 @@ export interface PanelCaptureStatus {
   frames_today: number;
   /** Epoch milliseconds of the last captured frame; absent when none yet. */
   last_frame_at?: number;
+  /** The resolved read backend (`source`): the Dayflow app database or the plugin-owned journal. */
+  source: 'dayflow' | 'owned';
+  /** Whether a Dayflow database exists at the configured path; checked read-only, never opened. */
+  dayflow_database_present: boolean;
+  /**
+   * The safe-cutover signal that this Mac has not started recording natively:
+   * native capture is still off, no Dayflow database exists to read, and the
+   * plugin-owned journal has not been created yet. The status read only tests
+   * for the journal file; it never creates it.
+   */
+  first_run: boolean;
 }
 
 /** Answer to a capture status read or a pause write. */

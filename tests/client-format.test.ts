@@ -678,3 +678,75 @@ test('the analysis line names the active model in both languages', () => {
   assert.notEqual(EN['analysisModelCloud'], EN['analysisModelLocal']);
   assert.notEqual(ZH['analysisModelCloud'], ZH['analysisModelLocal']);
 });
+
+test('the capture strip names the active source in both languages', () => {
+  // The additive 0.11.0 source read: the line says which journal the panel is
+  // reading. The template carries `{source}` and the two backend labels carry no
+  // placeholder, so neither language can drop the value or leak a raw `{…}`.
+  for (const key of ['captureSource', 'captureSourceDayflow', 'captureSourceOwned']) {
+    assert.ok((EN[key] ?? '').length > 0, `English copy for ${key} is not empty`);
+    assert.ok((ZH[key] ?? '').length > 0, `Chinese copy for ${key} is not empty`);
+  }
+  for (const dictionary of [EN, ZH]) {
+    assert.match(dictionary['captureSource'] ?? '', /\{source\}/, 'captureSource carries the source label');
+    for (const key of ['captureSourceDayflow', 'captureSourceOwned']) {
+      assert.doesNotMatch(dictionary[key] ?? '', /\{\w+\}/, `${key} has no placeholder`);
+    }
+  }
+  assert.equal(enT('captureSource', { source: 'Dayflow app' }), 'Source: Dayflow app');
+  assert.equal(enT('captureSource', { source: 'native journal (owned)' }), 'Source: native journal (owned)');
+  assert.equal(zhT('captureSource', { source: 'Dayflow app' }), '来源：Dayflow app');
+  assert.equal(zhT('captureSource', { source: '原生日志（owned）' }), '来源：原生日志（owned）');
+  // The two backends are distinct, or the line could not tell them apart.
+  assert.notEqual(EN['captureSourceDayflow'], EN['captureSourceOwned']);
+  assert.notEqual(ZH['captureSourceDayflow'], ZH['captureSourceOwned']);
+});
+
+test('the first-run guide copy exists in both languages and names the profile edits', () => {
+  // The read-only guide under the capture strip: every line it renders must
+  // exist in both dictionaries, and the two static sentences carry no value.
+  const keys = [
+    'firstRunTitle',
+    'firstRunBody',
+    'firstRunStepPermission',
+    'firstRunStepCapture',
+    'firstRunStepConsent',
+    'firstRunStepSource',
+    'firstRunFootnote',
+    'firstRunDocsHint',
+    'firstRunReadme',
+    'firstRunConfiguration',
+    'firstRunProviders',
+  ];
+  for (const key of keys) {
+    assert.ok((EN[key] ?? '').length > 0, `English copy for ${key} is not empty`);
+    assert.ok((ZH[key] ?? '').length > 0, `Chinese copy for ${key} is not empty`);
+  }
+  for (const key of ['firstRunTitle', 'firstRunBody', 'firstRunFootnote', 'firstRunDocsHint']) {
+    assert.doesNotMatch(EN[key] ?? '', /\{\w+\}/, `English copy for ${key} has no placeholder`);
+    assert.doesNotMatch(ZH[key] ?? '', /\{\w+\}/, `Chinese copy for ${key} has no placeholder`);
+  }
+  // The guide's whole point is the exact profile fields, so both languages must
+  // name the same switches and the same two consent values.
+  const fields = ['capture.enabled', 'analysis.consent', 'provider', 'model'] as const;
+  for (const dictionary of [EN, ZH]) {
+    const steps = `${dictionary['firstRunStepPermission']} ${dictionary['firstRunStepCapture']} ${dictionary['firstRunStepConsent']} ${dictionary['firstRunStepSource']}`;
+    for (const field of fields) {
+      assert.ok(steps.includes(field), `the first-run steps name ${field}`);
+    }
+    assert.match(dictionary['firstRunStepConsent'] ?? '', /cloud/);
+    assert.match(dictionary['firstRunStepConsent'] ?? '', /local/);
+    // The automatic source switch is what makes the native journal the backend
+    // once capture is on without a Dayflow database.
+    assert.match(dictionary['firstRunStepSource'] ?? '', /owned/);
+  }
+  // The three setup-note links are named in both languages.
+  assert.equal(enT('firstRunTitle'), 'Set up native capture');
+  assert.equal(zhT('firstRunTitle'), '设置原生采集');
+  assert.equal(enT('firstRunReadme'), 'README');
+  assert.equal(enT('firstRunConfiguration'), 'CONFIGURATION');
+  assert.equal(enT('firstRunProviders'), 'PROVIDERS');
+  assert.equal(zhT('firstRunReadme'), 'README');
+  assert.equal(zhT('firstRunConfiguration'), 'CONFIGURATION');
+  assert.equal(zhT('firstRunProviders'), 'PROVIDERS');
+});

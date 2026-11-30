@@ -3,6 +3,7 @@
  * @module dsh-plugin-dayflow/config
  */
 
+import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
@@ -193,7 +194,12 @@ export interface ResolvedAutomationConfig {
 export interface DayflowConfig {
   /** Absolute path to `chunks.sqlite`; defaults to the Dayflow app's location. */
   databasePath?: string;
-  /** The read backend. `dayflow` preserves the original behaviour; `owned` reads the imported journal. */
+  /**
+   * The read backend. `dayflow` preserves the original behaviour; `owned` reads
+   * the imported journal. When neither `source` nor `dayflow` is written,
+   * {@link resolveConfig} selects `owned` only for a natively capturing profile
+   * with no Dayflow database, and `dayflow` otherwise.
+   */
   source?: JournalSource;
   /** Compatibility alias for `source`: false selects the owned journal. */
   dayflow?: boolean;
@@ -402,7 +408,9 @@ export const Config: Schema = z.object({
     .description('Absolute path to the Dayflow database. Empty uses ~/Library/Application Support/Dayflow/chunks.sqlite.'),
   source: z
     .string()
-    .description('Read backend: dayflow (default) or owned (the plugin journal imported from Dayflow); disagreement with dayflow is rejected.'),
+    .description(
+      'Read backend: dayflow (the app database) or owned (the plugin journal imported from Dayflow); disagreement with dayflow is rejected. Unwritten, it resolves to owned only when capture is enabled and no Dayflow database exists, and dayflow otherwise.',
+    ),
   dayflow: z
     .boolean()
     .description('Compatibility alias: false selects the owned journal; inconsistent source and dayflow values are rejected.'),
@@ -547,18 +555,21 @@ export function resolveConfig(config: DayflowConfig = {}): ResolvedConfig {
     );
   }
 
-  const source = config.source?.trim() ?? (config.dayflow === undefined ? 'dayflow' : config.dayflow ? 'dayflow' : 'owned');
-  if (source !== 'dayflow' && source !== 'owned') {
-    throw new DayflowError(`source must be "dayflow" or "owned" (received ${String(source)}).`, 'invalid_input');
+  // An explicitly written selector always wins: `source` names the backend and
+  // the `dayflow` compatibility alias maps onto it. Resolve it before the
+  // blocks so a contradictory profile keeps failing exactly as it did.
+  let selected: JournalSource | undefined;
+  if (config.source !== undefined) {
+    const requested = config.source.trim();
+    if (requested !== 'dayflow' && requested !== 'owned') {
+      throw new DayflowError(`source must be "dayflow" or "owned" (received ${String(requested)}).`, 'invalid_input');
+    }
+    selected = requested;
+  } else if (config.dayflow !== undefined) {
+    selected = config.dayflow ? 'dayflow' : 'owned';
   }
-  if (config.source !== undefined && config.dayflow !== undefined && config.dayflow !== (source === 'dayflow')) {
+  if (config.source !== undefined && config.dayflow !== undefined && config.dayflow !== (selected === 'dayflow')) {
     throw new DayflowError('source and dayflow disagree; use one backend selector.', 'invalid_input');
-  }
-
-  const databasePath = resolveDatabasePath(config.databasePath);
-  const journalPath = config.journalPath?.trim() || defaultJournalPath(dshHome());
-  if (source === 'owned' && sameFile(databasePath, journalPath)) {
-    throw new DayflowError('The owned journal must be a different file from the Dayflow database.', 'invalid_input');
   }
 
   // Each block is resolved field by field rather than spread, so an explicitly
@@ -584,6 +595,19 @@ export function resolveConfig(config: DayflowConfig = {}): ResolvedConfig {
     pauseApps: resolvePauseApps(captureInput.pauseApps),
     displays: resolveChoice(captureInput.displays, CAPTURE_DISPLAYS, 'main', 'capture.displays'),
   };
+
+  const databasePath = resolveDatabasePath(config.databasePath);
+  const journalPath = config.journalPath?.trim() || defaultJournalPath(dshHome());
+  // Safe cutover selection (0.11.0): a profile that writes neither selector and
+  // turns native capture on has no Dayflow timeline to read when the app's
+  // database is absent, so it reads the plugin-owned journal instead of failing
+  // every read. Everything else keeps the historical `dayflow` default, which
+  // leaves an installed app winning and an off profile byte-identical.
+  const dayflowDatabasePresent = existsSync(databasePath);
+  const source: JournalSource = selected ?? (capture.enabled && !dayflowDatabasePresent ? 'owned' : 'dayflow');
+  if (source === 'owned' && sameFile(databasePath, journalPath)) {
+    throw new DayflowError('The owned journal must be a different file from the Dayflow database.', 'invalid_input');
+  }
 
   const analysisModels = resolveAnalysisModels(analysisInput.models, analysisInput.provider, analysisInput.model);
   const analysis: ResolvedAnalysisConfig = {

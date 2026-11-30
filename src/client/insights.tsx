@@ -11,7 +11,12 @@
  * A compact capture line above the sections shows the native capture switches,
  * the macOS Screen Recording permission, today's frame count, and the persisted
  * pause flag. Phase 0 has no recorder yet, so the line reports the configured
- * state instead of implying that frames are being written.
+ * state instead of implying that frames are being written. It also names the
+ * active capture source — the Dayflow app's database or the owned native
+ * journal — because that is the first question the cutover raises. While the
+ * host reports a first run, one read-only guide card under the line lists the
+ * profile edits that switch native capture on and links the setup notes; it
+ * carries no button, tab, or entry point of its own.
  *
  * Under it, a second read-only line reports the analysis worker: whether
  * analysis is enabled, what the consent gate is still waiting for, whether the
@@ -109,14 +114,51 @@ const SCAN_DAY_COUNT = 14;
 /** How many matching days the preview lists before it counts the rest. */
 const SCAN_PREVIEW_ROWS = 5;
 
+/**
+ * The setup notes the first-run guide links: the repository's README and the two
+ * documents that name every field the guide mentions. The panel is read-only, so
+ * these links are the only way out to the exact configuration reference.
+ */
+const FIRST_RUN_DOCS = [
+  { key: 'firstRunReadme', href: 'https://github.com/tailong-wu/dsh-plugin-dayflow#readme' },
+  {
+    key: 'firstRunConfiguration',
+    href: 'https://github.com/tailong-wu/dsh-plugin-dayflow/blob/main/docs/CONFIGURATION.md',
+  },
+  { key: 'firstRunProviders', href: 'https://github.com/tailong-wu/dsh-plugin-dayflow/blob/main/docs/PROVIDERS.md' },
+] as const;
+
+/** The capture backend the host resolved for this profile. */
+type CaptureSource = 'dayflow' | 'owned';
+
+/**
+ * The capture status including the additive 0.11.0 source fields.
+ *
+ * The three fields stay optional while the host contract rolls them out: a host
+ * that omits them renders the shipped line without a source, with the first-run
+ * guide hidden, instead of failing. A host that declares them in full satisfies
+ * this view as well, so the client reads both shapes.
+ */
+type CaptureStatusView = Omit<PanelCaptureStatus, 'source' | 'dayflow_database_present' | 'first_run'> & {
+  /** The active backend; absent on a host that predates the field. */
+  source?: CaptureSource;
+  /** Whether the Dayflow app's database exists on this Mac. */
+  dayflow_database_present?: boolean;
+  /** A first run: capture off, no Dayflow database, and no owned journal yet. */
+  first_run?: boolean;
+};
+
 /** What the capture line shows when the host does not answer: capture off. */
-const OFF_CAPTURE_STATUS: PanelCaptureStatus = {
+const OFF_CAPTURE_STATUS: CaptureStatusView = {
   enabled: false,
   paused: false,
   permission: 'unknown',
   analysis_enabled: false,
   analysis_consent: 'none',
   frames_today: 0,
+  source: 'dayflow',
+  dayflow_database_present: false,
+  first_run: false,
 };
 
 /**
@@ -716,14 +758,14 @@ function Section(props: {
  *
  * Phase 0 has no recorder yet, so the line is deliberately a status strip, not
  * a control panel: it shows whether capture is configured on, what macOS says
- * about Screen Recording, how many frames today already holds, and the pause
- * flag. Pause/Resume writes that one flag through the host; the line rereads the
- * answer so the dot and the button can never disagree.
+ * about Screen Recording, which source is active, how many frames today already
+ * holds, and the pause flag. Pause/Resume writes that one flag through the host;
+ * the line rereads the answer so the dot and the button can never disagree.
  * @param props - the status, the busy flag, an inline error, the translator, and the toggle.
  * @returns the line in its current tone.
  */
 function CaptureLine(props: {
-  status: PanelCaptureStatus;
+  status: CaptureStatusView;
   busy: boolean;
   error: string;
   t: Translate;
@@ -739,12 +781,28 @@ function CaptureLine(props: {
       : status.paused
         ? t('capturePaused')
         : t('captureRecording');
+  // The active source is the cutover's first question — "which journal is this
+  // panel reading?" — so the line always names it. It is context, not a warning:
+  // it keeps the quiet copy tone and adds no control. A host that predates the
+  // field shows no source rather than guessing one.
+  const sourceLabel =
+    status.source === undefined
+      ? ''
+      : status.source === 'owned'
+        ? t('captureSourceOwned')
+        : t('captureSourceDayflow');
 
   return (
     <div className={`dfp-capture-line ${tone}`} role="status">
       <span className="dfp-capture-dot" aria-hidden="true" />
       <span className="dfp-capture-copy">
         <span className="dfp-capture-state">{headline}</span>
+        {sourceLabel !== '' && (
+          <>
+            <Sep />
+            <span className="dfp-capture-source">{t('captureSource', { source: sourceLabel })}</span>
+          </>
+        )}
         {status.enabled && !denied && !status.paused && (
           <>
             <Sep />
@@ -770,6 +828,47 @@ function CaptureLine(props: {
         </span>
       )}
     </div>
+  );
+}
+
+/**
+ * The read-only first-run guide under the capture line.
+ *
+ * It appears only while the host reports `first_run` — no Dayflow database, no
+ * owned journal, and capture still off — and names the profile edits that switch
+ * native capture on: the macOS Screen Recording permission, `capture.enabled`,
+ * the analysis consent with its provider and model, and the automatic switch of
+ * the source to the owned journal once no Dayflow database is present. The card
+ * is display-only: every edit belongs to the profile, so it adds no button, no
+ * second view, and no entry point; the only interactive parts are the plain
+ * links to the setup notes.
+ * @param props - the translator.
+ * @returns the guide card.
+ */
+function FirstRunGuide(props: { t: Translate }): ReactNode {
+  const { t } = props;
+  return (
+    <section className="dfp-first-run" aria-labelledby="dfp-first-run-title">
+      <p className="dfp-first-run-title" id="dfp-first-run-title">
+        {t('firstRunTitle')}
+      </p>
+      <p className="dfp-first-run-body">{t('firstRunBody')}</p>
+      <ol className="dfp-first-run-steps">
+        <li className="dfp-first-run-step">{t('firstRunStepPermission')}</li>
+        <li className="dfp-first-run-step">{t('firstRunStepCapture')}</li>
+        <li className="dfp-first-run-step">{t('firstRunStepConsent')}</li>
+        <li className="dfp-first-run-step">{t('firstRunStepSource')}</li>
+      </ol>
+      <p className="dfp-first-run-docs">
+        <span>{t('firstRunDocsHint')}</span>
+        {FIRST_RUN_DOCS.map((doc) => (
+          <a key={doc.key} className="dfp-first-run-link" href={doc.href} target="_blank" rel="noreferrer">
+            {t(doc.key)}
+          </a>
+        ))}
+      </p>
+      <p className="dfp-first-run-footnote">{t('firstRunFootnote')}</p>
+    </section>
   );
 }
 
@@ -1174,7 +1273,7 @@ export function InsightsPanel({ loadInsights, t }: InsightsPanelProps): ReactNod
   const [error, setError] = useState('');
   const [nonce, setNonce] = useState(0);
   const [capture, setCapture] = useState<CaptureState | undefined>(undefined);
-  const [captureStatus, setCaptureStatus] = useState<PanelCaptureStatus | undefined>(undefined);
+  const [captureStatus, setCaptureStatus] = useState<CaptureStatusView | undefined>(undefined);
   const [captureBusy, setCaptureBusy] = useState(false);
   const [captureError, setCaptureError] = useState('');
   const [analysisStatus, setAnalysisStatus] = useState<AnalysisStatusSummary | undefined>(undefined);
@@ -1412,6 +1511,8 @@ export function InsightsPanel({ loadInsights, t }: InsightsPanelProps): ReactNod
           onToggle={toggleCapture}
         />
       )}
+
+      {captureStatus !== undefined && captureStatus.first_run === true && <FirstRunGuide t={t} />}
 
       {analysisStatus !== undefined && <AnalysisLine status={analysisStatus} t={t} />}
 
