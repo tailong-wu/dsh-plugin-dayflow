@@ -360,6 +360,20 @@ export interface PanelCapturePauseRequest {
 }
 
 /**
+ * Answer to a successful capture enable: the profile now records natively.
+ *
+ * Turning capture on is a configuration write, so the plugin restarts to start
+ * its capture engine. The panel must reload after this answer instead of
+ * polling the old instance.
+ */
+export interface PanelCaptureEnableResponse {
+  /** The profile's `capture.enabled` is now true. */
+  enabled: boolean;
+  /** The configuration change restarts the plugin, so the panel should reload. */
+  restart: boolean;
+}
+
+/**
  * The analysis status line's answer: job counts, the day's call and token
  * budgets, the worker's state, and the consent gate's blocked reason.
  *
@@ -432,6 +446,9 @@ export const PANEL_CONFIG_PATH = '/api/dayflow/panel';
 
 /** Exact Fetch route for the native capture status line. */
 export const PANEL_CAPTURE_STATUS_PATH = '/api/dayflow/capture/status';
+
+/** Exact Fetch route that turns native capture on in the profile. */
+export const PANEL_CAPTURE_ENABLE_PATH = '/api/dayflow/capture/enable';
 
 /** Exact Fetch route that pauses or resumes native capture. */
 export const PANEL_CAPTURE_PAUSE_PATH = '/api/dayflow/capture/pause';

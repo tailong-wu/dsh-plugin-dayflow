@@ -44,6 +44,7 @@ import { DayflowError, isDayflowError } from './errors.js';
 import {
   PANEL_ANALYSIS_STATUS_PATH,
   PANEL_AUTOMATION_STATUS_PATH,
+  PANEL_CAPTURE_ENABLE_PATH,
   PANEL_CAPTURE_PAUSE_PATH,
   PANEL_CAPTURE_STATUS_PATH,
   PANEL_CONFIG_PATH,
@@ -68,6 +69,7 @@ import type {
   PanelAnalysisStatus,
   PanelAutomationStatus,
   PanelAutomationStatusResponse,
+  PanelCaptureEnableResponse,
   PanelCapturePermission,
   PanelCaptureStatus,
   PanelCaptureStatusResponse,
@@ -805,7 +807,24 @@ export interface PanelRouteOptions {
    * an idle, never-run state.
    */
   automationStatus?: () => PanelAutomationStatus | Promise<PanelAutomationStatus>;
+  /**
+   * Turns the profile's native capture switch on. Only the composition may
+   * persist configuration, so it injects this callback (which edits the
+   * current profile patch through the host's config editor); the route itself
+   * never reads or writes the profile file. Without the callback the route
+   * answers a `bridge_error` with the manual-edit instruction instead of
+   * pretending the switch changed.
+   */
+  enableCapture?: () => Promise<void>;
 }
+
+/**
+ * The failure text when this profile cannot persist the capture switch: the
+ * route without a composition callback and the callback without a config
+ * editor both report it, and the user edits the profile patch by hand instead.
+ */
+export const CAPTURE_ENABLE_UNAVAILABLE_TEXT =
+  'This profile cannot save plugin configuration; edit capture.enabled in the profile patch.';
 
 /** The permission the status line reports when no probe is injected. */
 const UNPROBED_CAPTURE_PERMISSION: PanelCapturePermission = 'unknown';
@@ -1084,6 +1103,31 @@ export function registerPanelRoutes(ctx: Context, runtime: ToolRuntime, options:
           return jsonResponse({
             capture: await buildCaptureStatus(runtime, capturePermission),
           } satisfies PanelCaptureStatusResponse);
+        } catch (error) {
+          return failureResponse(error);
+        }
+      },
+    });
+    // The one-click first run: the panel asks the composition to switch native
+    // capture on in the profile. This route never touches the profile file; the
+    // injected callback owns the config-editor write. The changed configuration
+    // restarts the plugin, so the answer tells the client to reload instead of
+    // waiting for a switch this instance will not pick up. A profile that cannot
+    // save configuration answers the shipped `{ error }` JSON, not a crash.
+    connection.fetch.register({
+      path: PANEL_CAPTURE_ENABLE_PATH,
+      methods: ['POST'],
+      requestBody: 'buffered',
+      fetch: async () => {
+        try {
+          if (options.enableCapture === undefined) {
+            throw new DayflowError(CAPTURE_ENABLE_UNAVAILABLE_TEXT, 'bridge_error');
+          }
+          await options.enableCapture();
+          return jsonResponse({
+            enabled: true,
+            restart: true,
+          } satisfies PanelCaptureEnableResponse);
         } catch (error) {
           return failureResponse(error);
         }

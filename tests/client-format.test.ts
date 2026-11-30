@@ -717,6 +717,10 @@ test('the first-run guide copy exists in both languages and names the profile ed
     'firstRunReadme',
     'firstRunConfiguration',
     'firstRunProviders',
+    'firstRunStartCapture',
+    'firstRunEnabling',
+    'firstRunEnabled',
+    'firstRunEnableFailed',
   ];
   for (const key of keys) {
     assert.ok((EN[key] ?? '').length > 0, `English copy for ${key} is not empty`);
@@ -749,4 +753,28 @@ test('the first-run guide copy exists in both languages and names the profile ed
   assert.equal(zhT('firstRunReadme'), 'README');
   assert.equal(zhT('firstRunConfiguration'), 'CONFIGURATION');
   assert.equal(zhT('firstRunProviders'), 'PROVIDERS');
+});
+
+test('the first-run capture action copy exists in both languages', () => {
+  // The guide's one new action: the button label, its in-flight state, the
+  // restart notice, and the short failure prefix the truncated host message
+  // follows. None of the four carries a value placeholder.
+  for (const key of ['firstRunStartCapture', 'firstRunEnabling', 'firstRunEnabled', 'firstRunEnableFailed']) {
+    assert.ok((EN[key] ?? '').length > 0, `English copy for ${key} is not empty`);
+    assert.ok((ZH[key] ?? '').length > 0, `Chinese copy for ${key} is not empty`);
+    assert.doesNotMatch(EN[key] ?? '', /\{\w+\}/, `English copy for ${key} has no placeholder`);
+    assert.doesNotMatch(ZH[key] ?? '', /\{\w+\}/, `Chinese copy for ${key} has no placeholder`);
+  }
+  assert.equal(enT('firstRunStartCapture'), 'Start native capture');
+  assert.equal(zhT('firstRunStartCapture'), '开启原生采集');
+  assert.equal(enT('firstRunEnabling'), 'Enabling…');
+  assert.equal(zhT('firstRunEnabling'), '正在开启…');
+  assert.equal(enT('firstRunEnabled'), 'Capture enabled — the plugin restarts; reload the panel.');
+  assert.equal(zhT('firstRunEnabled'), '已开启采集——插件会重启，请重新加载面板。');
+  // The failure prefix is the action line the host's message is appended to, so
+  // it must exist in both languages and stay distinct from the idle/button copy.
+  assert.equal(enT('firstRunEnableFailed'), 'Could not enable capture');
+  assert.equal(zhT('firstRunEnableFailed'), '无法开启采集');
+  assert.notEqual(EN['firstRunStartCapture'], EN['firstRunEnabling']);
+  assert.notEqual(ZH['firstRunStartCapture'], ZH['firstRunEnabling']);
 });

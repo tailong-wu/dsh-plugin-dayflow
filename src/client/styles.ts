@@ -2377,13 +2377,14 @@ export const PANEL_CSS = `
   line-height: 16px;
 }
 
-/* The read-only first-run guide under the capture strip: it appears only while
- * the host reports first_run (no Dayflow database, no owned journal, capture
- * off) and lists the profile edits that switch native capture on plus the
- * automatic source switch. It is display-only — no button, tab, or entry point —
- * and its only interactive parts are the plain setup-note links. The card wraps
- * and hyphen-free breaks on a narrow sidebar; only host tokens are used, so both
- * light and dark themes adapt on their own. */
+/* The first-run guide under the capture strip: it appears only while the host
+ * reports first_run (no Dayflow database, no owned journal, capture off) and
+ * lists the settings that switch native capture on plus the automatic source
+ * switch. Its single action asks the host to write capture.enabled: true for the
+ * profile; the other settings stay manual edits, so the card still adds no tab,
+ * header, or second view beyond that one button. The card wraps and hyphen-free
+ * breaks on a narrow sidebar; only host tokens are used, so both light and dark
+ * themes adapt on their own. */
 
 .dfp-first-run {
   display: flex;
@@ -2469,6 +2470,68 @@ export const PANEL_CSS = `
   color: var(--dsw-alias-label-tertiary);
   font-size: 10.5px;
   line-height: 15px;
+  overflow-wrap: anywhere;
+}
+
+/* The card's one action: it sits on its own row between the steps and the
+ * setup notes, filled with the guide's blue accent so the next step reads as a
+ * button, not another line of copy. Pending disables it; success replaces it
+ * with the restart notice, and a failure prints one shortened line underneath
+ * while the button stays so the user can retry. */
+
+.dfp-first-run-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+.dfp-first-run-action {
+  flex: none;
+  height: 26px;
+  padding: 0 12px;
+  border: 0.5px solid color-mix(in srgb, var(--dsw-static-blue-500) 32%, var(--dsw-alias-border-l2));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--dsw-static-blue-500) 13%, transparent);
+  color: color-mix(in srgb, var(--dsw-static-blue-500) 82%, var(--dsw-alias-label-primary));
+  font: inherit;
+  font-size: 11.5px;
+  line-height: 17px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.dfp-first-run-action:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--dsw-static-blue-500) 22%, transparent);
+  color: color-mix(in srgb, var(--dsw-static-blue-500) 88%, var(--dsw-alias-label-primary));
+}
+
+.dfp-first-run-action:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color);
+  outline-offset: 1px;
+}
+
+.dfp-first-run-action:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.dfp-first-run-result {
+  flex-basis: 100%;
+  margin: 0;
+  color: color-mix(in srgb, var(--dsw-static-green-500) 72%, var(--dsw-alias-label-primary));
+  font-size: 11px;
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}
+
+.dfp-first-run-error {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--dsw-static-amber-600);
+  font-size: 11px;
+  line-height: 16px;
   overflow-wrap: anywhere;
 }
 

@@ -55,7 +55,8 @@ import { readPreferences } from './categories.js';
 import { registerCommands } from './commands.js';
 import type { CommandRegistration } from './commands.js';
 import { registerMemoryContext } from './context.js';
-import { registerPanelRoutes } from './panel.js';
+import { DayflowError } from './errors.js';
+import { CAPTURE_ENABLE_UNAVAILABLE_TEXT, registerPanelRoutes } from './panel.js';
 import type { PanelAutomationStatus, PanelCapturePermission } from './panel-contract.js';
 import { CaptureEngine } from './capture/engine.js';
 import { createNativeCaptureProvider } from './capture/provider.js';
@@ -215,6 +216,31 @@ function scheduledAutomationStatus(resolved: ResolvedConfig): PanelAutomationSta
 }
 
 /**
+ * The host's profile config editor, as far as this plugin uses it.
+ *
+ * `edit` persists a complete raw config for one loader entry and reconciles it
+ * through the normal Loader path, which restarts the affected plugin.
+ */
+interface ProfileConfigEditor {
+  edit(
+    entry: unknown,
+    change: (current: Record<string, unknown>) => Record<string, unknown>,
+  ): Promise<void>;
+}
+
+/**
+ * The live context members the composition writes configuration through.
+ *
+ * Neither is part of the plugin's declared service list: the config editor is
+ * an optional host service, and the loader entry is added to the fiber by the
+ * profile loader, so both are read through this narrow structural shape.
+ */
+interface ConfigurableContext {
+  get?: (name: string) => unknown;
+  fiber?: { entry?: unknown };
+}
+
+/**
  * Mount the Dayflow plugin.
  * @param ctx - the harness context.
  * @param config - validated profile configuration.
@@ -279,6 +305,30 @@ export function apply(ctx: Context, config: DayflowConfig = {}): void {
       // The close line reads the scheduler's live state through this hook; it
       // answers with the profile's schedule until the scheduler has been mounted.
       automationStatus: () => automationScheduler?.status() ?? scheduledAutomationStatus(resolved),
+      // The first-run guide's one action: flip the current profile's capture
+      // switch. Only the composition may persist configuration, so this owns the
+      // host config-editor call; the write restarts the plugin, which is why the
+      // route answers `restart: true`. A context without the editor or the
+      // loader entry (a composition that cannot save configuration) answers the
+      // shipped `bridge_error` JSON instead of pretending the switch changed.
+      enableCapture: async () => {
+        const host = ctx as unknown as ConfigurableContext;
+        const editor = host.get?.('configEditor') as ProfileConfigEditor | undefined;
+        const entry = host.fiber?.entry;
+        if (editor?.edit === undefined || entry === undefined) {
+          throw new DayflowError(CAPTURE_ENABLE_UNAVAILABLE_TEXT, 'bridge_error');
+        }
+        await editor.edit(entry, (current) => {
+          // Keep the rest of the row's configuration; only the master capture
+          // switch changes, so the analysis consent and the model pair stay as
+          // the user set them.
+          const capture =
+            typeof current.capture === 'object' && current.capture !== null
+              ? (current.capture as Record<string, unknown>)
+              : {};
+          return { ...current, capture: { ...capture, enabled: true } };
+        });
+      },
     });
   }
 

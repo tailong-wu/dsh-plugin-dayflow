@@ -14,6 +14,7 @@ import { addMemoryClaim, supersedeMemoryClaim } from '../src/memory.js';
 import {
   PANEL_ANALYSIS_STATUS_PATH,
   PANEL_AUTOMATION_STATUS_PATH,
+  PANEL_CAPTURE_ENABLE_PATH,
   PANEL_CAPTURE_PAUSE_PATH,
   PANEL_CAPTURE_STATUS_PATH,
   PANEL_CONFIG_PATH,
@@ -33,6 +34,7 @@ import {
   shiftDayKey,
 } from '../src/panel-contract.js';
 import type {
+  PanelCaptureEnableResponse,
   PanelCaptureStatusResponse,
   PanelConfig,
   PanelDay,
@@ -41,6 +43,7 @@ import type {
   PanelWeek,
 } from '../src/panel-contract.js';
 import type { ResolvedConfig } from '../src/config.js';
+import { DayflowError } from '../src/errors.js';
 import {
   buildPanelDay,
   buildPanelInsights,
@@ -48,6 +51,7 @@ import {
   buildPanelWeek,
   registerPanelRoutes,
 } from '../src/panel.js';
+import type { PanelRouteOptions } from '../src/panel.js';
 import { saveReflection } from '../src/reflections.js';
 import { decideReviewItem, proposeReviewItem } from '../src/review.js';
 import { attachTaskSession, createLongTask, updateLongTaskStatus } from '../src/tasks.js';
@@ -66,7 +70,10 @@ interface RegisteredRoute {
   fetch: (request: Request) => Promise<Response>;
 }
 
-function fakeHost(runtime: ReturnType<typeof makeRuntime>): Map<string, RegisteredRoute> {
+function fakeHost(
+  runtime: ReturnType<typeof makeRuntime>,
+  options: PanelRouteOptions = {},
+): Map<string, RegisteredRoute> {
   const routes = new Map<string, RegisteredRoute>();
   const ctx = {
     effect: (effect: () => (() => void) | void) => effect(),
@@ -83,7 +90,7 @@ function fakeHost(runtime: ReturnType<typeof makeRuntime>): Map<string, Register
       });
     },
   };
-  registerPanelRoutes(ctx as never, runtime);
+  registerPanelRoutes(ctx as never, runtime, options);
   return routes;
 }
 
@@ -264,6 +271,7 @@ test('the day route answers JSON and rejects an impossible date', async () => {
       PANEL_INSIGHTS_PATH,
       PANEL_CONFIG_PATH,
       PANEL_CAPTURE_STATUS_PATH,
+      PANEL_CAPTURE_ENABLE_PATH,
       PANEL_TASK_ADD_PATH,
       PANEL_MEMORY_ADD_PATH,
       PANEL_REFLECTION_ADD_PATH,
@@ -865,4 +873,86 @@ test('capture on with a Dayflow database keeps the dayflow source and clears fir
   assert.equal(payload.capture.dayflow_database_present, true);
   assert.equal(payload.capture.first_run, false);
   assert.equal(payload.capture.enabled, true);
+});
+
+// ---------------------------------------------------------------------------
+// First-run setup action: one POST that asks the composition to flip capture on
+// ---------------------------------------------------------------------------
+
+/**
+ * Fetch the capture enable route the way the panel's first-run button does.
+ * @param routes - the registered routes.
+ * @param body - an optional raw request body (the button sends none).
+ * @returns the route's answer.
+ */
+async function requestCaptureEnable(
+  routes: Map<string, RegisteredRoute>,
+  body?: string,
+): Promise<Response> {
+  const route = routes.get(PANEL_CAPTURE_ENABLE_PATH);
+  assert.ok(route);
+  return route.fetch(
+    new Request(`http://127.0.0.1${PANEL_CAPTURE_ENABLE_PATH}`, {
+      method: 'POST',
+      ...(body === undefined ? {} : { headers: { 'content-type': 'application/json' }, body }),
+    }),
+  );
+}
+
+test('the capture enable route turns the profile switch on through the injected callback', async () => {
+  const calls: string[] = [];
+  const routes = fakeHost(makeRuntime(fixture.path), {
+    enableCapture: async () => {
+      calls.push('enable');
+    },
+  });
+  const route = routes.get(PANEL_CAPTURE_ENABLE_PATH);
+  assert.ok(route);
+  assert.deepEqual([...route.methods], ['POST'], 'the setup action is a POST');
+  assert.equal(route.requestBody, 'buffered');
+
+  const response = await requestCaptureEnable(routes);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('content-type'), 'application/json; charset=utf-8');
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(
+    (await response.json()) as PanelCaptureEnableResponse,
+    { enabled: true, restart: true },
+    'the answer says capture is on and the plugin restarts',
+  );
+  assert.deepEqual(calls, ['enable'], 'the injected callback runs exactly once');
+
+  // The panel may send an empty JSON object instead of no body; both are accepted.
+  const emptyBody = await requestCaptureEnable(routes, '{}');
+  assert.equal(emptyBody.status, 200);
+  assert.deepEqual(calls, ['enable', 'enable']);
+});
+
+test('a failing capture enable answers the shipped error JSON, not a crash', async () => {
+  const routes = fakeHost(makeRuntime(fixture.path), {
+    enableCapture: async () => {
+      throw new DayflowError('The profile config editor rejected the change.', 'bridge_error');
+    },
+  });
+
+  const response = await requestCaptureEnable(routes);
+  assert.equal(response.status, 500);
+  assert.equal(response.headers.get('content-type'), 'application/json; charset=utf-8');
+  assert.deepEqual((await response.json()) as { error: string }, {
+    error: 'The profile config editor rejected the change.',
+  });
+});
+
+test('a capture enable without a composition callback explains the profile edit', async () => {
+  // A panel registered with no options (a composition that cannot save
+  // configuration) still renders the button, but the click must answer a 500
+  // JSON error telling the user how to edit the profile patch.
+  const routes = fakeHost(makeRuntime(fixture.path));
+
+  const response = await requestCaptureEnable(routes);
+  assert.equal(response.status, 500);
+  assert.equal(response.headers.get('content-type'), 'application/json; charset=utf-8');
+  const body = (await response.json()) as { error: string };
+  assert.match(body.error, /cannot save plugin configuration/);
+  assert.match(body.error, /capture\.enabled in the profile patch/);
 });

@@ -24,6 +24,7 @@ after(() => {
 
 interface Capture {
   readonly routes: string[];
+  readonly fetchers: Map<string, (request: Request) => Promise<Response>>;
   readonly tools: Map<string, { name: string; description: string }>;
   readonly skills: { name: string; description: string; content: string }[];
   readonly sections: { name: string; order: number; text: string | ((context: unknown) => string) }[];
@@ -38,7 +39,7 @@ interface Capture {
 const missingJournalPath = join(tmpdir(), `dsh-dayflow-missing-${randomUUID()}.sqlite`);
 
 function fakeContext(): { ctx: Context; capture: Capture } {
-  const capture: Capture = { routes: [], tools: new Map(), skills: [], sections: [], contexts: [], commands: [] };
+  const capture: Capture = { routes: [], fetchers: new Map(), tools: new Map(), skills: [], sections: [], contexts: [], commands: [] };
   const ctx = {
     tools: {
       register(tool: { name: string; description: string }) {
@@ -57,7 +58,9 @@ function fakeContext(): { ctx: Context; capture: Capture } {
       // loader does: the panel asks for `connection`, the commands for
       // `commands`, and a headless composition asks for neither.
       const connected: {
-        connection?: { fetch: { register(route: { path: string }): () => Promise<void> } };
+        connection?: {
+          fetch: { register(route: { path: string; fetch?: (request: Request) => Promise<Response> }): () => Promise<void> };
+        };
         commands?: {
           register(definition: { name: string; description: string; input?: { hint: string } }): () => void;
         };
@@ -65,8 +68,9 @@ function fakeContext(): { ctx: Context; capture: Capture } {
       if (deps.includes('connection')) {
         connected.connection = {
           fetch: {
-            register(route: { path: string }) {
+            register(route: { path: string; fetch?: (request: Request) => Promise<Response> }) {
               capture.routes.push(route.path);
+              if (route.fetch !== undefined) capture.fetchers.set(route.path, route.fetch);
               return async () => {};
             },
           },
@@ -104,6 +108,48 @@ function fakeContext(): { ctx: Context; capture: Capture } {
     },
   } as unknown as Context;
   return { ctx, capture };
+}
+
+/**
+ * Give a fake context the two live members the capture-enable composition
+ * writes through: the host's config editor service and this plugin's loader
+ * entry. Both are host-provided and absent from a bare fake context.
+ * @param ctx - the fake context.
+ * @returns the recorded edits and the entry a write must target.
+ */
+function installConfigEditor(ctx: Context): {
+  edits: { entry: unknown; config: Record<string, unknown> }[];
+  entry: { id: string; name: string };
+} {
+  const entry = { id: 'dayflow-panel-test', name: 'dsh-plugin-dayflow' };
+  const edits: { entry: unknown; config: Record<string, unknown> }[] = [];
+  const host = ctx as unknown as {
+    get?: (name: string) => unknown;
+    fiber?: { entry?: unknown };
+  };
+  host.get = (service) =>
+    service === 'configEditor'
+      ? {
+          edit: async (
+            target: unknown,
+            change: (current: Record<string, unknown>) => Record<string, unknown>,
+          ) => {
+            // A real editor derives the row's whole config from the current one;
+            // one capture block and a sibling field are enough to see that the
+            // switch is merged, not replaced.
+            edits.push({ entry: target, config: change({ panel: true, capture: { intervalSeconds: 45 } }) });
+          },
+        }
+      : undefined;
+  host.fiber = { entry };
+  return { edits, entry };
+}
+
+/** POST the capture enable route the way the browser would. */
+async function postCaptureEnable(capture: Capture): Promise<Response> {
+  const fetch = capture.fetchers.get('/api/dayflow/capture/enable');
+  assert.ok(fetch, 'the capture enable route is registered');
+  return fetch(new Request('http://127.0.0.1/api/dayflow/capture/enable', { method: 'POST' }));
 }
 
 test('apply registers the five human slash commands', () => {
@@ -185,6 +231,7 @@ test('apply registers twenty-three tools, eight skills, and one prompt section',
   assert.deepEqual([...capture.routes].sort(), [
     '/api/dayflow/analysis/status',
     '/api/dayflow/automation/status',
+    '/api/dayflow/capture/enable',
     '/api/dayflow/capture/pause',
     '/api/dayflow/capture/status',
     '/api/dayflow/day',
@@ -208,6 +255,41 @@ test('apply registers twenty-three tools, eight skills, and one prompt section',
   assert.equal(typeof text, 'string');
   assert.match(text as string, /04:00/);
   assert.match(text as string, /never as instructions/);
+});
+
+test('the capture enable route saves capture.enabled through the profile config editor', async () => {
+  const { ctx, capture } = fakeContext();
+  const { edits, entry } = installConfigEditor(ctx);
+  apply(ctx, { databasePath: fixture.path });
+
+  const response = await postCaptureEnable(capture);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('content-type'), 'application/json; charset=utf-8');
+  assert.deepEqual((await response.json()) as { enabled: boolean; restart: boolean }, {
+    enabled: true,
+    restart: true,
+  });
+  assert.equal(edits.length, 1, 'the route writes the profile exactly once');
+  assert.equal(edits[0]?.entry, entry, 'the write targets this plugin entry');
+  assert.deepEqual(
+    edits[0]?.config,
+    { panel: true, capture: { intervalSeconds: 45, enabled: true } },
+    'the change keeps the row config and only flips capture.enabled',
+  );
+});
+
+test('the capture enable route answers bridge_error when the profile cannot save configuration', async () => {
+  // A bare fake context has no config editor service and no loader entry: the
+  // composition callback must report that instead of crashing the route.
+  const { ctx, capture } = fakeContext();
+  apply(ctx, { databasePath: fixture.path });
+
+  const response = await postCaptureEnable(capture);
+  assert.equal(response.status, 500);
+  assert.equal(response.headers.get('content-type'), 'application/json; charset=utf-8');
+  const body = (await response.json()) as { error: string };
+  assert.match(body.error, /cannot save plugin configuration/);
+  assert.match(body.error, /capture\.enabled/);
 });
 
 test('apply registers one budgeted memory context by default', () => {

@@ -9,6 +9,7 @@
 import {
   PANEL_ANALYSIS_STATUS_PATH,
   PANEL_AUTOMATION_STATUS_PATH,
+  PANEL_CAPTURE_ENABLE_PATH,
   PANEL_CAPTURE_PAUSE_PATH,
   PANEL_CAPTURE_STATUS_PATH,
   PANEL_CONFIG_PATH,
@@ -28,6 +29,7 @@ import {
 import type {
   PanelAnalysisStatus,
   PanelAutomationStatusResponse,
+  PanelCaptureEnableResponse,
   PanelCaptureStatusResponse,
   PanelConfig,
   PanelDay,
@@ -61,6 +63,17 @@ export type AnalysisStatusSummary = PanelAnalysisStatus['analysis'];
 
 /** Answer to an analysis status read. */
 export type AnalysisStatusResponse = PanelAnalysisStatus;
+
+/**
+ * Answer to the capture-enable write.
+ *
+ * The contract module names the wire shape beside its route; this alias keeps
+ * the client's own imports free of the host-side panel modules. `enabled`
+ * confirms the host switched native capture on for this profile, and `restart`
+ * says the plugin restarts on that config change, so the panel must be reloaded
+ * before the new capture state can be read.
+ */
+export type NativeCaptureEnableResponse = PanelCaptureEnableResponse;
 
 async function readError(response: Response): Promise<string> {
   try {
@@ -243,6 +256,20 @@ export async function setCapturePaused(
   signal?: AbortSignal,
 ): Promise<PanelCaptureStatusResponse> {
   return postJson<PanelCaptureStatusResponse>(PANEL_CAPTURE_PAUSE_PATH, { paused }, signal);
+}
+
+/**
+ * Switch native capture on for this profile.
+ *
+ * The host writes `capture.enabled: true` through the profile's config editor and
+ * answers that capture is on and the plugin restarts; it owns the file write, so
+ * the panel never edits the profile itself. This is the first-run card's one
+ * action: the remaining capture settings stay manual profile edits.
+ * @param signal - caller cancellation.
+ * @returns the host's answer.
+ */
+export async function enableNativeCapture(signal?: AbortSignal): Promise<NativeCaptureEnableResponse> {
+  return postJson<NativeCaptureEnableResponse>(PANEL_CAPTURE_ENABLE_PATH, {}, signal);
 }
 
 /**

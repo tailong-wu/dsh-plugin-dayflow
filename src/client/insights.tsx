@@ -14,9 +14,10 @@
  * state instead of implying that frames are being written. It also names the
  * active capture source — the Dayflow app's database or the owned native
  * journal — because that is the first question the cutover raises. While the
- * host reports a first run, one read-only guide card under the line lists the
- * profile edits that switch native capture on and links the setup notes; it
- * carries no button, tab, or entry point of its own.
+ * host reports a first run, one guide card under the line lists the settings
+ * that switch native capture on, links the setup notes, and carries the one
+ * action that asks the host to turn capture on; it adds no tab and no second
+ * entry point.
  *
  * Under it, a second read-only line reports the analysis worker: whether
  * analysis is enabled, what the consent gate is still waiting for, whether the
@@ -82,6 +83,7 @@ import {
   addMemory,
   addReflection,
   addTask,
+  enableNativeCapture,
   fetchAnalysisStatus,
   fetchAutomationStatus,
   fetchCaptureStatus,
@@ -113,6 +115,9 @@ const SCAN_DAY_COUNT = 14;
 
 /** How many matching days the preview lists before it counts the rest. */
 const SCAN_PREVIEW_ROWS = 5;
+
+/** Longest setup-error detail the first-run card shows before shortening it. */
+const FIRST_RUN_ERROR_PREVIEW_CHARS = 160;
 
 /**
  * The setup notes the first-run guide links: the repository's README and the two
@@ -832,21 +837,44 @@ function CaptureLine(props: {
 }
 
 /**
- * The read-only first-run guide under the capture line.
+ * The first-run guide under the capture line.
  *
  * It appears only while the host reports `first_run` — no Dayflow database, no
- * owned journal, and capture still off — and names the profile edits that switch
- * native capture on: the macOS Screen Recording permission, `capture.enabled`,
- * the analysis consent with its provider and model, and the automatic switch of
- * the source to the owned journal once no Dayflow database is present. The card
- * is display-only: every edit belongs to the profile, so it adds no button, no
- * second view, and no entry point; the only interactive parts are the plain
- * links to the setup notes.
+ * owned journal, and capture still off — and names what switches native capture
+ * on: the macOS Screen Recording permission, `capture.enabled`, the analysis
+ * consent with its provider and model, and the automatic switch of the source to
+ * the owned journal once no Dayflow database is present. Its one action is the
+ * button that asks the host to set `capture.enabled` for this profile; the other
+ * settings stay manual profile edits, and the card still adds no tab, header, or
+ * second view. The button disables itself while the write is in flight, reports
+ * the restart on success, and shows a short truncated reason on failure.
  * @param props - the translator.
  * @returns the guide card.
  */
 function FirstRunGuide(props: { t: Translate }): ReactNode {
   const { t } = props;
+  const [state, setState] = useState<'idle' | 'pending' | 'done'>('idle');
+  const [error, setError] = useState('');
+
+  // The host owns the profile write: the panel sends the one request and only
+  // reports what came back. A failure keeps the button so the user can retry.
+  const startCapture = (): void => {
+    if (state !== 'idle') return;
+    setState('pending');
+    setError('');
+    void enableNativeCapture().then(
+      () => setState('done'),
+      (cause: unknown) => {
+        setState('idle');
+        const failure = actionFailureMessage(cause, t('firstRunEnableFailed'), t);
+        // A host bridge error can name a whole config command; one shortened
+        // line keeps the card narrow while the button stays for a retry.
+        const shortened = failure.length > FIRST_RUN_ERROR_PREVIEW_CHARS;
+        setError(shortened ? `${failure.slice(0, FIRST_RUN_ERROR_PREVIEW_CHARS - 1)}…` : failure);
+      },
+    );
+  };
+
   return (
     <section className="dfp-first-run" aria-labelledby="dfp-first-run-title">
       <p className="dfp-first-run-title" id="dfp-first-run-title">
@@ -859,6 +887,22 @@ function FirstRunGuide(props: { t: Translate }): ReactNode {
         <li className="dfp-first-run-step">{t('firstRunStepConsent')}</li>
         <li className="dfp-first-run-step">{t('firstRunStepSource')}</li>
       </ol>
+      <div className="dfp-first-run-actions">
+        {state === 'done' ? (
+          <p className="dfp-first-run-result" role="status">
+            {t('firstRunEnabled')}
+          </p>
+        ) : (
+          <button type="button" className="dfp-first-run-action" onClick={startCapture} disabled={state === 'pending'}>
+            {state === 'pending' ? t('firstRunEnabling') : t('firstRunStartCapture')}
+          </button>
+        )}
+        {error !== '' && (
+          <p className="dfp-first-run-error" role="status">
+            {error}
+          </p>
+        )}
+      </div>
       <p className="dfp-first-run-docs">
         <span>{t('firstRunDocsHint')}</span>
         {FIRST_RUN_DOCS.map((doc) => (
