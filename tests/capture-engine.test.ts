@@ -16,6 +16,7 @@ import type { DatabaseSync } from 'node:sqlite';
 
 import { CaptureEngine, hammingDistance } from '../src/capture/engine.js';
 import type { CaptureEngineTimers } from '../src/capture/engine.js';
+import { CaptureError } from '../src/capture/provider.js';
 import type { CaptureFrame, CaptureProvider, CaptureProviderState } from '../src/capture/provider.js';
 import { readCaptureState, recordScreenshotRow, writeCaptureState } from '../src/capture/state.js';
 import { Config, resolveConfig } from '../src/config.js';
@@ -544,6 +545,37 @@ test('a provider failure is an error outcome and the next tick still stores', as
   assert.equal(record.calls, 2);
   assert.equal(engine.status().lastError, undefined, 'a stored frame clears the failure');
   assert.equal(frameFiles(testCase.framesDirectory).length, 1);
+});
+
+test('a no_frame capture is a skip, not an error', async () => {
+  const testCase = freshCase();
+  const { provider } = makeProvider(
+    sequence(new CaptureError('the recorder has not produced a frame yet', 'no_frame'), makeFrame({ hash: '1122334455667788' })),
+  );
+  const events: Array<{ event: string; detail?: Record<string, unknown> }> = [];
+  const engine = makeEngine(testCase, provider, {}, {
+    logger: (event, detail) => {
+      events.push({ event, detail });
+    },
+  });
+
+  assert.equal(await engine.captureOnce(), 'no-frame', 'a missing recorder frame is a skip');
+  assert.equal(engine.status().lastOutcome, 'no-frame');
+  assert.equal(engine.status().lastError, undefined, 'a skip is not recorded as a failure');
+  assert.match(String(engine.status().lastSkipReason), /no frame/);
+  assert.deepEqual(frameFiles(testCase.framesDirectory), [], 'a skip writes nothing');
+  assert.ok(events.some((entry) => entry.event === 'capture.no-frame'));
+
+  assert.equal(await engine.captureOnce(), 'stored', 'the loop recovers on the next tick');
+});
+
+test('a capture error other than no_frame is still an error outcome', async () => {
+  const testCase = freshCase();
+  const { provider } = makeProvider(sequence(new CaptureError('permission denied', 'permission_denied')));
+  const engine = makeEngine(testCase, provider);
+  assert.equal(await engine.captureOnce(), 'error');
+  assert.equal(engine.status().lastError, 'permission denied');
+  assert.deepEqual(frameFiles(testCase.framesDirectory), []);
 });
 
 // ---------------------------------------------------------------------------

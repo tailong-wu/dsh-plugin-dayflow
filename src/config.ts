@@ -63,8 +63,23 @@ export interface CaptureConfig {
   retentionCheckMinutes?: number;
   /** Frontmost-app patterns (bundle id or name) that are never captured. */
   pauseApps?: string[];
-  /** `main` records the main display, `all` records every display. */
+  /**
+   * `main` records the main display, `all` records every display.
+   *
+   * The video recorder currently records the main display only, whatever this
+   * says; the JPEG provider ignores the setting as well.
+   */
   displays?: CaptureDisplays;
+  /**
+   * Record native video with ScreenCaptureKit in addition to the JPEG frames.
+   * On by default; {@link enabled} still has to be on, and a machine that cannot
+   * run ScreenCaptureKit quietly falls back to the JPEG path.
+   */
+  videoEnabled?: boolean;
+  /** Seconds per recorded video segment (10-600). */
+  videoSegmentSeconds?: number;
+  /** Frames per second the recorder captures; a low rate keeps clips small (1-15). */
+  videoFps?: number;
 }
 
 /** Frame analysis: turning captured frames into activity cards. */
@@ -146,6 +161,19 @@ export interface ResolvedCaptureConfig {
   readonly retentionCheckMinutes?: number;
   readonly pauseApps: readonly string[];
   readonly displays: CaptureDisplays;
+  /**
+   * Whether the engine records video beside the frames.
+   *
+   * `resolveConfig` always fills this from the profile (default true); it stays
+   * optional on the interface for the same reason as {@link dedupeDistance}, so
+   * a hand-built config literal in a test or an embedder that predates the field
+   * still type-checks. The engine treats an absent value as on.
+   */
+  readonly videoEnabled?: boolean;
+  /** Seconds per video segment; see {@link videoEnabled} for why optional (default 60). */
+  readonly videoSegmentSeconds?: number;
+  /** Recorder frame rate; see {@link videoEnabled} for why optional (default 2). */
+  readonly videoFps?: number;
 }
 
 /** Validated analysis settings. */
@@ -301,7 +329,23 @@ const CaptureSchema = z
     displays: z
       .union([z.const('main'), z.const('all')])
       .default('main')
-      .description('Record only the main display, or every display.'),
+      .description('Record only the main display, or every display. The video recorder records the main display only.'),
+    videoEnabled: z
+      .boolean()
+      .default(true)
+      .description('Record native video beside the JPEG frames. Needs capture enabled; falls back to JPEG-only on failure.'),
+    videoSegmentSeconds: z
+      .natural()
+      .min(10)
+      .max(600)
+      .default(60)
+      .description('Seconds per recorded video segment (10-600).'),
+    videoFps: z
+      .natural()
+      .min(1)
+      .max(15)
+      .default(2)
+      .description('Frames per second the recorder captures (1-15).'),
   })
   .default({});
 
@@ -594,6 +638,15 @@ export function resolveConfig(config: DayflowConfig = {}): ResolvedConfig {
     ),
     pauseApps: resolvePauseApps(captureInput.pauseApps),
     displays: resolveChoice(captureInput.displays, CAPTURE_DISPLAYS, 'main', 'capture.displays'),
+    videoEnabled: captureInput.videoEnabled ?? true,
+    videoSegmentSeconds: resolveInteger(
+      captureInput.videoSegmentSeconds,
+      60,
+      10,
+      600,
+      'capture.videoSegmentSeconds',
+    ),
+    videoFps: resolveInteger(captureInput.videoFps, 2, 1, 15, 'capture.videoFps'),
   };
 
   const databasePath = resolveDatabasePath(config.databasePath);

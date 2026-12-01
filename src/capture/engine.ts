@@ -9,7 +9,9 @@
  * never starts by itself: the plugin constructs it only when `capture.enabled`.
  *
  * A tick is skipped, without taking a frame, when capture is paused, the screen
- * is locked or asleep, or the day's frame cap is reached. A captured frame is
+ * is locked or asleep, the recorder has no frame to hand over (its privacy gate
+ * is closed, or a cold start has not produced one yet), or the day's frame cap
+ * is reached. A captured frame is
  * still skipped when the input has been idle, the frontmost app matches a pause
  * pattern, or the frame duplicates the last stored one (dHash Hamming distance,
  * or SHA-256 of the JPEG when the provider reports no hash). Only a frame that
@@ -34,6 +36,7 @@ import type { ResolvedConfig } from '../config.js';
 import { dayWindowContaining } from '../day.js';
 import { withJournal, withJournalWrite } from '../journal.js';
 import { defaultFramesDirectory } from '../paths.js';
+import { CaptureError } from './provider.js';
 import type { CaptureAppInfo, CaptureFrame, CaptureProvider, CaptureProviderState } from './provider.js';
 import {
   countScreenshotsForDay,
@@ -51,6 +54,7 @@ export type CaptureOutcome =
   | 'locked'
   | 'paused-app'
   | 'capped'
+  | 'no-frame'
   | 'error';
 
 /** What the loop and the panel show about the engine right now. */
@@ -393,11 +397,16 @@ export class CaptureEngine {
       return this.skip('capped', `the daily cap of ${cap} frames is already reached`);
     }
 
-    // 4. Capture; a provider failure is one bad tick, not a crash.
+    // 4. Capture; a provider failure is one bad tick, not a crash. The recorder
+    // provider reports "there is no frame right now" for its own privacy gate
+    // and for a cold start, which is a skip, not a failure.
     let frame: CaptureFrame;
     try {
       frame = await this.provider.capture();
     } catch (error) {
+      if (error instanceof CaptureError && error.code === 'no_frame') {
+        return this.skip('no-frame', 'the recorder has no frame to capture yet');
+      }
       return this.recordError('capture.failed', error);
     }
     const hash = frameHash(frame);

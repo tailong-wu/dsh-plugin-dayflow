@@ -111,8 +111,14 @@ export interface CaptureProviderOptions {
   timeoutMs?: number;
 }
 
-/** Stable failure codes for capture, kept apart from `DayflowError`. */
-export type CaptureErrorCode = 'permission_denied' | 'capture_failed' | 'helper_unavailable';
+/**
+ * Stable failure codes for capture, kept apart from `DayflowError`.
+ *
+ * `no_frame` is the recorder's "nothing to hand over right now": its privacy
+ * gate is closed or a cold start has not produced a frame yet. The engine
+ * records it as a skip, not an error.
+ */
+export type CaptureErrorCode = 'permission_denied' | 'capture_failed' | 'helper_unavailable' | 'no_frame';
 
 /** A capture failure a caller can branch on without matching message text. */
 export class CaptureError extends Error {
@@ -247,17 +253,19 @@ export function dhashFromGray9x8(gray: Uint8Array): string {
 }
 
 /**
- * The deployment target for the helper, or undefined to use the compiler default.
+ * The deployment target for an embedded Swift helper, or undefined for the
+ * compiler default.
  *
  * `CGWindowListCreateImage` is obsoleted in the macOS 15 SDK, which turns a
  * plain `swiftc` call on a modern Mac into a compile error even though the
  * symbol still works at runtime. Pinning the helper's deployment target to
- * macOS 14 keeps the call legal; a ScreenCaptureKit replacement is a later port.
- * Older machines compile with their own default target, where the API is only
- * deprecated and still accepted.
+ * macOS 14 keeps the call legal; the recorder helper uses the same target so
+ * both binaries carry one deployment contract. Older machines compile with
+ * their own default target, where that API is only deprecated and still
+ * accepted.
  * @returns a `swiftc -target` value, or undefined on older macOS.
  */
-function helperCompileTarget(): string | undefined {
+export function swiftCompileTarget(): string | undefined {
   const darwinMajor = Number.parseInt(release().split('.')[0] ?? '', 10);
   if (!Number.isFinite(darwinMajor) || darwinMajor < FIRST_DARWIN_WITH_OBSOLETE_WINDOW_IMAGE) {
     return undefined;
@@ -286,7 +294,7 @@ function toExitCode(error: Error | null): number {
 }
 
 /** The default runner: `execFile` behind a promise, never rejecting. */
-const defaultRunner: CaptureCommandRunner = (command, args, { timeoutMs }) =>
+export const defaultCaptureRunner: CaptureCommandRunner = (command, args, { timeoutMs }) =>
   new Promise((resolve) => {
     execFile(
       command,
@@ -676,7 +684,7 @@ export function createNativeCaptureProvider(
 ): NativeCaptureProvider {
   const screencapturePath = options.screencapturePath ?? DEFAULT_SCREENCAPTURE_PATH;
   const helperDirectory = options.helperDirectory ?? join(tmpdir(), 'dayflow-capture');
-  const run = options.run ?? defaultRunner;
+  const run = options.run ?? defaultCaptureRunner;
   const now = options.now ?? Date.now;
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const isMac = process.platform === 'darwin';
@@ -709,7 +717,7 @@ export function createNativeCaptureProvider(
       const sourcePath = join(helperDirectory, `helper-${randomSuffix()}.swift`);
       const builtPath = `${sourcePath}.bin`;
       const args = ['swiftc', '-O'];
-      const compileTarget = helperCompileTarget();
+      const compileTarget = swiftCompileTarget();
       if (compileTarget !== undefined) args.push('-target', compileTarget);
       args.push('-o', builtPath, sourcePath);
       try {

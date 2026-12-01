@@ -66,3 +66,16 @@ export function defaultJournalPath(home?: string): string {
 export function defaultFramesDirectory(journalPath: string): string {
   return join(dirname(journalPath), 'frames');
 }
+
+/**
+ * The plugin's own video directory: `<journal dir>/videos`.
+ *
+ * The recorder writes one directory per Dayflow day under it, holding segmented
+ * mp4 clips named `<startMs>-<endMs>.mp4`. Like the frames directory it sits
+ * beside the journal, so the journal, its frames, and its videos move together.
+ * @param journalPath - the plugin-owned journal file.
+ * @returns the videos directory that sits beside the journal.
+ */
+export function defaultVideosDirectory(journalPath: string): string {
+  return join(dirname(journalPath), 'videos');
+}

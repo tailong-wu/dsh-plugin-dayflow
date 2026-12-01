@@ -71,8 +71,11 @@ import type {
   PanelMigrationResult,
 } from './panel-contract.js';
 import { CaptureEngine } from './capture/engine.js';
+import { createRecorderCaptureProvider } from './capture/recorder.js';
+import type { RecorderCaptureProvider } from './capture/recorder.js';
 import { createNativeCaptureProvider } from './capture/provider.js';
-import type { NativeCaptureProvider } from './capture/provider.js';
+import type { CaptureProvider, NativeCaptureProvider } from './capture/provider.js';
+import { defaultVideosDirectory } from './paths.js';
 import { registerPrompt } from './prompt.js';
 import { buildPanelSettings, settingsWritable, writePanelSettings } from './settings.js';
 import { detectDayflow } from './setup.js';
@@ -423,17 +426,37 @@ export function apply(ctx: Context, config: DayflowConfig = {}): void {
   if (resolved.skills) {
     registerSkills(ctx, skillsDirectory());
   }
-  // One capture provider shared by the engine and the panel's permission probe.
-  // It is created lazily and only when capture is switched on, because the
-  // provider compiles a small macOS helper on first use.
+  // The native screenshot provider answers the panel's permission probe and is
+  // the recorder's fallback. It is created lazily and only when capture is
+  // switched on, because the provider compiles a small macOS helper on first use.
   let provider: NativeCaptureProvider | undefined;
   const captureProvider = (): NativeCaptureProvider =>
     (provider ??= createNativeCaptureProvider());
 
+  // The engine records video through a long-lived ScreenCaptureKit helper when
+  // the profile allows it (on by default): segmented mp4 clips beside the
+  // journal, and the same stream supplies the engine's JPEG frames. The
+  // provider falls back to the native provider by itself when the recorder
+  // cannot be compiled, spawned, or kept running.
+  let recorderProvider: RecorderCaptureProvider | undefined;
+  const engineProvider = (): CaptureProvider => {
+    if (resolved.capture.videoEnabled === false) return captureProvider();
+    recorderProvider ??= createRecorderCaptureProvider({
+      videosDirectory: defaultVideosDirectory(runtime.config.journalPath),
+      segmentSeconds: resolved.capture.videoSegmentSeconds,
+      fps: resolved.capture.videoFps,
+      idleSeconds: resolved.capture.idleSeconds,
+      pauseApps: resolved.capture.pauseApps,
+      nativeProvider: captureProvider(),
+    });
+    return recorderProvider;
+  };
+
   if (resolved.panel) {
     // Optional: only mounts where a Web connection service exists. The capture
-    // permission probe reuses the engine's provider; when the helper cannot
-    // answer the panel shows "unknown" rather than failing the route.
+    // permission probe uses the native provider (the recorder reuses it too);
+    // when the helper cannot answer the panel shows "unknown" rather than
+    // failing the route.
     const capturePermission = async (): Promise<PanelCapturePermission> => {
       if (!resolved.capture.enabled) return 'unknown';
       try {
@@ -513,11 +536,16 @@ export function apply(ctx: Context, config: DayflowConfig = {}): void {
     ctx.effect(() => {
       const engine = new CaptureEngine({
         journalPath: runtime.config.journalPath,
-        provider: captureProvider(),
+        provider: engineProvider(),
         config: resolved,
       });
       engine.start();
-      return () => engine.stop();
+      return () => {
+        engine.stop();
+        // The recorder is a child process: a reload must not leave a second
+        // one writing the same video directory.
+        void recorderProvider?.dispose();
+      };
     }, 'dayflow capture: engine');
   }
   registerPrompt(ctx);

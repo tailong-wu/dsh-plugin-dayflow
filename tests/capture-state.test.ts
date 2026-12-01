@@ -438,6 +438,9 @@ test('capture, analysis, and automation default to safe values', () => {
     retentionCheckMinutes: 60,
     pauseApps: [],
     displays: 'main',
+    videoEnabled: true,
+    videoSegmentSeconds: 60,
+    videoFps: 2,
   });
   assert.deepEqual(resolved.analysis, {
     enabled: true,

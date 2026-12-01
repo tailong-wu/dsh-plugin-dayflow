@@ -29,6 +29,7 @@ import { resolveAnalysisModels } from '../src/analyse/models.js';
 import { Config, resolveConfig } from '../src/config.js';
 import type { DayflowConfig } from '../src/config.js';
 import { DayflowError } from '../src/errors.js';
+import { defaultVideosDirectory } from '../src/paths.js';
 
 /** Force a value past the compiler so the runtime validator is what fails. */
 function invalidConfig(value: unknown): never {
@@ -361,4 +362,57 @@ test('presence is a read-only existence check, not a database open', () => {
   const databasePath = sourceDatabase('not-a-database', true);
   const resolved = resolveConfig({ databasePath, capture: { enabled: true } });
   assert.equal(resolved.source, 'dayflow');
+});
+
+// ---------------------------------------------------------------------------
+// Native video: defaults, bounds, and the videos directory
+// ---------------------------------------------------------------------------
+
+test('native video defaults to on, 60-second segments, and 2 fps', () => {
+  const resolved = resolveConfig({});
+  assert.equal(resolved.capture.videoEnabled, true, 'video is recorded unless the profile turns it off');
+  assert.equal(resolved.capture.videoSegmentSeconds, 60);
+  assert.equal(resolved.capture.videoFps, 2);
+
+  // The loader schema carries the same defaults, so a written block and an
+  // absent one resolve identically.
+  const parsed = Config({}) as DayflowConfig;
+  assert.deepEqual(parsed.capture, resolved.capture);
+});
+
+test('native video settings resolve explicit values and can be switched off', () => {
+  const resolved = resolveConfig({
+    capture: { videoEnabled: false, videoSegmentSeconds: 15, videoFps: 5 },
+  });
+  assert.equal(resolved.capture.videoEnabled, false);
+  assert.equal(resolved.capture.videoSegmentSeconds, 15);
+  assert.equal(resolved.capture.videoFps, 5);
+});
+
+test('native video settings reject out-of-range values instead of clamping', () => {
+  const invalid = [
+    { label: 'segment seconds below 10', value: { capture: { videoSegmentSeconds: 9 } }, pattern: /videoSegmentSeconds/ },
+    {
+      label: 'segment seconds above 600',
+      value: { capture: { videoSegmentSeconds: 601 } },
+      pattern: /videoSegmentSeconds/,
+    },
+    {
+      label: 'segment seconds not whole',
+      value: { capture: { videoSegmentSeconds: 30.5 } },
+      pattern: /videoSegmentSeconds/,
+    },
+    { label: 'fps below 1', value: { capture: { videoFps: 0 } }, pattern: /videoFps/ },
+    { label: 'fps above 15', value: { capture: { videoFps: 16 } }, pattern: /videoFps/ },
+  ] as const;
+  for (const entry of invalid) {
+    assert.throws(() => resolveConfig(invalidConfig(entry.value)), invalidInput(entry.pattern), entry.label);
+  }
+});
+
+test('the videos directory sits beside the journal, like the frames directory', () => {
+  const journalPath = join(tmpdir(), 'dsh-dayflow-videos-test', 'journal.sqlite');
+  assert.equal(defaultVideosDirectory(journalPath), join(tmpdir(), 'dsh-dayflow-videos-test', 'videos'));
+  // The journal directory, not the journal file, is the parent.
+  assert.equal(defaultVideosDirectory('/data/dayflow/journal.sqlite'), '/data/dayflow/videos');
 });
