@@ -17,10 +17,10 @@ cloud analysis.
 
 ![The Dayflow panel in the dsh Web GUI: a month calendar of segmented rings, the week's swim lanes, and one day in full](docs/demo.en.gif)
 
-> **Status:** `v0.13.0` is tagged in this repository and is the latest GitHub
+> **Status:** `v0.14.0` is tagged in this repository and is the latest GitHub
 > Release; the npm registry still answers `404`, so nothing is published — D7
 > authorises a publish, but it is a separate, owner-confirmed step after a tag.
-> The release is the **quick-look cut**: on top of `v0.12.0`'s panel entries (day-goal editing, the **Settings** view, per-card review/edit/delete, and lazy frame storage management), `v0.13.0` adds **Quick look** — the play button on a day card replays that card's local media (an imported Dayflow card's recorded clips, or a native card's captured frames) in a panel dialog, read-only and without adding a tab or a view. `v0.11.2` remains the install-ready migration/permission baseline. `v0.11.0` folded the 0.10.0 cloud analysis
+> The release is the **native-video cut**: on top of `v0.13.0`'s **Quick look** and `v0.12.0`'s panel entries, `v0.14.0` makes the plugin record its own continuous screen video (ScreenCaptureKit + AVAssetWriter, segmented mp4, main display) and draws the analysis JPEGs from the same stream; the privacy gates (pause, idle, lock/sleep, paused apps) live in the Swift helper, videos are local-only and never analysed, and **Quick look** replays them for native cards. A capture-enabled profile starts recording after upgrading unless `capture.videoEnabled: false`. `v0.11.2` remains the install-ready migration/permission baseline. `v0.11.0` folded the 0.10.0 cloud analysis
 > work (the optional named `analysis.models` list, D2's A baseline) into the
 > cutover mechanics, and `v0.11.1` adds the two first-run fixes and the
 > existing-Dayflow **migration onboarding**. A capture-enabled profile with no
@@ -31,7 +31,15 @@ cloud analysis.
 > the same card. `v0.13.0` adds the **Quick look** overlay: the play button on any
 > day card replays the clips Dayflow recorded for it, or the plugin's own native
 > frames, read-only from this Mac.
-> **28 unique host Fetch routes** (29 method entries), text-only, with capture and consent
+> `v0.14.0` adds **native-video recording**:
+> a capture-enabled profile now records its own segmented mp4 of the main
+> display (a lazily compiled ScreenCaptureKit/AVAssetWriter Swift helper), takes
+> the analysis frames from the same stream, applies the same pause/idle/lock/
+> paused-app gate inside the helper, and plays, counts, and cleans the
+> recordings in **Quick look** and **Storage**; `capture.videoEnabled: false`
+> keeps the frames-only path, and video stays local and is never analysed.
+> **28 unique host Fetch routes** (29 method entries), **853 tests**, text-only,
+> with capture and consent
 > still off until the user clicks. Image admission (D11) remains open; the
 > real-week validation and `1.0.0` follow.
 > Install from a checkout; see [CHANGELOG.md](CHANGELOG.md) and
@@ -59,17 +67,20 @@ stayed. That is the whole dataset.
 - **8 skills**: `dayflow`, `onboarding`, `standup`, `weekly-review`, `review-queue`, `long-task`, `memory`,
   and `reflection`.
 - **An optional Web panel**: month segmented rings, week swim lanes, a day view, a **Journal insights**
-  view, and a fourth **Settings** view that edits the plugin's own source, capture, analysis, automation, and
-  panel switches in place — no profile edit, and no new header button or tab. One header button, one tab,
+  view, and a fourth **Settings** view that edits the plugin's own source, capture (including the 0.14.0
+  Video sub-block), analysis, automation, and panel switches in place — no profile edit, and no new header
+  button or tab. One header button, one tab,
   and 28 host Fetch routes (29 method entries). The day view also reviews its cards in place: an inline
   title/category edit and an inline-confirmed delete, native on the owned journal and bridged with the
   app's **Allow edits** gate on a Dayflow profile. Every card also carries a **Quick look** play button that
-  replays the card's imported recording clips or its native captured frames, read-only and loaded only when
-  opened. The month and week views also mark the user's
+  replays the card's own local video — the plugin's native recording first on an owned profile, the app's
+  imported clips on a Dayflow profile — and falls back to the captured frames, read-only and loaded only
+  when opened. The month and week views also mark the user's
   own day goal and review ratings, read-only and drawn from the same records the day view shows, with no
   extra request or route. Review items are decided and task sessions linked or unlinked in the panel, with no
-  agent turn. A lazy **Storage** block in the insights view reports the plugin's own frames on disk and
-  their retention, and can delete frames older than retention or all frames behind an inline confirmation —
+  agent turn. A lazy **Storage** block in the insights view reports the plugin's own frames and native
+  recordings on disk and their retention, and can delete each root older than retention or entirely behind
+  an inline confirmation —
   without removing the journal's cards and observations or touching the Dayflow app's recordings.
   Details → [docs/PANEL.md](docs/PANEL.md).
 - **Quick capture**: three slash commands (`/dayflow-task`, `/dayflow-remember`, `/dayflow-reflect`), inline
@@ -89,7 +100,12 @@ stayed. That is the whole dataset.
   section below), and 0.8.4 is the release close: documentation, test, and release-trail work only — no plugin
   source, schema, route, configuration, or default change. All of it is mounted with the analysis stack and
   gated by `analysis.consent` and an explicit effective provider/model pair — the legacy
-  `analysis.provider`/`analysis.model`, or the entry `analysis.models` selects (0.10.0, in progress) →
+  `analysis.provider`/`analysis.model`, or the entry `analysis.models` selects (0.10.0, in progress).
+  0.14.0 (working tree) turns capture into a **recorder**: one ScreenCaptureKit stream records segmented
+  H.264 mp4 of the main display and supplies the JPEG frames analysis stores, the privacy gate runs inside
+  the Swift helper, recordings are retained by `capture.videoKeepDays` and cleaned in Storage, and Quick
+  look plays them first on an owned profile. Video is local and never analysed; `capture.videoEnabled: false`
+  keeps the frames-only path →
   [docs/NATIVE_CAPTURE.md](docs/NATIVE_CAPTURE.md).
 - **Zero runtime dependencies** beyond `dsh`: SQLite comes from `node:sqlite`; Dayflow edits use the
   app's local Unix socket, while the owned journal has its own SQLite file.
@@ -122,7 +138,7 @@ which would need that attachment service, stays deferred while D11 is open.
 ## Install
 
 Nothing is on the npm registry yet — the package name answers `404` — though the line is tagged in
-this repository through `v0.13.0` (`v0.8.0`, `v0.8.1`, `v0.8.4`, `v0.9.0`, `v0.9.1`, `v0.9.2`, `v0.11.0`, `v0.11.1`, `v0.11.2`, `v0.12.0`, `v0.13.0`; the full
+this repository through `v0.14.0` (`v0.8.0`, `v0.8.1`, `v0.8.4`, `v0.9.0`, `v0.9.1`, `v0.9.2`, `v0.11.0`, `v0.11.1`, `v0.11.2`, `v0.12.0`, `v0.13.0`, `v0.14.0`; the full
 trail is in [CHANGELOG.md](CHANGELOG.md)). Install from a checkout: that builds the
 development line described here. After the owner authorises an npm release (D7), run
 `dsh plugin --profile web add dsh-plugin-dayflow`.
@@ -190,17 +206,21 @@ switch its entry point off entirely.
   probe, icons, and the settings read/save, plus the three inline adds, the history scan and
   link, the review decision and task-session attach/detach, capture status, pause and the
   first-run enable, the day-goal write, the card update/delete write, the lazy storage read
-  and its confirmed frame cleanup, the analysis and automation status lines, and the card
-  media read and its byte route. The panel
+  and its confirmed media cleanup (frames, recordings, or both), the analysis and automation
+  status lines, and the card
+  media read and its byte route (whose additive `native_video` kind serves the plugin's own
+  recording). The panel
   never touches the database itself; `/api/dayflow/settings` is the one path carrying both a
   `GET` and a `POST`, so the set is 28 unique paths and 29 method entries.
 - **A day's state is never faked.** A day with no captures draws a faint dotted track, a
   captured day with nothing to show draws a plain track, queued analysis pulses amber, and
   a recorded day draws its arcs; missing data is not zero activity.
 - **Quick look** replays a single card without leaving the day: the play button on every
-  card opens a dialog that walks the clips Dayflow recorded for that card's time range (in
-  order, with previous/next and a `1 / 3` caption) or steps a one-second slideshow through
-  the plugin's own captured frames. The media is read only when the dialog opens, served
+  card opens a dialog that walks the card's own local video in order (with previous/next and
+  a `1 / 3` caption) — the plugin's native recording first on an owned profile, the clips
+  Dayflow recorded on a Dayflow profile — and steps a one-second slideshow through the
+  plugin's own captured frames when no clip overlaps the card. The media is read only when
+  the dialog opens, served
   from this Mac, and never written, moved, or uploaded; a card with no servable media says
   so instead of guessing. Escape, the close button, or a backdrop press closes it.
 - **Journal insights** is the third view: active long tasks with progress and stalled
@@ -213,7 +233,8 @@ switch its entry point off entirely.
   week close, and weekly lint, each with its status, attempts, and error: all read-only,
   and still one tab, one header button, and 28 host Fetch routes.
 - **Settings** is the fourth view, next to the other three in the same switch. It edits the
-  plugin's own configuration — the source, the capture block, analysis (consent, the
+  plugin's own configuration — the source, the capture block (including the Video sub-block:
+  record on/off, segment length, fps, and video retention), analysis (consent, the
   provider/model pair or the named `analysis.models` list, the window and daily budgets),
   automation, and the five panel switches — and saves through the host's config editor, so
   a profile no longer needs a hand edit for a shipped switch. Saving restarts the plugin and
@@ -318,6 +339,21 @@ consent gate and ledger, and the analysis status line plus `GET /api/dayflow/ana
 model — the entry's label, or the effective provider/model — read-only. Provider routes and their credentials
 live in the host profile, never in this plugin → [docs/PROVIDERS.md](docs/PROVIDERS.md).
 
+0.14.0 adds the **native video recorder** to that chain, still text-only. With capture on
+and `capture.videoEnabled` at its default `true`, a long-lived ScreenCaptureKit +
+AVAssetWriter Swift helper (compiled lazily, cached by source digest) records the main
+display into segmented H.264 mp4 under `$DSH_HOME/dayflow/videos/<day>/` and supplies the
+JPEG frames the engine stores from the same stream, so a capture tick no longer spawns a
+separate screenshot process. The privacy gate — pause, idle, locked/asleep screen, and
+`capture.pauseApps` — runs **inside the helper** once a second: a gated span finalizes the
+open segment and writes no frame or video, the panel's pause reaches it as SIGUSR1/SIGUSR2,
+and a helper that cannot compile, spawn, or stay alive falls back to the shipped
+frames-only provider. Video is never analysed and never uploaded; `capture.videoKeepDays`
+(default 7, `0` disables) retains it, and Quick look plays it first on an owned profile.
+Four keys are involved: `videoEnabled`, `videoSegmentSeconds` (10–600, default 60),
+`videoFps` (1–15, default 2), and `videoKeepDays` (0–90, default 7). A profile that already
+had capture on records video after this upgrade unless it sets `videoEnabled: false`.
+
 Verify it locally without touching real data:
 
 ```sh
@@ -346,7 +382,9 @@ Set these under the plugin's row in a profile patch, or edit the shipped default
     allowInstall: false  # register dayflow_install_dayflow (changes this Mac)
     searchLimit: 50      # max matches per dayflow_search (1-200)
     capture:
-      enabled: false     # native capture engine, off by default
+      enabled: false          # native capture engine, off by default
+      videoEnabled: true      # 0.14.0: record mp4 when capture is on (default)
+      # videoSegmentSeconds: 60, videoFps: 2, videoKeepDays: 7 are the other defaults
     analysis:
       consent: cloud     # default none: nothing calls a model without it
       models:            # optional; absent/empty = legacy provider/model pair
@@ -378,9 +416,13 @@ route and credential setup is in [docs/PROVIDERS.md](docs/PROVIDERS.md).
 - Native capture is off by default and writes frames only to `$DSH_HOME/dayflow/frames/`
   (directory `0700`, file `0600`) with retention enforced; analysis only ticks while capture and
   analysis are both enabled, and no frame is sent away without the `cloud` consent plus a configured
-  provider and model (the legacy pair, or the `analysis.models` entry that is active).
-- The panel's **Quick look** media stays local: it streams the Dayflow app's recording clips
-  and the plugin's own frames from this Mac's disk to the panel, serves them read-only, and
+  provider and model (the legacy pair, or the `analysis.models` entry that is active). With
+  `capture.videoEnabled` on (the default when capture is on), the plugin also writes segmented mp4
+  under `$DSH_HOME/dayflow/videos/` — local-only, never analysed and never uploaded, with its own
+  `capture.videoKeepDays` retention, and `videoEnabled: false` keeps the frames-only path.
+- The panel's **Quick look** media stays local: it streams the Dayflow app's recording clips,
+  the plugin's own native recording segments, and its frames from this Mac's disk to the panel,
+  serves them read-only, and
   never uploads a video or puts media bytes in a model call.
 - The panel's favicon fetch is the only outbound request: one `favicon.ico` per domain, no
   cookies or referrer, loopback and bare-IP names refused, and `icons: false` stops it.
@@ -390,7 +432,7 @@ route and credential setup is in [docs/PROVIDERS.md](docs/PROVIDERS.md).
 ```sh
 npm install
 npm run build                # TypeScript → lib/, plus the client bundle
-npm test                     # build, type-check, and run the 799-test suite
+npm test                     # build, type-check, and run the 853-test suite
 npm run typecheck            # type-check sources and tests together
 npm run smoke                # read this Mac's real Dayflow database
 npm run native:smoke         # capture provider only; writes nothing

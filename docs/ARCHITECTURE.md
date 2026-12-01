@@ -107,6 +107,35 @@ dsh  ──tools──▶  dsh-plugin-dayflow  ──read──▶  chunks.sqlit
   `last_sweep_at`. The status payload gains the additive
   `tokenBudgetExhausted`, and the panel's analysis line turns amber (state
   "Daily token budget reached") while the day's token budget is spent.
+- **Native video recording (0.14.0).** `src/capture/recorder-source.ts` embeds
+  one Swift helper and `src/capture/recorder.ts` is its Node half. The helper is
+  compiled lazily with `swiftc` into a private temp directory (cached by source
+  digest, like the shipped screenshot helper), runs as one long-lived child
+  process, and owns a single `SCStream` of the main display at its point size.
+  Its samples go two places: an `AVAssetWriter` H.264 mp4 that is rolled into
+  segments (`<journal dir>/videos/<day>/<startMs>-<endMs>.mp4`, hidden and
+  renamed into place only when the writer completes) and the JPEG candidates
+  the capture engine stores (a `frame` event carries the temp path, epoch-ms
+  capture instant, size, and 9×8 dHash; the provider keeps at most four queued,
+  reads one per `capture()` and deletes it). The engine writes the canonical
+  frame and `screenshots` row exactly as before, so the analysis pipeline is
+  unchanged. The privacy gate — user pause, idle, locked screen / sleeping
+  display, `capture.pauseApps` — runs **inside the helper once a second**, next
+  to the writer, so a gated span writes no frame and no video; the panel's
+  pause route reaches it as SIGUSR1 (resume SIGUSR2) through the engine's
+  `pause()`/`resume()`, and the provider sends a signal only after the helper's
+  first stdout line proves the handlers are installed. When the helper cannot
+  be compiled, spawned, or kept alive the provider answers from the shipped
+  `createNativeCaptureProvider()` (frames only), and a tick with no frame is a
+  `no_frame` skip rather than an error. The engine's retention sweep also walks
+  the videos tree and deletes finalized segments older than
+  `capture.videoKeepDays` (default 7, 0 disables) plus hidden temporaries a
+  crash left over an hour old, aging a segment by its file-name start; the
+  frame rule and the video rule are independent. `src/index.ts` mounts the
+  recorder only when capture is on and `capture.videoEnabled` is not `false`,
+  keeps the shipped provider for the permission probe, and disposes the child
+  on teardown. No journal row, table, or schema change: the segment range is
+  file-name data.
 - **Frame storage and cleanup (0.12.3).** `src/storage.ts` owns the read model
   behind the panel's **Storage** block and the one irreversible write it
   offers. The read walks `<journal dir>/frames` — the single path
@@ -117,12 +146,19 @@ dsh  ──tools──▶  dsh-plugin-dayflow  ──read──▶  chunks.sqlit
   journal's native screenshot row (`source_id = 'native'`, imported rows
   excluded) when one exists, or from the file's own mtime otherwise; today's
   count and the last sweep come from the same capture-state helpers the panel's
-  capture line uses.
-  A missing frames directory or journal reads as zeros and creates neither, and
-  a Dayflow profile reports an empty journal side without opening either
-  database. The prune deletes files older than `max(capture.keepFramesDays, 1)`
+  capture line uses. Since 0.14.0 it also walks
+  `<journal dir>/videos` (`defaultVideosDirectory`, the recorder's output),
+  counts only finalized `<startMs>-<endMs>.mp4` segments, reports their bytes,
+  day directories, and oldest/newest start, and exposes `video_keep_days` in the
+  retention block. A missing root or journal reads as zeros and creates
+  neither, and a Dayflow profile reports an empty journal side without opening
+  either database. The prune deletes files older than
+  `max(capture.keepFramesDays, 1)`
   days — the capture engine's own floor, so the current day's evidence is never
-  a candidate — or every file. It refuses anything outside the frames directory
+  a candidate — or every file, and the same rules now apply per root:
+  `target: 'frames'` (the default, exactly the shipped behavior),
+  `'videos'` (finalized segments only, no journal row), or `'all'` (both in one
+  confirmed request). It refuses anything outside the targeted directory
   both by its lexical path and by its real path, so a symlinked ancestor cannot
   redirect it; skips symlinked entries in the walk; deletes files before the
   day directories they emptied (deepest first); tolerates already-missing files,
@@ -132,34 +168,48 @@ dsh  ──tools──▶  dsh-plugin-dayflow  ──read──▶  chunks.sqlit
   only the plugin-owned journal and never opens the Dayflow app's database or
   recordings; the change needs no schema migration. The panel exposes it as the
   lazy `GET /api/dayflow/storage` (never a mount-time probe) and
-  `POST /api/dayflow/storage/prune` (`mode: 'retention' | 'all'` plus
-  `confirm: true`).
-- **Card quick look (0.13.0).** `src/card-media.ts` builds one day card's
+  `POST /api/dayflow/storage/prune` (`mode: 'retention' | 'all'`, a `target`,
+  and `confirm: true`).
+- **Card quick look (0.13.0, native video 0.14.0).** `src/card-media.ts` builds
+  one day card's
   quick-look answer and `src/media.ts` serves the bytes; both are reads. The
   builder opens the active backend read-only (the Dayflow database or the owned
   journal), reads one `timeline_cards` row by record ID and the distinct
   `screenshots` files whose `captured_at` falls inside its `[start_ts, end_ts]`,
   and classifies each file by the directory it resolves into:
   `defaultRecordingsDirectory()` (`src/paths.ts`) — the Dayflow app's
-  `~/Library/Application Support/Dayflow/recordings` — accepts `.mp4` as a
-  **video** segment, and the plugin's `defaultFramesDirectory(journalPath)`
-  accepts `.jpg`/`.jpeg`/`.png` as a **frame** segment. A media directory that
+  `~/Library/Application Support/Dayflow/recordings` — accepts `.mp4` as an
+  imported **video** segment, and the plugin's
+  `defaultFramesDirectory(journalPath)`
+  accepts `.jpg`/`.jpeg`/`.png` as a **frame** segment. Since 0.14.0 it also
+  lists the finalized segments under `defaultVideosDirectory(journalPath)` and
+  keeps those whose half-open `[startMs, endMs]` range overlaps the card, so the
+  plugin's own recording is a third, source-tagged (`source: 'native'`) video
+  candidate. A media directory that
   is missing, a file that no longer exists, a non-media suffix, and a real path
   outside its directory are skipped, so one stale row cannot fail the card.
   Video wins when any clip overlaps the card, otherwise frames, otherwise the
-  answer is `kind: 'none'`; only the winning class is returned, in capture
+  answer is `kind: 'none'`; within video an **owned** profile prefers the native
+  segments and falls back to the app's clips, a **Dayflow** profile prefers the
+  app's clips and falls back to native, and one answer never mixes sources. Only
+  the winning class is returned, in capture
   order. `GET /api/dayflow/card/media?record_id=N` exposes that answer. The
-  bytes route, `GET /api/dayflow/media?kind=video|frame&path=<relative>`, is
+  bytes route, `GET /api/dayflow/media?kind=video|frame|native_video&path=<relative>`,
+  is
   contained twice — lexically and by resolved real path, so a `..`, an absolute
   path, or a symlink pointing out of the directory is refused — and streams one
   file: `200` with the media type for a plain read, `206` with `Content-Range`
   for a `Range` request, and a `no-store` cache policy on every answer (a file
-  answer is also `private`).
+  answer is also `private`). The additive `kind=native_video` reads the
+  plugin's own recordings root; the shipped `video` and `frame` meanings are
+  unchanged.
   The client half is `src/client/quick-look.tsx`, a lazily fetched overlay that
   plays the card's clips in order or steps a one-second frame slideshow; it
   contributes no write, database open, or model call, and adds no schema change,
-  configuration key, or entry point. The Dayflow app's recordings are read-only
-  here: the plugin never moves, manages, or deletes one, and no media is
+  configuration key, or entry point. Both media sources are read-only
+  here: the plugin never moves, manages, or deletes the app's recordings, its
+  own recording deletion goes only through the Storage block's confirmed
+  cleanup, and no media is
   uploaded for analysis.
 - **Categories** live in the app's preferences
   (`teleportlabs.com.Dayflow`, key `colorCategories`), not in SQLite. They are
@@ -224,6 +274,12 @@ above.
 src/
   index.ts        plugin entry: name, inject, Config, apply()
   config.ts       schema + validation
+  capture/        the native capture engine and its providers (0.14.0 adds the recorder)
+    engine.ts     interval schedule, gates, dedupe, the journal frame write, frame + video retention sweep
+    provider.ts   shipped screenshot/ScreenCaptureKit provider: permission, frames, state, recorder fallback
+    recorder.ts   recorder provider: lazy Swift compile/spawn, frame hand-off queue, pause/resume signals, fallback
+    recorder-source.ts  the embedded Swift ScreenCaptureKit/AVAssetWriter helper source
+    state.ts      capture_state read/write: pause flag, last frame, last sweep, day counters
   analyse/        text-only frame analysis (0.7.1 foundation, 0.7.2 worker, 0.8.0 ledger gates)
     jobs.ts       analysis_jobs state machine, attempts cap, per-day call/token totals the gates read
     skips.ts      the pure skip-replay policy (TRANSIENT_SKIP_REASONS) and the bounded today/yesterday requeue pass
@@ -262,14 +318,14 @@ src/
   icons.ts        favicon fetch, cache, and the icon route's data
   setup.ts        read-only detection of the Dayflow install
   errors.ts       the stable failure codes
-  paths.ts        Dayflow's database/socket, the app's read-only recordings directory, the plugin's own paths, and the shared frames directory
-  card-media.ts   one card's quick-look read: card row + screenshot rows → video/frame segments, read-only
-  media.ts        read-only media serving: directory containment, Range 206, media types, no-store
+  paths.ts        Dayflow's database/socket and read-only recordings directory; the plugin's own journal, frames, and videos paths
+  card-media.ts   one card's quick-look read: card row + screenshot rows + native video segments → video/frame, read-only
+  media.ts        read-only media serving for video (app), native_video (plugin), and frame: containment, Range 206, media types, no-store
   activities.ts   card review/edit native store: update in place, soft delete with import markers
   panel.ts        the host Fetch routes behind the Web panel (reads, adds, decisions, card review, settings, media, status lines)
   panel-contract.ts  the wire payloads shared by host and browser
   settings.ts     the Settings view's host half: resolved snapshot, patch validation, one configEditor merge
-  storage.ts      the panel's frame-storage read model and its guarded prune: owned frames only, containment checks, rows kept
+  storage.ts      the panel's media-storage read model (frames + native video) and its guarded per-target prune: owned roots only, containment checks, frame rows kept
   tools/read.ts   the twelve read tools
   tools/import.ts the journal_import tool
   tools/setup.ts  the conditional dayflow_install_dayflow tool
@@ -330,16 +386,27 @@ is what the modules and tests above describe:
   emitted declaration stays portable. No behaviour, default, schema, route,
   command, tool, skill, peer-range, or runtime-dependency change; the package
   version is the only other `package.json` change.
+- `0.14.0` (in the working tree, **untagged**) — native video recording: the
+  ScreenCaptureKit/AVAssetWriter recorder helper and its provider, the JPEG
+  frames drawn from the same stream, the Swift-side privacy gate and the
+  pause/resume signal channel, the four `capture.video*` keys (on by default
+  while capture is on), the engine's video retention sweep, the `videos` block
+  and `frames | videos | all` target in the storage read/prune, and the
+  native-first quick look. It keeps schema **v10**, the **28 / 29** route
+  inventory, and the **5 / 23 / 8** commands/tools/skills, and every analysis
+  call stays text-only.
 
 Every 0.8.x and 0.9.x release is text-only and adds no host peer or runtime
-dependency. The later lines are recorded in [ROADMAP.md](ROADMAP.md) and
-[PATCH_PLAN_0.12.md](PATCH_PLAN_0.12.md): the 0.10.0 scope folded into
+dependency. The later lines are recorded in [ROADMAP.md](ROADMAP.md),
+[PATCH_PLAN_0.12.md](PATCH_PLAN_0.12.md), and
+[PATCH_PLAN_0.14.md](PATCH_PLAN_0.14.md): the 0.10.0 scope folded into
 `v0.11.0` (never tagged on its own), the install-and-replace line ran `v0.11.0`
 (23rd), `v0.11.1` (24th), and `v0.11.2` (25th), the panel-entry line closed
 at **`v0.12.0`** (26th, cut 2026-11-30), and the Quick look line cut
-**`v0.13.0`** (27th, cut 2026-12-01, Latest). The owner's real week runs on the
-**`v0.13.0`** tree and precedes `1.0.0`, planned as the 28th tag (29th if a
-blocking finding forces `v0.13.1`).
+**`v0.13.0`** (27th, cut 2026-12-01, Latest). The native-video work is on the
+untagged `0.14.0` tree; the owner's real-capture week runs on it and precedes
+`1.0.0`, planned as the 29th tag (30th if a blocking finding forces
+`v0.14.1`).
 
 At the `v0.9.2` tag the tree ran **557** tests, served **18** host Fetch routes
 (nine `GET` and nine `POST`), registered **5** slash commands and **23** tools
@@ -348,7 +415,8 @@ The `v0.12.0` tag ran **757** tests over **26** unique host Fetch paths and
 **27** method entries (eleven `GET` and sixteen `POST`); the **`v0.13.0`** tag
 runs **799** tests over **28** unique paths and **29** method entries (thirteen
 `GET` and sixteen `POST`), with the same **5** commands / **23** tools / **8**
-skills and schema **v10**. Nothing
+skills and schema **v10**. The untagged **`0.14.0`** tree runs **853** tests
+over the same **28 / 29** routes and a **175**-file package, and nothing
 is on the npm registry: the line is tagged in the repository and the registry
 answers 404 (no publish authorization, owner decision D7).
 
@@ -357,7 +425,7 @@ answers 404 (no publish authorization, owner decision D7).
 ```sh
 npm install
 npm run build       # TypeScript → lib/, with .d.ts files
-npm test            # 799 tests (757 at the v0.12.0 tag, 557 at v0.9.2): boundaries, SQL, adapters, import, review queue, long tasks, memory, reflections, context injection, panel, card review, settings view, frame storage and prune, card media and quick look, history scan, native capture, cutover rehearsal, bundle
+npm test            # 853 tests (799 at the v0.13.0 tag, 757 at the v0.12.0 tag, 557 at v0.9.2): boundaries, SQL, adapters, import, review queue, long tasks, memory, reflections, context injection, panel, card review, settings view, media storage and prune (frames + video), card media and quick look, the recorder and video sweep, history scan, native capture, cutover rehearsal, bundle
 npm run typecheck   # type-check sources and tests together
 npm run smoke       # read this Mac's real Dayflow database (needs real data)
 npm run check:package  # assert the tarball ships lib/ and skills/ and no src/, tests/, or sourcemaps

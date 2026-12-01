@@ -17,15 +17,20 @@
 
 ![dsh Web GUI 中的 Dayflow 面板：月历圆环、带悬停卡片的周泳道，以及展开的一天](docs/demo.zh.gif)
 
-> **状态：** `v0.13.0` 已在仓库打 tag，是当前最新的 GitHub Release；npm registry 仍然返回 `404`，
-> 即尚未发布——D7 已授权发布，但它是 tag 之后单独执行、需 owner 确认版本的一步。`v0.13.0` 在
+> **状态：** `v0.14.0` 已在仓库打 tag，是当前最新的 GitHub Release；npm registry 仍然返回 `404`，
+> 即尚未发布——D7 已授权发布，但它是 tag 之后单独执行、需 owner 确认版本的一步。`v0.14.0` 在
 > install-ready 的 `v0.11.2` 之上补全面板入口：目标设定、**Settings** 设置视图（直接改 profile）、逐卡片审核/编辑/删除、以及延迟加载的帧存储管理与确认清理；这些在 owned 后端全部原生工作，Dayflow app 可选。`v0.11.0` 把 0.10.0 的 cloud analysis（可选具名
 > `analysis.models` 列表，D2 的 A 基线）折叠进 cutover 机制，`v0.11.1`/`v0.11.2` 增加 first-run
 > 两键设置、权限感知提示与现有 Dayflow 用户的一键迁移（导入历史、切换 owned、开启 capture）。
 > capture 已启用且没有 Dayflow 数据库时 source 自动为 `owned`；面板显示 backend 与 first-run
-> 状态；迁移与分析动作均可一键完成。工作树还带着尚未发布的 **0.13.0 Quick look（快速回看）**：
+> 状态；迁移与分析动作均可一键完成。`v0.13.0` 带来了 **Quick look（快速回看）**：
 > 任意日卡片上的播放按钮可以回看 Dayflow 为该时段录下的片段，或插件原生采集的帧，全部只读、
-> 只从本机读取。**28 条 host Fetch 路由**（29 个方法条目）、text-only；在你点击前 capture 与
+> 只从本机读取。`v0.14.0` 增加**原生视频录制**：已开启 capture 的 profile
+> 现在会把主屏录成分段 mp4（懒编译的 ScreenCaptureKit/AVAssetWriter Swift helper），分析用的
+> 帧也来自同一条流；暂停/空闲/锁屏/暂停应用的隐私门禁在 helper 内执行，录下的片段可在
+> **Quick look** 播放、在 **Storage** 统计与清理；`capture.videoEnabled: false` 可保留纯帧路径。
+> 视频只留在本机，绝不参与分析。**28 条 host Fetch 路由**（29 个方法条目）、**853 个测试**、
+> text-only；在你点击前 capture 与
 > consent 仍关闭。图像 admit（D11）仍 open；真实一周验证与 `1.0.0` 随后。请从源码 checkout
 > 安装；详见 [CHANGELOG.md](CHANGELOG.md) 与 [docs/ROADMAP.md](docs/ROADMAP.md)。
 
@@ -46,14 +51,16 @@ Dayflow 只看屏幕：前台是哪个应用或网站、上面有什么、持续
   `journal_memory`、`journal_reflection` 和 6 个编辑工具。全表 → [docs/TOOLS.md](docs/TOOLS.md)。
 - **8 个技能**：`dayflow`、`onboarding`、`standup`、`weekly-review`、`review-queue`、`long-task`、`memory`、`reflection`。
 - **可选 Web 面板**：月历分段圆环、周泳道、日视图、**Journal insights（洞察）** 视图，以及第四个
-  **Settings（设置）** 视图——在面板里直接改插件自己的 source、capture、analysis、automation 与 panel
+  **Settings（设置）** 视图——在面板里直接改插件自己的 source、capture（含 0.14.0 的 Video 子区）、
+  analysis、automation 与 panel
   开关，不需要手改 profile，也不新增头部按钮或标签页；仍然只有一个头部按钮、一个标签页和 28 条 host Fetch
   路由（29 个方法条目）。日视图还能就地审阅卡片：内联修改标题/分类、内联确认后删除；owned 日志上是原生写入，
   Dayflow 后端仍受应用自己的 **Allow edits** 开关限制。每张卡片还带一个 **Quick look（快速回看）** 播放按钮：
-  回看该卡片对应时段的导入录像片段，或插件原生采集的帧；只读，且只在打开时才读取。
+  回看该卡片自己的本机视频——owned profile 优先播放插件原生录像，Dayflow profile 优先播放导入录像——
+  没有视频时回退到插件采集的帧；只读，且只在打开时才读取。
   月视图与周泳道也会标出用户自己设置的当日目标（day goal）与回顾标记（review ratings）——只读，与日视图显示的是同一份记录，不新增请求或路由。回顾队列可在面板里直接决定，
   任务 session 可直接关联或解绑，无需 agent turn。洞察视图还提供可折叠的 **Storage（存储）** 块：只读显示插件
-  自有帧的占用与保留期，并可在内联确认后删除过期帧或全部帧——不删除日志卡片与观察记录，也不会碰 Dayflow app 的
+  自有帧与原生录像的占用与保留期，并可在内联确认后按目标删除过期或全部帧/录像——不删除日志卡片与观察记录，也不会碰 Dayflow app 的
   录屏。细节 → [docs/PANEL.md](docs/PANEL.md)。
 - **快速记录**：三条斜杠命令（`/dayflow-task`、`/dayflow-remember`、`/dayflow-reflect`），洞察视图里的内联添加行，
   以及新建任务后的历史扫描与关联。→ [docs/QUICK_CAPTURE.md](docs/QUICK_CAPTURE.md)。
@@ -69,7 +76,10 @@ Dayflow 只看屏幕：前台是哪个应用或网站、上面有什么、持续
   补一次有界的 day-tail run。0.8.1 让已保存的 day/week briefs 可在洞察视图里阅读（见下方 Web 面板一节），
   0.8.4 是 release close：只做文档、测试与发布记录对账——不改插件源码、schema、路由、配置或默认值。这些功能随
   analysis 栈挂载，并受 `analysis.consent` 与显式的有效 provider/model 对（旧 `analysis.provider`/
-  `analysis.model`，或 0.10.0 中 `analysis.models` 选中的条目）门禁。
+  `analysis.model`，或 0.10.0 中 `analysis.models` 选中的条目）门禁。0.14.0（工作树）把 capture 变成
+  **录像器**：同一条 ScreenCaptureKit 流把主屏录成分段 H.264 mp4，并为分析提供 JPEG 帧；隐私门禁跑在
+  Swift helper 内，录像按 `capture.videoKeepDays` 保留、可在 Storage 清理，owned profile 上 Quick look
+  优先播放它。视频只留在本机、绝不参与分析；把 `capture.videoEnabled: false` 就回到纯帧路径。
   → [docs/NATIVE_CAPTURE.md](docs/NATIVE_CAPTURE.md)。
 - **除 `dsh` 外零运行时依赖**：SQLite 来自 `node:sqlite`；Dayflow 编辑走应用的本地 Unix socket，自建日志则写自己的 SQLite 文件。
 
@@ -154,13 +164,15 @@ profile 也可以把入口整个关掉。
 - 从对话头部的 **Dayflow** 按钮打开，头部空间不够时收成图标；所有内容都是同一个面板标签页里的视图。
 - **28 条 host Fetch 路由**支撑这些视图：月、周、日、洞察、启用探测、图标，以及设置的读取/保存，加上三条内联添加、
   历史扫描与关联、回顾决定与任务 session 的 attach/detach、采集状态与暂停、当日目标的写入、卡片修改/删除的
-  写入、存储的读取与清理、analysis 与 automation 状态行，以及卡片媒体的读取与其字节路由。面板自己从不直接访问数据库；
+  写入、存储的读取与按目标清理（帧、录像或两者）、analysis 与 automation 状态行，以及卡片媒体的读取与其字节路由
+  （新增的 `native_video` kind 提供插件自己的录像）。面板自己从不直接访问数据库；
   `/api/dayflow/settings` 是唯一同时带 `GET` 与 `POST` 的路径，所以集合是 28 条唯一路径、29 个方法条目。
 - **不会把缺失数据画成零活动**：没有录屏的日期画淡点线，有录屏但无活动的日期画浅色轨道，
   分析排队中的日期显示琥珀色脉冲，有记录的日期才画彩色弧段。
 - **Quick look（快速回看）** 无需离开日视图就能回看单张卡片：每张卡片上的播放按钮打开一个对话框，
-  按顺序播放 Dayflow 为该卡片时段录下的片段（可用上一段/下一段，并显示 `1 / 3` 与拍摄时间），
-  或以 1 秒间隔播放插件原生采集的帧。媒体只在对话框打开时读取，从本机提供，绝不写入、移动或上传；
+  按顺序播放该卡片自己的本机视频（可用上一段/下一段，并显示 `1 / 3` 与拍摄时间）——owned profile 优先
+  插件原生录像，Dayflow profile 优先 Dayflow 录下的片段——没有视频覆盖该卡片时，以 1 秒间隔播放插件采集的帧。
+  媒体只在对话框打开时读取，从本机提供，绝不写入、移动或上传；
   没有可回看媒体的卡片会直接说明原因。关闭按钮、Escape 或点击背景都能关闭。
 - **Journal insights（洞察）** 是第三个视图：进行中的长任务（含进度与停滞标记）、待决回顾队列、
   最近的带日期记忆 claim、已保存的反思，以及三条紧凑状态行（采集、analysis 和定时收盘）。任务、记忆和
@@ -169,7 +181,8 @@ profile 也可以把入口整个关掉。
   **收盘记录**（定时日收盘、周收盘和每周检查的状态、尝试次数与错误），全部只读，仍然只有一个标签页、
   一个头部按钮和 28 条 host Fetch 路由。
 - **Settings（设置）** 是第四个视图，与其余三个共用同一个切换器。它编辑插件自己的配置——source、
-  capture 块、analysis（consent、provider/model 对或具名 `analysis.models` 列表、窗口与每日预算）、
+  capture 块（含 Video 子区：是否录制、分段长度、fps 与录像保留）、analysis（consent、provider/model 对或具名
+  `analysis.models` 列表、窗口与每日预算）、
   automation，以及五个 panel 开关——并通过宿主的 config editor 保存，所以常用开关不必再手改 profile。
   保存会让插件重启并要求重新加载面板；宿主无法写入的 profile 保持只读，高级键（路径、安装器、
   去重/保留等旋钮）仍只在 profile 里改。关闭面板是唯一会把自己关掉的开关——改 profile 是恢复入口的
@@ -255,6 +268,17 @@ provider/model 对会交给 frame analyser 与定时收盘，仍走同一道 con
 `GET /api/dayflow/analysis/status` 只读地显示当前生效的模型——条目的 label，或有效的 provider/model。provider
 路由与凭据位于宿主 profile，绝不进入本插件 → [docs/PROVIDERS.md](docs/PROVIDERS.md)。
 
+0.14.0 在这条链上加入**原生视频录制**，仍然纯文本。capture 开启且 `capture.videoEnabled`
+保持默认 `true` 时，一个长期运行的 ScreenCaptureKit + AVAssetWriter Swift helper（懒编译、按源码摘要缓存）
+把主屏录成分段 H.264 mp4（`$DSH_HOME/dayflow/videos/<day>/`），并从同一条流输出引擎要存的 JPEG 帧，
+采集 tick 不再单独启动截图进程。隐私门禁——暂停、空闲、锁屏/睡眠、`capture.pauseApps`——在 **helper 内**
+每秒执行一次：被门禁的时段会结束当前分段、不写帧也不写视频；面板的暂停以 SIGUSR1/SIGUSR2 送达；
+helper 无法编译、启动或存活时回退到原有的纯帧 provider。视频绝不参与分析、绝不上传，由
+`capture.videoKeepDays`（默认 7，`0` 关闭自动删除）保留，owned profile 上 Quick look 优先播放它。
+共四个键：`videoEnabled`、`videoSegmentSeconds`（10–600，默认 60）、`videoFps`（1–15，默认 2）、
+`videoKeepDays`（0–90，默认 7）。已经开着 capture 的 profile 升级后会开始录像；设置
+`videoEnabled: false` 即保持纯帧路径。
+
 本地验证（不碰真实数据）：
 
 ```sh
@@ -282,7 +306,9 @@ npm run native:engine-smoke  # 用临时日志和帧目录驱动引擎
     allowInstall: false  # 注册 dayflow_install_dayflow（会改动本机）
     searchLimit: 50      # 单次 dayflow_search 最大结果数（1–200）
     capture:
-      enabled: false     # 原生采集引擎，默认关闭
+      enabled: false          # 原生采集引擎，默认关闭
+      videoEnabled: true      # 0.14.0：capture 开启时录制 mp4（默认）
+      # videoSegmentSeconds: 60、videoFps: 2、videoKeepDays: 7 是其余默认值
     analysis:
       consent: cloud     # 默认 none：没有它不会发起任何模型调用
       models:            # 可选；缺失/为空时走旧 provider/model 对
@@ -311,8 +337,11 @@ capture/analysis/automation 配置块见 [docs/CONFIGURATION.md](docs/CONFIGURAT
   Dayflow 的编辑开关。
 - 原生采集默认关闭，帧只写入 `$DSH_HOME/dayflow/frames/`（目录 `0700`、文件 `0600`），
   有保留清理；只有在采集与分析都开启时分析才会 tick，未设置 `cloud` 授权与显式 provider/model 对
-  （旧对，或 `analysis.models` 中选中的条目）前也不会外发。
-- 面板的 **Quick look（快速回看）** 媒体留在本机：从本机磁盘把 Dayflow app 的录像片段和插件自己的帧
+  （旧对，或 `analysis.models` 中选中的条目）前也不会外发。`capture.videoEnabled` 开启（capture
+  开启时的默认）后，插件还会把分段 mp4 写入 `$DSH_HOME/dayflow/videos/`——只留在本机、绝不参与分析、
+  绝不上传，按 `capture.videoKeepDays` 独立保留；设为 `false` 即保持纯帧路径。
+- 面板的 **Quick look（快速回看）** 媒体留在本机：从本机磁盘把 Dayflow app 的录像片段、插件自己的
+  原生录像分段与帧
   只读地提供面板播放，绝不上传视频，也不会把媒体字节放进模型调用。
 - 面板的 favicon 抓取是唯一的对外请求：每个域名一次 `favicon.ico`，不带 cookie 与 referrer，
   拒绝 loopback 与裸 IP；设 `icons: false` 可完全关闭。
@@ -322,7 +351,7 @@ capture/analysis/automation 配置块见 [docs/CONFIGURATION.md](docs/CONFIGURAT
 ```sh
 npm install
 npm run build                # TypeScript → lib/，以及 client bundle
-npm test                     # 构建、类型检查并运行 799 个测试
+npm test                     # 构建、类型检查并运行 853 个测试
 npm run typecheck            # 同时类型检查源码与测试
 npm run smoke                # 读取本机真实 Dayflow 数据库
 npm run native:smoke         # 只测采集 provider，不写入任何数据

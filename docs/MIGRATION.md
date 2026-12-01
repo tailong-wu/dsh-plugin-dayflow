@@ -46,7 +46,7 @@ What is copied, and what is deliberately not:
 | Source table(s) | Imported? | What it carries |
 | --- | --- | --- |
 | `timeline_cards`, `observations` | yes | the day's cards: title, summary, category, apps, start/end, evidence |
-| `analysis_batches`, `screenshots` | yes | the analysis/capture bookkeeping the day view and status line read. Screenshot **rows** (capture timestamps, file paths, capture state) are imported; the **files they point at are not copied**. The panel's **Quick look** reads a row's file in place and read-only: an imported row still points into the Dayflow app's `recordings` directory (so imported cards replay only while those files stay there), while a native row points into the plugin's own frames directory |
+| `analysis_batches`, `screenshots` | yes | the analysis/capture bookkeeping the day view and status line read. Screenshot **rows** (capture timestamps, file paths, capture state) are imported; the **files they point at are not copied**. The panel's **Quick look** reads a row's file in place and read-only: an imported row still points into the Dayflow app's `recordings` directory (so imported cards replay only while those files stay there), while a native row points into the plugin's own frames directory; the plugin's own recordings are not rows at all and live beside the journal under `$DSH_HOME/dayflow/videos` |
 | `daily_standup_entries` | yes | standup rows |
 | `day_goals`, `day_goal_categories` | yes | the user's focus goals and category lists |
 | `journal_entries`, `timeline_review_ratings` | yes | the user's own journal notes and focused/neutral/distracted marks |
@@ -239,9 +239,17 @@ Then restart/reload. The owned-journal location and every other key are in
   this plugin. So imported cards keep their replay only while the app's
   recordings stay where the app wrote them; if the app or you delete or move
   them, the card opens its empty Quick look state (**No media to look back at**)
-  instead of failing the day. Cards captured natively after the switch replay
-  the plugin's own JPEG frames, which live under its frames directory
-  (`$DSH_HOME/dayflow/frames`) and follow the plugin's own retention.
+  instead of failing the day. Cards captured natively after the switch play the
+  plugin's own recording first — segmented mp4 clips under
+  `$DSH_HOME/dayflow/videos/<day>/`, written by the 0.14.0 recorder — and fall
+  back to its JPEG frames (`$DSH_HOME/dayflow/frames`) when no segment covers
+  the card. Both native media live beside the journal and follow the plugin's
+  own retention (`capture.videoKeepDays`, default 7 days, and
+  `capture.keepFramesDays`); neither is copied into or merged with the app's
+  recordings, and the insights view's Storage block counts and cleans them. The
+  migration-enabled capture also means a 0.14.0 profile records video from the
+  first launch unless you set `capture.videoEnabled: false`
+  ([CONFIGURATION.md](CONFIGURATION.md#video-recording-0140)).
 - **The Dayflow app is now optional.** Once you are satisfied, you can quit — or
   remove — the app; the plugin no longer reads its database after the switch.
   Keep the app's `chunks.sqlite` (and the app's recordings) if you want the
@@ -277,7 +285,12 @@ Then restart/reload. The owned-journal location and every other key are in
 
   Keep that file outside the repository and outside `$DSH_HOME` if you plan to
   move profiles. The imported journal is a normal SQLite file, so the copy is
-  portable.
+  portable. The backup holds the **rows**, not the media: frames under
+  `$DSH_HOME/dayflow/frames/` and native recordings under
+  `$DSH_HOME/dayflow/videos/` are separate files, and the app's own
+  `recordings/` directory is not part of this backup at all. Copy those trees
+  deliberately if you want them; both native media roots are disposable and
+  retention-managed ([NATIVE_CAPTURE.md](NATIVE_CAPTURE.md#native-video-recording-0140)).
 - **The import is additive and idempotent.** Re-running it never duplicates
   rows: unchanged rows are counted as `unchanged` and skipped, updated rows are
   re-fingerprinted. A failed import rolls its transaction back; the app database
@@ -300,7 +313,10 @@ Then restart/reload. The owned-journal location and every other key are in
   to `source: owned` later, the imported history (and anything captured while it
   was the source) is still there. Conversely, the app database never received
   the days captured natively, and switching back to `dayflow` hides them until
-  you return to owned.
+  you return to owned. A 0.14.0 profile that wants to keep capturing frames but
+  stop the recordings does not need the full rollback — set
+  `capture: { videoEnabled: false }`; the existing frames/videos files stay on
+  disk and the storage block can delete the recordings.
 - **Write the selector pair consistently.** The resolved config refuses a
   disagreeing pair (`source and dayflow disagree; use one backend selector.`).
   The migration writes both `source: owned` and `dayflow: false`, so a manual
@@ -310,8 +326,11 @@ Then restart/reload. The owned-journal location and every other key are in
   network call. Titles, summaries, apps, goals, and journal entries stay on this
   Mac. **Quick look is local too**: it streams a recording clip or a frame from
   this Mac's disk to the panel, never uploads a video, and makes no analysis
-  call. Only if you later enable cloud **analysis** does window metadata
-  (frontmost app, window title, frame hash — never the image) go to the
+  call. **Native recording is local as well** (0.14.0): the recorder writes mp4
+  segments under the plugin's own videos directory, no module uploads them, and
+  analysis still sends only window metadata (frontmost app, window title, frame
+  hash) — never a frame or a clip. Only if you later enable cloud **analysis**
+  does that metadata go to the
   configured model; see [`PROVIDERS.md`](PROVIDERS.md) and the panel's analysis
   line.
 

@@ -4,6 +4,123 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.14.0] - 2026-12-01
+
+The native-video release gives the plugin its own continuous screen recording —
+ScreenCaptureKit + AVAssetWriter in a lazily compiled Swift helper — and draws
+the JPEG frames the capture engine stores from that same stream. Recording is
+local-only and is never analysed; capture stays off by default, every analysis
+call stays text-only, the owned journal stays schema **v10**, and the route
+inventory stays **28 unique paths / 29 method entries**. The npm registry still
+answers `404`. The one behavior change for an existing capture-enabled profile
+is that it **starts recording video after upgrading** unless it sets
+`capture.videoEnabled: false`.
+
+### Added
+
+- **Native video recording (0.14.0).** With `capture.enabled` and
+  `capture.videoEnabled` (the new key, default `true`) on, the composition
+  mounts a recorder provider instead of the one-shot screenshot provider: one
+  long-lived Swift helper owns a single `SCStream` of the **main display** and
+  appends its samples to an `AVAssetWriter` H.264 mp4 that is rolled into
+  segments. The helper is embedded as Swift source and compiled lazily with
+  `swiftc` (cached by source digest) into a private temporary directory, so the
+  package ships no `.swift` file and installs nothing. A finalized segment is
+  hidden while its writer runs and is renamed into place only on completion:
+  `$DSH_HOME/dayflow/videos/<day>/<startMs>-<endMs>.mp4` (`<day>` is the
+  04:00–04:00 Dayflow day; directories `0700`, files `0600`). There is **no
+  journal row, table, or schema change** for video — the range is in the file
+  name — and the stream is configured at the main display's point size, scaling
+  any width over H.264's 4096-pixel limit down evenly.
+- **Frames from the same stream.** Every `1 / capture.videoFps` seconds (0.5 s
+  by default) the helper turns a sample into a JPEG candidate with its 9×8
+  grayscale dHash and reports it as a `frame` event; the Node provider keeps a
+  bounded queue of at most four, hands the engine the next one per
+  `capture.intervalSeconds` tick, and deletes each transient file once read.
+  The engine still writes the one canonical frame file and `screenshots` row per
+  kept capture, with the shipped dedupe, gates, daily cap, and retention, so
+  the analysis pipeline and its text-only request are unchanged and the frames
+  directory gains no orphan JPEGs. A tick with no frame (a gated or warming-up
+  stream) is a `no_frame` **skip**, not an error.
+- **The privacy gate runs inside the helper.** Once a second, and next to the
+  writer, the Swift gate stops both outputs for the user's pause
+  (`capture_state.paused`), input idle at `capture.idleSeconds`, a locked screen
+  or sleeping display, and a frontmost app matching `capture.pauseApps`. A
+  gated span finalizes the open segment and writes no frame or video; resume
+  opens a new segment, and the stream stays up so no re-permission is needed.
+  The panel's pause route still writes the journal flag first and then forwards
+  to the mounted engine, which sends **SIGUSR1 pause / SIGUSR2 resume** to the
+  helper (only after its first stdout line proves the handlers are installed, so
+  a pause before that is reconciled). The docs state the honest limits: the
+  gate can lag by up to about a second and is a frontmost-app gate, not
+  per-window redaction. A paused recorder answers `no_frame` rather than
+  falling back to a screenshot, so a paused span cannot leak through the frame
+  path.
+- **Retention, fallback, and failure behavior.** The engine's existing retention
+  sweep also walks the videos tree and deletes finalized segments older than
+  `capture.videoKeepDays` (default **7**, range 0–90, **0** disables automatic
+  deletion) plus hidden temporaries a crash left over an hour old, then removes
+  emptied day directories; the sweep's floor is one day and a segment is aged
+  by the start instant in its file name. Video retention is independent of the
+  frame rule (`keepFramesDays`, including delete-on-success at 0), and
+  `maxFramesPerDay` caps frames only. If the helper cannot be compiled,
+  spawned, or kept alive, the provider falls back to the shipped screenshot
+  provider and frames keep working; a writer error drops only that segment; a
+  host exit finalizes the open segment before the helper terminates.
+- **Video storage read and cleanup.** `GET /api/dayflow/storage` gains an
+  additive `videos` block (`files`, `bytes`, `day_directories`,
+  `oldest_captured_at?`, `newest_captured_at?`), plus `videos_directory` and
+  `videos_exists`, and `retention.video_keep_days`; only finalized segments are
+  counted. `POST /api/dayflow/storage/prune` gains an optional
+  `target: 'frames' | 'videos' | 'all'` **defaulting to `frames`**, so shipped
+  callers keep their exact meaning; the answer gains `prune.target`,
+  `removed.videos`, `kept.videos`, and `removed_video_days` additively. Each
+  root keeps its own containment checks (lexical and real path), one-day floor,
+  and inode rows: a frames cleanup still clears `file_path`/`file_size` on the
+  native rows, while video has no rows to clear. The app's `recordings`
+  directory is never touched.
+- **Native-first Quick look.** The card media answer now also lists the plugin's
+  finalized segments whose half-open range overlaps the card; each
+  segment carries an additive `source: 'native' | 'dayflow'`. An **owned**
+  profile prefers the plugin's own recording and falls back to the app's
+  imported clips, a **Dayflow** profile prefers the app's clips and falls back
+  to native, one answer never mixes sources, and the wire `kind` stays
+  `video | frames | none` with frames as the fallback. The media route,
+  `GET /api/dayflow/media`, gains the additive `kind=native_video` (same
+  containment, `200`/`206`/`416`, and `private, no-store` behavior); the shipped
+  `video` (app recordings) and `frame` meanings are unchanged. Playback is the
+  shipped overlay, so no new view or entry point.
+- **Settings and configuration.** Four new `capture` keys: `videoEnabled`
+  (default `true`), `videoSegmentSeconds` (**60**, 10–600), `videoFps` (**2**,
+  1–15), and `videoKeepDays` (**7**, 0–90). The Settings view's Capture group
+  gains a **Video** sub-block with the four fields (bilingual, validated
+  against the same ranges, partial save, profile camelCase ↔ panel snake_case
+  mapping); the panel's settings model answers the four fields additively. The
+  profile schema and loader validate them like the shipped keys, and the
+  capture switch still gates everything — with `capture.enabled: false` no
+  video is recorded. `capture.displays` is unchanged and honest: 0.14.0 records
+  the main display only.
+- **Counts.** The 0.14.0 tree measures **853/853 tests** (up from 799 at the
+  `v0.13.0` tag), with the recorder suite, the video sweep, the storage/prune
+  target, the native-first card media, the settings round-trip, and the panel's
+  additive fields covered; `typecheck`, `build`, and `check:package` are green
+  (**175 files**, 2.91 MB packed, 5.24 MB unpacked). The route inventory stays
+  **28 unique paths / 29 method entries** (13 `GET` + 16 `POST`), schema stays
+  **v10**, and the 5 commands / 23 tools / 8 skills are unchanged.
+
+### Security
+
+- **No privacy default moves below opt-in, and no media leaves the Mac.**
+  Capture is still off by default and `analysis.consent` is still `none`; no
+  frame, clip, or byte enters an analysis request (the model still receives the
+  frontmost app, window title, and frame hash), no host attachment peer or
+  image-admission key is added, and D11 stays open. Native video is replacement
+  parity for the app's own clips, recorded, kept, and played locally under the
+  plugin's own roots. The one visible change is that a capture-enabled profile
+  records video after upgrading — announced in the release note, the Settings
+  form's Video hint, and the runbook, with `capture.videoEnabled: false` as the
+  one-key rollback.
+
 ## [0.13.0] - 2026-12-01
 
 The quick-look release adds the day card's **Quick look**: a read-only replay of the
@@ -1092,7 +1209,8 @@ default change; the npm registry still answers `404`.
   panel payload and routes, panel formatting, and the built client bundle's
   registration contract (67 tests).
 
-[Unreleased]: https://github.com/tailong-wu/dsh-plugin-dayflow/compare/v0.13.0...HEAD
+[Unreleased]: https://github.com/tailong-wu/dsh-plugin-dayflow/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/tailong-wu/dsh-plugin-dayflow/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/tailong-wu/dsh-plugin-dayflow/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/tailong-wu/dsh-plugin-dayflow/compare/v0.11.2...v0.12.0
 [0.11.2]: https://github.com/tailong-wu/dsh-plugin-dayflow/compare/v0.11.1...v0.11.2

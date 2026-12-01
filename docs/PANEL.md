@@ -92,26 +92,33 @@ card placed at its time and tinted with its category colour.
   sends `GET /api/dayflow/card/media?record_id=N`; opening a day never scans
   media, and closing the overlay aborts a request still in flight. The answer
   picks one of three kinds for the card's time range:
-  - **video** — an **imported Dayflow card** (or any card read from the app's
-    own database) plays the clips the app recorded inside that range, served
-    read-only from the app's own
-    `~/Library/Application Support/Dayflow/recordings` directory. The clips
-    play in order in one player; a finished clip advances to the next and
-    stops on the last instead of looping, and **‹**/**›** step
+  - **video** — replays the clips recorded inside the card's time range,
+    served read-only from this Mac. Since 0.14.0 there are two sources and the
+    profile picks the truer one: an **owned** profile prefers the plugin's own
+    native recording (finalized segments under
+    `<journal dir>/videos/<day>/<startMs>-<endMs>.mp4`, played through the media
+    route's additive `kind=native_video`) and falls back to the app's imported
+    clips; a **Dayflow** profile prefers the clips the app recorded for that
+    card (`~/Library/Application Support/Dayflow/recordings`) and falls back to
+    the plugin's recording. The two sources are never mixed in one answer —
+    every video segment carries an additive `source: 'native' | 'dayflow'` — and
+    the
+    selected clips play in order in one player; a finished clip advances to the
+    next and stops on the last instead of looping, and **‹**/**›** step
     previous/next with wrap-around. The caption under the player is `2 / 3`
-    plus that clip's capture time when the app stored one, and the head reads
-    the card's title, its time span, and the segment count and total size
+    plus that clip's capture time when one was stored, and the head reads the
+    card's title, its time span, and the segment count and total size
     (`3 segments · 12.4 MB`).
-  - **frames** — a **native card** plays the plugin's own captured JPEG frames
-    as a one-second slideshow. It starts playing when the overlay opens;
-    **Play/Pause** stops and resumes the timer, and **‹**/**›** step through
-    the frames with wrap-around, while a one-frame card has nothing to advance
-    to. Each frame's alt text is `Frame 2 of 7`, and the same `2 / 3 · 9:12 AM`
-    caption carries its capture time.
+  - **frames** — when no video overlaps the card, a **native card** plays the
+    plugin's own captured JPEG frames as a one-second slideshow. It starts
+    playing when the overlay opens; **Play/Pause** stops and resumes the timer,
+    and **‹**/**›** step through the frames with wrap-around, while a one-frame
+    card has nothing to advance to. Each frame's alt text is `Frame 2 of 7`,
+    and the same `2 / 3 · 9:12 AM` caption carries its capture time.
   - **none** — the card exists but no servable media was found: the overlay
     reports **No media to look back at** and explains that the imported Dayflow
-    recording may not be on this Mac and native capture stored no frames for
-    it.
+    recording may not be on this Mac and native capture stored no video or
+    frames for it.
 - **A read that fails is explained in place.** The overlay is one shell with
   loading, empty, and error states; a media read that fails shows the host's
   shortened reason and a **Retry**, and a clip that fails to load keeps its
@@ -126,7 +133,8 @@ card placed at its time and tinted with its category colour.
   control.
 - **It is read-only throughout.** Quick look writes neither journal nor app
   data: it opens the active backend read-only, stats the files its
-  `screenshots` rows point at, and serves their bytes. It never moves,
+  `screenshots` rows point at (and, for a native card, lists the plugin's own
+  recording segments), and serves their bytes. It never moves,
   deletes, or manages a recording, never writes Dayflow's database, and never
   uploads a video for analysis — the media is read from this Mac. A card whose
   imported recording was deleted or moved goes to the empty state instead of
@@ -183,7 +191,11 @@ card placed at its time and tinted with its category colour.
   items are the agent's proposals — but each one can be decided in place, and a
   task session can be unlinked (see below).
 - Above those sections sit three quiet status lines. The first is the native
-  capture strip (permission, today's frame count, Pause/Resume). The second
+  capture strip (permission, today's frame count, Pause/Resume). Since 0.14.0
+  the Pause/Resume button still writes the journal flag first and then forwards
+  to the mounted capture engine, so an enabled recorder finalizes its open
+  video segment within about a second instead of at the next capture tick. The
+  second
   reports the **analysis worker** as read-only: off, waiting for consent, a
   missing provider or model, paused with capture, running, idle, or a stopped
   worker; today's failed count; the call and token budget (for example
@@ -224,9 +236,9 @@ card placed at its time and tinted with its category colour.
 
 - A compact **Storage** block sits after the three status lines (below the
   first-run card when it is shown), above the insights sections. It is the
-  read-out of the plugin's own frame storage — the files under
-  `<journal dir>/frames` that native capture writes — and the one place the
-  panel can delete them.
+  read-out of the plugin's own media storage — the frame files under
+  `<journal dir>/frames` and, since 0.14.0, the native recording segments under
+  `<journal dir>/videos` — and the one place the panel can delete them.
 - **It is lazy.** The block is a collapsed title until the reader opens it, and
   opening it (or **Retry** after a failed read) is the only time
   `GET /api/dayflow/storage` is sent. It is not one of the mount-time status
@@ -235,40 +247,57 @@ card placed at its time and tinted with its category colour.
 - Open, it reports the frames on disk and their total size (binary units such
   as `412 frames · 86.1 MB`), the number of day directories that hold them, the
   oldest and newest frame (in the panel's local date and time), today's native
-  frame count, the configured **retention** (`keepFramesDays` days · sweep
-  every `retentionCheckMinutes` min, read-only, with **Set retention in
-  Settings** as its only pointer), the last retention sweep (or **Never**), and
-  the absolute frames directory path. **Retention is not editable here**: the
-  panel keeps its one form in the [Settings view](#settings-view), and
-  `retentionCheckMinutes` stays a profile-only key.
-- **The read counts only the plugin's own storage.** It walks the frames
-  directory without reading a frame and reads the owned journal's native
+  frame count, and the last retention sweep (or **Never**). On a 0.14.0 host it
+  also shows a **Recordings** group for the plugin's own video: the finalized
+  segments on disk (`86 recordings · 1.2 GB`), the days that hold them, the
+  oldest and newest segment start, and the recordings directory path (or the
+  empty state **No recordings on disk yet.** / **The recordings directory does
+  not exist yet.**). The **retention** read-out names both windows —
+  `keepFramesDays` days for frames and `videoKeepDays` days for recordings (or
+  **Off (0 days)**), swept every `retentionCheckMinutes` min, read-only, with
+  **Set frames and video retention in Settings** as its only pointer — and the
+  absolute frames directory. **Retention is not editable here**: the panel keeps
+  its one form in the [Settings view](#settings-view), and
+  `retentionCheckMinutes` stays a profile-only key. An older host's answer has
+  no recordings fields, and the block then renders exactly the frames-only
+  read-out it did before.
+- **The read counts only the plugin's own storage.** It walks the two
+  directories without reading a file and reads the owned journal's native
   screenshot rows (`source_id = 'native'`); imported Dayflow screenshot rows are
-  never counted. A missing frames directory reads as zeros with **The frames
-  directory does not exist yet.**, an existing empty one reads **No frames on
-  disk yet.**, and a missing journal reads as an empty journal side — neither is
-  created by the read.
-- **Clean up frames** offers two modes behind an inline confirmation, never a
-  browser dialog: **Delete frames older than retention** asks with the effective
-  window in days, and **Delete all frames** asks with the exact frame count and
+  never counted, and the app's own `recordings` directory is not part of this
+  block. Only finalized segments (`<day>/<startMs>-<endMs>.mp4`) are counted
+  as recordings — an in-progress or crashed hidden temporary is never served or
+  counted. A missing directory reads as zeros, an existing empty one reads its
+  empty state, and a missing journal reads as an empty journal side — none of
+  them is created by the read.
+- **Clean up** offers a target and a mode behind an inline confirmation, never
+  a browser dialog. The targets are **Frames**, **Recordings**, and **Frames and
+  recordings** (the last only when both roots hold files); each target's two
+  modes are **Delete … older than retention**, which asks with the effective
+  window(s) in days, and **Delete all …**, which asks with the exact count and
   size that mode would remove. The question ends **This cannot be undone.**, and
   only **Delete** sends the cleanup; **Cancel** sends nothing. While it runs the
-  button reads **Deleting…**; the result line is **Removed 412 frames (86.1
-  MB).**, from the same answer that carries the fresh storage read, so the
-  numbers and the result arrive together. A failed cleanup shows its reason
-  inline and leaves the buttons usable for a retry.
-- **What a cleanup leaves alone.** It deletes frame files only: the owned
+  button reads **Deleting…**; the result line is split by root — **Removed 412
+  frames (86.1 MB).**, **Removed 86 recordings (1.2 GB).**, or both — from the
+  same answer that carries the fresh storage read, so the numbers and the
+  result arrive together. A failed cleanup shows its reason inline and leaves
+  the buttons usable for a retry.
+- **What a cleanup leaves alone.** Frames delete frame files only: the owned
   journal's cards and observations are kept (the native rows stay; only their
-  `file_path`/`file_size` pointers are cleared), the Dayflow app's database and
-  recordings are never touched, and analysis simply skips a frame that was
-  removed before it read it. The retention mode uses the same one-day floor as
-  the capture engine (`max(capture.keepFramesDays, 1)`), so it can never delete
-  the current day's evidence; a second identical run removes zero. A missing
-  frames directory is a successful no-op that creates nothing.
+  `file_path`/`file_size` pointers are cleared), and analysis simply skips a
+  frame that was removed before it read it. Recordings delete finalized mp4
+  segments only — video has no journal rows, so no row is touched — and never
+  mix with frames in one target's count. Both modes use the capture engine's
+  one-day floor (`max(capture.keepFramesDays, 1)` for frames,
+  `max(capture.videoKeepDays, 1)` for recordings), so a cleanup can never
+  delete the current day's evidence; a second identical run removes zero. A
+  missing root is a successful no-op that creates nothing, the Dayflow app's
+  database and recordings are never touched, and nothing in the block deletes
+  outside the plugin's own two roots.
 - The block adds the two routes in
   [Panel routes and icons](#panel-routes-and-icons) and **no other surface**:
-  no schema change, no new configuration key, no second entry point, and no
-  model call.
+  no schema change, no new entry point, and no model call. The four video
+  settings themselves are edited in the [Settings view](#settings-view).
 
 ### First-run setup
 
@@ -594,6 +623,12 @@ card placed at its time and tinted with its category colour.
   - **Capture** — the native-capture switch, the interval and the idle gate in
     seconds, the daily frame cap, the frame-retention days, the paused apps
     (comma-separated bundle ids or names), and the displays (`main` / `all`).
+    Its **Video** sub-block (0.14.0) holds the four recorder keys: **Record
+    video** (`videoEnabled`, on by default), **Segment length (seconds)**
+    (10–600), **Video frames per second** (1–15), and **Keep video (days)**
+    (0–90, where 0 keeps recordings until you delete them), with a hint that
+    video records the main display only and is never analysed; recordings are
+    cleaned in Insights → Storage.
   - **Analysis** — the frame-analysis switch; the consent (`none` / `cloud` /
     `local`); the `provider`/`model` pair **or** the named `analysis.models`
     list (up to eight rows, each `id` + `provider` + `model` + an optional
@@ -707,39 +742,62 @@ card placed at its time and tinted with its category colour.
   frames path), `exists`, `frames: {files, bytes, day_directories}`,
   `oldest_captured_at?` and `newest_captured_at?`, the owned journal's
   `journal: {native_rows, rows_with_files}`, `retention: {keep_frames_days,
-  retention_check_minutes, last_sweep_at?}`, and `frames_today`. It stats files
-  without reading them and never creates the frames directory or the journal; a
+  video_keep_days, retention_check_minutes, last_sweep_at?}`, and
+  `frames_today`. Since 0.14.0 it also answers the additive video fields:
+  `videos_directory` (the absolute recordings root, `<journal dir>/videos`),
+  `videos_exists`, and `videos: {files, bytes, day_directories,
+  oldest_captured_at?, newest_captured_at?}` for the finalized segments — all
+  absent from an older host's answer, which the block renders as frames-only.
+  It stats files
+  without reading them and never creates either directory or the journal; a
   missing one reads as zeros with `exists: false`, and a filesystem failure
   answers `{error: "..."}` with `503` (`database_error`). It is never part of
   the mount-time probes.
-- The prune `POST` takes `{mode: 'retention' | 'all', confirm: true}` and
+- The prune `POST` takes `{mode: 'retention' | 'all', target?: 'frames' |
+  'videos' | 'all', confirm: true}` and
   answers `{prune, storage}`: what the cleanup removed
-  (`removed: {files, bytes}`), what it kept (`kept: {files, bytes}`), and the
-  day directories it emptied (`removed_days`, oldest name first), plus a fresh
-  storage read so the block re-renders from one answer. A missing or false
-  `confirm`, or an unknown `mode`, answers `{error: "..."}` with `400`
+  (`removed: {files, bytes}` for frames plus an additive
+  `removed.videos: {files, bytes}`), what it kept (`kept: {files, bytes}` plus
+  `kept.videos`), and the
+  day directories it emptied (`removed_days` for frames and an additive
+  `removed_video_days` for recordings, name-sorted), plus a fresh
+  storage read so the block re-renders from one answer. `target` defaults to
+  `frames`, so a request written before 0.14.0 keeps its exact shipped meaning;
+  `videos` deletes only finalized segments under the recordings root, and `all`
+  runs both root cleanups in one confirmed request. A missing or false
+  `confirm`, or an unknown `mode` or `target`, answers `{error: "..."}` with
+  `400`
   (`invalid_input`) and deletes nothing; a filesystem failure answers `503`.
-  The cleanup deletes only files under the frames directory — checked both
+  Each cleanup deletes only files under its own root — checked both
   lexically and by real path, with symlinks skipped — removes empty day
   directories deepest first, tolerates files that are already gone (a second
-  identical run removes zero), and uses the capture engine's
-  `max(capture.keepFramesDays, 1)`-day floor for `retention` (`all` deletes
-  every file). Cleared frames lose their `file_path`/`file_size` on the native
+  identical run removes zero), and uses the capture engine's floors:
+  `max(capture.keepFramesDays, 1)` days for frames and
+  `max(capture.videoKeepDays, 1)` days for recordings under `retention` (`all`
+  deletes every eligible file). Cleared frames lose their
+  `file_path`/`file_size` on the native
   rows; the rows themselves stay, so the journal's cards and observations and
-  the analysis bookkeeping keep working. A missing frames directory is a
-  successful no-op. Neither route opens the Dayflow app's database or touches
-  its recordings.
+  the analysis bookkeeping keep working. Video has no journal rows, so a
+  recordings cleanup touches no row. A missing root is a
+  successful no-op, and neither route opens the Dayflow app's database or
+  touches its recordings.
 - The **Quick look** media read is `GET /api/dayflow/card/media?record_id=N`. It
   validates the query as a positive integer and answers `{media}`: `card`
   (`record_id`, `start_ts`/`end_ts` in epoch seconds, `title`), `kind`
-  (`video`, `frames`, or `none`), `segments` (`{url, captured_at?, file_size?}`,
-  in capture order), `total_bytes`, and the additive `summary_url` when the app
+  (`video`, `frames`, or `none`), `segments` (`{url, captured_at?, file_size?,
+  source?}`, in capture order), `total_bytes`, and the additive `summary_url`
+  when the app
   stored one. It opens the active backend read-only and classifies the files the
   card's `screenshots` rows point at by their directory: an `.mp4` under the
-  Dayflow app's `recordings` directory is a **video** segment, a
+  Dayflow app's `recordings` directory is an imported **video** segment, a
   `.jpg`/`.jpeg`/`.png` under the plugin's frames directory is a **frame**
   segment, and a stale pointer, a missing file, a path outside its directory, or
-  a non-media suffix is skipped rather than reported. The winning class is video
+  a non-media suffix is skipped rather than reported. Since 0.14.0 it also lists
+  the plugin's own finalized segments whose half-open `[startMs, endMs]`
+  overlaps the card and returns them in the **video** class, each with an
+  additive `source: 'native'`: an owned profile prefers them and falls back to
+  the app's clips, a Dayflow profile prefers the app's clips and falls back to
+  them, and one answer never mixes the two sources. The winning class is video
   when any clip overlaps the card, otherwise frames, otherwise `none` with an
   empty `segments` list, so every URL in one answer is playable the same way. A
   missing card, a missing backend file, or a card without a usable time range
@@ -747,10 +805,12 @@ card placed at its time and tinted with its category colour.
   look; a missing, zero, negative, or non-decimal `record_id` answers `400`
   (`invalid_input`) before the backend is opened. The read creates no database
   or directory and writes nothing.
-- `GET /api/dayflow/media?kind=video|frame&path=<relative>` serves one
-  segment's bytes and is what every `url` above points at. `kind=video` reads
-  the Dayflow app's recordings directory and `kind=frame` the plugin's frames
-  directory; `path` is resolved inside that directory and contained twice — by
+- `GET /api/dayflow/media?kind=video|frame|native_video&path=<relative>` serves
+  one segment's bytes and is what every `url` above points at. `kind=video`
+  reads the Dayflow app's recordings directory, `kind=frame` the plugin's frames
+  directory, and the additive `kind=native_video` the plugin's own recordings
+  root (`<journal dir>/videos`); `path` is resolved inside that directory and
+  contained twice — by
   spelling (`..` and absolute paths are refused before the filesystem is
   touched) and by real path (a symlink that points out is refused) — so no
   request reads a file outside its own media directory. An unknown or missing

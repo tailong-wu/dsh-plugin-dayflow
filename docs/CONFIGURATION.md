@@ -41,7 +41,8 @@ The form covers the keys it models:
 
 - `source` — the read backend;
 - `capture`: `enabled`, `intervalSeconds`, `idleSeconds`, `maxFramesPerDay`,
-  `keepFramesDays`, `pauseApps`, `displays`;
+  `keepFramesDays`, `pauseApps`, `displays`, and the 0.14.0 video sub-block
+  `videoEnabled`, `videoSegmentSeconds`, `videoFps`, `videoKeepDays`;
 - `analysis`: `enabled`, `consent`, `provider`, `model`, `models`,
   `windowMinutes`, `framesPerWindow`, `maxCallsPerDay`, `dailyTokenBudget`,
   `localProviders`;
@@ -245,24 +246,67 @@ capture block, with the Phase 1 additions:
 
 ```yaml
     capture:
-      enabled: true             # off by default
-      intervalSeconds: 45       # 5-600
-      idleSeconds: 120          # skip after this much input idle; 0 disables
-      maxFramesPerDay: 1200     # hard cap on frames per Dayflow day
-      keepFramesDays: 0         # 0: delete a frame once its window is analysed; unanalysed frames live a day
-      pauseApps: []             # bundle ids or app-name substrings never captured
-      displays: main            # 'main' or 'all'
-      dedupeDistance: 4         # dHash Hamming distance treated as a duplicate (0-16)
-      retentionCheckMinutes: 60 # how often the retention sweep runs (5-1440)
+      enabled: true               # off by default
+      intervalSeconds: 45         # 5-600
+      idleSeconds: 120            # skip after this much input idle; 0 disables
+      maxFramesPerDay: 1200       # hard cap on frames per Dayflow day; does not cap video
+      keepFramesDays: 0           # 0: delete a frame once its window is analysed; unanalysed frames live a day
+      pauseApps: []               # bundle ids or app-name substrings never captured
+      displays: main              # 'main' or 'all'; 0.14.0 records the main display only
+      dedupeDistance: 4           # dHash Hamming distance treated as a duplicate (0-16)
+      retentionCheckMinutes: 60   # how often the retention sweep runs (5-1440)
+      videoEnabled: true          # 0.14.0: record mp4 segments beside the frames
+      videoSegmentSeconds: 60     # seconds per recorded segment (10-600)
+      videoFps: 2                 # stream frame rate the recorder captures (1-15)
+      videoKeepDays: 7            # days a segment is kept; 0 disables automatic video deletion (0-90)
 ```
+
+### Video recording (0.14.0)
+
+`0.14.0` records native video whenever capture is on: the same ScreenCaptureKit
+stream that produces the frames also rolls H.264 mp4 segments into
+`$DSH_HOME/dayflow/videos/<day>/<startMs>-<endMs>.mp4`. The four keys are all
+under `capture` and all default so an existing profile loads unchanged:
+
+| Key | Default | Range | Meaning |
+| --- | --- | --- | --- |
+| `capture.videoEnabled` | `true` | boolean | Record video beside the frames. Video runs only when capture runs; `false` keeps exactly the shipped frames-only path (the shipped screenshot provider is used instead of the recorder). This is the one-key rollback. |
+| `capture.videoSegmentSeconds` | `60` | 10–600 | Length of one mp4 segment before it is finalized and a new one opens. Shorter segments bound how much one crash can lose but add more files. |
+| `capture.videoFps` | `2` | 1–15 | The stream frame rate; it also sets the JPEG interval (`1 / videoFps`, i.e. one candidate frame every 0.5 s at the default). A low rate keeps clips small. |
+| `capture.videoKeepDays` | `7` | 0–90 | Days a finalized segment is kept by the engine's retention sweep. **`0` disables automatic video deletion** (it does not delete now); the manual cleanup in the panel still works. The sweep's own floor is one day, so it never deletes today's recording. |
+
+What to know before turning it on or leaving it on:
+
+- **Default-on for an existing capture-enabled profile.** A profile that
+  already has `capture.enabled: true` starts recording video after upgrading to
+  0.14.0. Set `videoEnabled: false` to keep the old frames-only behavior.
+- **Main display only.** `capture.displays` stays `main`/`all`, but 0.14.0
+  records (and takes its frames from) the main display; `all` is accepted and
+  does not yet produce a multi-display recording.
+- **Never analysed.** Video is local-only; analysis still sends text metadata
+  (frontmost app, window title, frame hash), never a frame or a clip.
+- **Video and frames have separate retention.** `keepFramesDays` (0–30) governs
+  JPEG frames — including delete-on-success when `0` — and `videoKeepDays`
+  governs segments; the frame rule never deletes video, so a profile that
+  deletes frames after analysis still keeps its recordings. `maxFramesPerDay`
+  caps frames only, not recording.
+- **Disk.** The measured prototype rate was ~2.2 MB/min / ~132 MB/h at 2 fps on
+  a mostly static screen; plan for roughly 1–2.5 GB per 8-hour day at the
+  typical 2–5 MB/min range and ~7–18 GB over the default 7-day window (heavy
+  motion and larger displays go higher). The panel's Storage block shows the
+  actual bytes and can delete them; see [NATIVE_CAPTURE.md](NATIVE_CAPTURE.md#native-video-recording-0140).
+- **Settings view.** The four keys are in the form's Capture group, under a
+  **Video** sub-block; the advanced `dedupeDistance` and
+  `retentionCheckMinutes` stay profile-only as before.
 
 What the engine does with these settings, and what it still does not do, is
 described in [NATIVE_CAPTURE.md](NATIVE_CAPTURE.md).
 
-The panel's **Storage** block reads `keepFramesDays` and
+The panel's **Storage** block reads `keepFramesDays`, `videoKeepDays`, and
 `retentionCheckMinutes` read-only and points at the
-[Settings view](PANEL.md#settings-view) for the retention window. Its manual
-frame cleanup uses the same `max(keepFramesDays, 1)`-day floor as the engine's
-retention sweep, so it never deletes the current day's frames even when
-`keepFramesDays` is `0`; `retentionCheckMinutes` stays a profile-only key,
-because the Settings form does not model it.
+[Settings view](PANEL.md#settings-view) for both retention windows. Its manual
+cleanup uses the same floors as the engine (`max(keepFramesDays, 1)` for frames,
+`max(videoKeepDays, 1)` for recordings), so it never deletes the current day's
+frames or today's recording even when a window is `0`; it can clean frames,
+recordings, or both in one confirmed request, and `retentionCheckMinutes` stays
+a profile-only key, because the Settings form does not model it.
