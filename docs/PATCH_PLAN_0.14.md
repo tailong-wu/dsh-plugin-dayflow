@@ -1,28 +1,35 @@
 # Patch plan: the 0.14.x line — native video recording (ScreenCaptureKit + AVAssetWriter), frames from the same stream, video storage, and a video-first quick look
 
-> Status: **implemented on `main`, untagged, and not cut.** `v0.13.0` (the
-> read-only quick look, cut 2026-12-01) remains the 27th tag and Latest. The
-> line's code is on `main`, but **`v0.14.0` is not tagged, released, or
-> published**, and its release hash is deliberately not pre-written: the cut's
-> release round records it. The **recorder commit `a8d92dc`** (`feat(capture):
-> record native screen video and frames from one ScreenCaptureKit stream`)
-> carried the recorder helper, the recorder provider, the capture engine's
-> `no_frame` skip, the provider/index wiring (the `videoEnabled` provider
-> selection and the recorder's `dispose()`), and the recorder suite — the tree
-> measured **817 tests** there. **This round's
-> host-B work** — the fourth `capture.videoKeepDays` key, the pause→helper
-> signal channel, the video retention sweep, the `videos` storage read/prune
-> target, the native-first quick look, and the Settings model's four fields —
-> sits on the same untagged `main` tree and measures **845/845** tests
-> (2026-12-01, 5.06 s); its host-B commit hash is the lead's to record when the
-> round lands, not pre-written here. **What remains:** the client UI round (the Settings
-> form's four fields, the Storage block's videos read and second cleanup, the
-> quick-look source caption), the docs sweep, and the release round that cuts
-> **`v0.14.0`, the 28th tag** (release hash recorded then, not here). After the
-> cut, the owner's real week runs on the **tagged `v0.14.0`** tree, and
-> **`v1.0.0` is planned as the 29th tag** (**30th** if a blocking finding
-> during the week forces **`v0.14.1`**, the 29th). No `package.json` bump, tag,
-> GitHub Release, or publish has happened.
+> Status: **cut — `v0.14.0` is the 28th tag, the 28th GitHub Release, and
+> Latest since 2026-12-01.** Package version **0.14.0**; release commit
+> **`73822cc`** (`chore(release): 0.14.0`); annotated tag **`v0.14.0`** (tag
+> object **`e27694e8a92a5d9ed893943b80039785cdc388ba`** → `73822cc`); GitHub
+> Release **Latest**; the trail is **28 tags / 28 GitHub Releases**, with
+> `v0.13.0` (27th, cut 2026-12-01) the **previous tag**. The tagged tree
+> re-measures **853/853** tests (6.28 s, 2026-12-01), **28** unique panel paths /
+> **29** method entries (13 `GET` + 16 `POST`), schema **v10**, **5 / 23 / 8**
+> commands/tools/skills, and one panel entry with **four** views; `typecheck`,
+> `build`, and `check:package` are green (`check-package: ok · 175 files ·
+> 2.91 MB packed`), CI is green on `main` and on the tag, the tree is clean, and
+> npm still answers **404** for `dsh-plugin-dayflow`. The cut carries the whole
+> line: the **recorder commit `a8d92dc`** (the Swift helper, the Node provider,
+> the engine's `no_frame` skip, the recorder suite — **817 tests** there) and the
+> **panel commit `ee75d2e`** (the fourth `capture.videoKeepDays` key, the
+> pause→helper signal channel, the video retention sweep, the `videos` storage
+> read/prune target, the native-first quick look, the Settings model's four
+> fields **and the view's four form fields / Storage videos block / quick-look
+> source caption**) — **853/853** tests at the cut (799 on `v0.13.0` → 817 →
+> **853**). The cut's docs round (`73822cc`) carries the version bump and the
+> CHANGELOG, README, NATIVE_CAPTURE, CONFIGURATION, PANEL, ARCHITECTURE,
+> RUNBOOK, MIGRATION, and REAL_WEEK updates; **the release commit and tag object
+> are recorded above, not pre-written**. **After the cut the owner's real week
+> runs on the tagged `v0.14.0` tree** — the earlier `v0.12.0` and `v0.13.0`
+> assignments were superseded before any week ran — and **`v1.0.0` is planned
+> as the 29th tag** (**30th** if a blocking finding during the week forces
+> **`v0.14.1`**, the 29th). **No future tag is pre-written:** `v0.14.1` is only
+> the blocking contingency and `v1.0.0` is the planned release after the week.
+> The npm candidate is **`0.14.0`** and the publish is still the owner's
+> separate step (**P1**/**P2** missing; nothing is published).
 >
 > **The owner's requirement, in one sentence: the replacement must record
 > video.** The Dayflow app records short screen clips and its review plays
@@ -34,11 +41,11 @@
 > — and, because video capture already needs a stream that runs continuously,
 > the **frames analysis uses come out of that same stream**. It also adds the
 > **video storage read/cleanup** the app has, exposes the four config keys in
-> the Settings model and the Settings view's capture block (the backend wire
-> model now; the form fields are the remaining client round), and makes the day
+> the Settings model and the Settings view's capture block (the backend model
+> and the view's form fields), and makes the day
 > card's **Quick look play the plugin's own video first**.
 >
-> **The pre-line tree is the tagged `v0.13.0`:** **799/799** tests, **28**
+> **The pre-line tree was the tagged `v0.13.0`:** **799/799** tests, **28**
 > unique panel paths / **29** method entries (**13** `GET` + **16** `POST`),
 > schema **v10**, **5** slash commands, **23** tools, **8** skills, one panel
 > entry with **four** views; `typecheck`, `build`, and `check:package` green
@@ -48,10 +55,10 @@
 > no route path, no method entry, no tool, command, skill, or view**; it adds
 > **four config keys**, a Swift recorder helper and provider, additive wire
 > fields, the `videos` storage read/prune target, the native-first quick look,
-> and the client and Settings surfaces below. **The untagged implementing tree
-> measures 845/845 tests** (5.06 s, 2026-12-01; the recorder commit measured
-> 817) with the same **28 / 29** route inventory, schema **v10**, and
-> **5 / 23 / 8** commands/tools/skills; the cut re-measures.
+> and the client and Settings surfaces below. **The tagged `v0.14.0` tree
+> re-measures 853/853 tests** (6.28 s, 2026-12-01; the recorder commit measured
+> 817 and the panel round/cut 853) with the same **28 / 29** route inventory,
+> schema **v10**, and **5 / 23 / 8** commands/tools/skills.
 >
 > **Feasibility is measured, not assumed.** The prototype
 > (`/tmp/scktest`, outside the repository and not committed) compiled a Swift
@@ -64,12 +71,11 @@
 > API path only; it has no rolling segments, no gate, and no JPEG handoff — the
 > line's work is those, not the capture primitive.
 >
-> **No tag is pre-written, and the release hash is not written ahead of the
-> cut.** `v0.14.0` is the code on `main`, untagged; `v0.14.1` is only the
-> blocking contingency (or the de-scope valve, §7); `v1.0.0` stays the planned
-> release after the week. The npm candidate is **`0.14.0`** and the publish is
-> still the owner's separate step (**P1**/**P2** missing; nothing is
-> published).
+> **The tag is cut, and no future tag is pre-written.** `v0.14.0` is the
+> tagged, released 28th; `v0.14.1` is only the blocking contingency (or the
+> de-scope valve, §7); `v1.0.0` stays the planned release after the week. The
+> npm candidate is **`0.14.0`** and the publish is still the owner's separate
+> step (**P1**/**P2** missing; nothing is published).
 
 ## 1. Why this line exists
 
@@ -121,9 +127,9 @@ Two design consequences follow, and they shape every section below:
 
 | Patch | Theme | Surface | Route delta | Schema | Tag |
 | --- | --- | --- | --- | --- | --- |
-| 0.14.0 | **Native video recording** — ScreenCaptureKit/AVAssetWriter H.264 mp4 segments plus the JPEG keyframes the capture engine stores, from one continuous stream; a Swift-side privacy gate; video storage and retention; a video-first quick look | one recorder helper + provider, four config keys, the Settings model's four fields (client form still to land), a videos block in storage, a native-video source in quick look; **no new view, entry point, tool, command, skill, or route path** | **no new path and no new method**: `GET /api/dayflow/media` gains one additive `kind=native_video` value; the card-media, capture-status, storage, and settings payloads gain additive fields — 28 / **29** unchanged | **v10 unchanged** (no table, no column, no row for video; segment times live in the file name) | `v0.14.0` — implemented on `main`, **untagged**; planned **28th**, not cut |
+| 0.14.0 | **Native video recording** — ScreenCaptureKit/AVAssetWriter H.264 mp4 segments plus the JPEG keyframes the capture engine stores, from one continuous stream; a Swift-side privacy gate; video storage and retention; a video-first quick look | one recorder helper + provider, four config keys, the Settings model's four fields and the view's four form fields, a videos block in storage, a native-video source in quick look; **no new view, entry point, tool, command, skill, or route path** | **no new path and no new method**: `GET /api/dayflow/media` gains one additive `kind=native_video` value; the card-media, capture-status, storage, and settings payloads gain additive fields — 28 / **29** unchanged | **v10 unchanged** (no table, no column, no row for video; segment times live in the file name) | `v0.14.0` — **cut 2026-12-01**, the **28th** tag and GitHub Release **Latest** (release commit `73822cc`, tag object `e27694e`); package 0.14.0 |
 | (real week on the `0.14.x` tree) | **Real-capture validation**, now including video: the owner's real week on the tagged `v0.14.0` tree — installed profile, migration, seven days of capture + text-only analysis, restarts, quick look playing the plugin's own recording, storage numbers, no data loss | Native port Phase 4 acceptance / 1.0.0 prerequisite | **not a tag of its own** — runs on the tagged `v0.14.0` tree; its summary row also fills [`CUTOVER_REHEARSAL.md`](CUTOVER_REHEARSAL.md)'s real-profile row, and [`REAL_WEEK.md`](REAL_WEEK.md) is the owner-facing manual | — | — |
-| 1.0.0 | Replacement release: the installed plugin owns the journal **and** records its own video, with honest text-only / capture-opt-in / explicit one-click-migration copy; a release commit only (no functional diff from `v0.14.0`), npm publication only as a separate owner-confirmed step | The owner's replacement goal | — | — | `v1.0.0` — planned **29th**, after the week's 7 PASS days (**30th** if a blocking finding forces `v0.14.1`, the 29th); not cut |
+| 1.0.0 | Replacement release: the installed plugin owns the journal **and** records its own video, with honest text-only / capture-opt-in / explicit one-click-migration copy; a release commit only (no functional diff from `v0.14.0`), npm publication only as a separate owner-confirmed step | The owner's replacement goal | — | — | `v1.0.0` — planned **29th**, after the week's 7 PASS days (**30th** if a blocking finding forces `v0.14.1`, the 29th); not cut (the 28th is the cut `v0.14.0`) |
 
 ### 2.2 The Swift recorder helper (`src/capture/recorder-source.ts`, new)
 
@@ -359,8 +365,9 @@ working:
   those four. A partial save touches only the named fields, a profile edited
   only by hand reads as before, and the model shows the resolved values
   (defaults when the profile does not name them). **The client form's four
-  fields are the remaining client UI round** — the backend model and its
-  validation/merge are on `main`.
+  fields landed with the panel round** (`ee75d2e`) — the backend model, its
+  validation/merge, and the view's four fields are in the tagged `v0.14.0`
+  tree.
 - **The Settings view exposes them** in the existing capture block (the
   `v0.12.1` view, no new view): a boolean and three number fields with the
   ranges above, bilingual copy, a partial-save that touches only changed fields,
@@ -429,9 +436,9 @@ working:
   caption names the source, a card with no video still falls back to the frames
   slideshow as shipped, and a failed clip keeps the shipped Retry. The overlay
   still fetches only when it opens, aborts when it closes, and never builds a
-  media path. The **source caption is the remaining client UI round** — the
-  answer already carries `source`, and an older client that ignores it still
-  plays the URL.
+  media path. The **source caption landed with the panel round** (`ee75d2e`):
+  the answer carries `source` and the overlay captions it, and an older client
+  that ignores it still plays the URL.
 - **Why native-first on an owned profile:** the plugin's own recording is the
   record of *this* card under *this* replacement; imported app clips are the
   app's older data. A profile that never enabled capture answers exactly as
@@ -453,7 +460,7 @@ The line must never make capture worse on the release that gates 1.0.0:
 | Host exits | `dispose()` finalizes the segment and terminates the helper; a missed helper exits on its own deadline (no orphan keeps recording) |
 | Videos directory unwritable | Video state `failed` with the reason, frames continue; storage reads zeros for a missing directory |
 
-### 2.11 Tests (measured on the implementing tree)
+### 2.11 Tests (measured on the tagged tree)
 
 The new logic is deliberately Node-side and injectable, so the Swift helper is
 exercised by a real smoke plus a fake-stdio contract — not by the unit suite:
@@ -476,11 +483,11 @@ exercised by a real smoke plus a fake-stdio contract — not by the unit suite:
   native-first priority and the profile-order fallback; media `native_video`
   kind and Range/containment; settings model round-trip for the four keys; panel
   additive capture/storage fields.
-- **Measured:** **845/845 tests pass** on the implementing tree (5.06 s,
-  2026-12-01) — **799** on the tagged `v0.13.0` plus **46** on the line (the
-  recorder commit measured **817**; this round added 28). The cut re-measures;
-  no acceptance item depends on the exact number, and the **client UI round**
-  still adds the form/overlay cases.
+- **Measured:** **853/853 tests pass** on the tagged `v0.14.0` tree (6.28 s,
+  2026-12-01) — **799** on the tagged `v0.13.0`, **817** on the recorder
+  commit, and **853** at the cut (**+54** on the line, including the panel
+  round's form/storage/overlay cases). No acceptance item depends on the exact
+  number.
 - **Route inventory stays 28 unique paths / 29 method entries** (13 `GET` + 16
   `POST`); schema **v10**; **5/23/8** commands/tools/skills; one panel entry
   with **four** views.
@@ -533,11 +540,11 @@ exercised by a real smoke plus a fake-stdio contract — not by the unit suite:
 ## 5. Acceptance (assertion level)
 
 These items are the line's gate, not a claim of a signed acceptance. On the
-untagged implementing tree the Node-side suite covers items 2, 3, 5, 6, 7, 8,
-9, and 11's backend half (**845/845 tests**); the real 5-second capture smoke
-(item 1), a real gated session (item 3/4's disk truth), the client form and
-overlay (items 6 and 11's UI half), a real day's disk numbers (item 10), and the
-docs sweep (item 12) are the cut and real-week rounds' evidence.
+tagged `v0.14.0` tree the Node-side suite covers items 2, 3, 5, 6, 7, 8, 9, and
+11 in full (**853/853 tests**), including the panel form, storage, and overlay
+cases; the real 5-second capture smoke (item 1), a real gated session (item
+3/4's disk truth), a real day's disk numbers (item 10), and the docs sweep (item
+12) are the release round's and the real week's evidence.
 
 1. **Real capture smoke PASS.** Running the line's compiled helper for 5 real
    seconds writes one finalized segment matching `^\d{13}-\d{13}\.mp4$`; its
@@ -597,55 +604,58 @@ docs sweep (item 12) are the cut and real-week rounds' evidence.
     defaults and ranges, invalid values are rejected, `videoEnabled: false`
     keeps today's capture path, and the **Settings model** round-trips them with
     a partial save that leaves the other fields untouched (snake_case wire names
-    mapped to the profile's camelCase keys). The view's four form fields are the
-    remaining client UI round.
+    mapped to the profile's camelCase keys), and the view's four form fields
+    are in the tagged tree.
 12. **Counts and docs.** Route inventory stays **28 unique paths / 29 method
     entries**, schema **v10**, **5/23/8** commands/tools/skills, one entry with
-    four views; the implementing tree measures **845/845 tests** and the cut
-    re-measures; `typecheck`, `build`, and `check:package` green on the cut;
+    four views; the tagged `v0.14.0` tree measures **853/853 tests**;
+    `typecheck`, `build`, and `check:package` green on the cut;
     `NATIVE_CAPTURE.md`, `CONFIGURATION.md`, `PANEL.md`, `README.md`, and
     `CHANGELOG.md` carry the line (docs round, listed in §11);
     `git diff --check` clean.
 
 ## 6. Route, count, and surface budget
 
-| Measure | `v0.13.0` (27th, cut) | `v0.14.0` (implemented on `main`, untagged; planned 28th) | Delta |
+| Measure | `v0.13.0` (27th, previous tag) | `v0.14.0` (28th, cut 2026-12-01 and Latest) | Delta |
 | --- | --- | --- | --- |
 | Panel unique paths | 28 | **28** | none |
 | Panel method entries | 29 (13 `GET` + 16 `POST`) | **29** (13 `GET` + 16 `POST`) | none (`media`'s `kind` gains a value; no path/method) |
-| Tests | 799 | **845 measured on the implementing tree (re-measured at the cut)** | +46 |
+| Tests | 799 | **853 measured on the tagged tree** | +54 |
 | Owned schema | v10 | **v10** | none |
 | Slash commands / tools / skills | 5 / 23 / 8 | **5 / 23 / 8** | none |
 | Panel entry / views | 1 / 4 | **1 / 4** | none |
 | Config keys | shipped `capture` block | **+4** (`videoEnabled`, `videoSegmentSeconds`, `videoFps`, `videoKeepDays`) | declared config-surface growth |
-| Settings model fields | shipped capture block | **+4** (same four; snake_case wire, camelCase raw) | none structurally; the client form is the remaining round |
+| Settings fields | shipped capture block | **+4** (same four; snake_case wire, camelCase raw) | the view's four form fields ship in the cut |
 | New directories on disk | frames | **+ `videos/`** | backed-up data grows; nothing in the journal |
 | npm publishes | 0 | **0** | none (P1/P2 missing) |
 
 ## 7. The 0.14.0 / 0.14.1 split, and the recommendation
 
-**The plan of record is one cut, `v0.14.0`, carrying the whole line** — and the
-tag arithmetic follows that plan: **`v0.13.0` 27th → `v0.14.0` 28th → the real
-week on the tagged `v0.14.0` → `v1.0.0` 29th**; a blocking finding during the
-week produces **`v0.14.1` (the 29th)** and a re-validated window, making
-**`v1.0.0` the 30th**. The npm candidate is `0.14.0`. The line's code is
-already on `main`, untagged (§12), so the remaining split question is only
-*what the `0.14.0` tag carries*, not what gets implemented.
+**The plan of record was one cut, `v0.14.0`, carrying the whole line — and
+that is the cut that was taken.** The tag arithmetic held: **`v0.13.0` 27th →
+`v0.14.0` 28th → the real week on the tagged `v0.14.0` → `v1.0.0` 29th**; a
+blocking finding during the week produces **`v0.14.1` (the 29th)** and a
+re-validated window, making **`v1.0.0` the 30th**. The npm candidate is
+`0.14.0`. The line's code, the client UI, the docs, and the cut all landed in
+`v0.14.0` (§12), so the split below is the **de-scope valve that was not
+taken** — kept as the shape a blocking `v0.14.1` (or a slipped client round in
+a future release) would take, not as an open question.
 
 **If the client round is what holds the cut, the de-scope shape is:**
 
 | Cut | Contents |
 | --- | --- |
-| `0.14.0` (28th) | the Swift recorder helper, the recorder provider, frames from the stream, the engine wiring, the privacy gate, the **four** config keys, rolling segments + the `videoKeepDays` retention sweep, the server-side video storage read/prune target, the native-first card-media answer and `kind=native_video`, and the Settings **model** round-trip — a profile can record video, look back at it, and read/prune its disk through the API, even before the view renders the fields |
-| `0.14.1` (29th) | the client **Settings form's four fields**, the **Storage block's videos read and second cleanup**, the quick-look **source caption**, and the docs sweep — the visible switches land one release later |
+| `0.14.0` (28th) — **as cut** | the Swift recorder helper, the recorder provider, frames from the stream, the engine wiring, the privacy gate, the **four** config keys, rolling segments + the `videoKeepDays` retention sweep, the server-side video storage read/prune target, the native-first card-media answer and `kind=native_video`, the Settings **model** round-trip, and the **view's four form fields / Storage videos block / quick-look source caption** — the whole line, as shipped |
+| `0.14.1` (29th) — **contingency** | the blocking-fix release if the real week finds a defect; **not used by this cut**, and the client fields it would have deferred are already in `v0.14.0` |
 
-**Recommendation: do not take it unless the client round slips.** Three reasons:
-1. **It no longer de-risks the critical path.** The recorder, the gate, the
-   retention, the storage/prune target, and the native-first answer are
-   implemented; what a split defers is the small, paved client work on shipped
-   modules (§2.7/§2.8/§2.9). Cutting around it would ship a recorder whose
-   Settings form and Storage block do not yet show it, and the real week would
-   validate an incomplete surface.
+**The recommendation was: do not take it unless the client round slips — and
+it was not taken.** Three reasons it stays the fallback shape:
+1. **It would not de-risk the critical path.** The recorder, the gate, the
+   retention, the storage/prune target, and the native-first answer were
+   implemented before the client round; a split would have deferred only the
+   small, paved client work on shipped modules (§2.7/§2.8/§2.9) and shipped a
+   recorder whose Settings form and Storage block did not show it, so the real
+   week would validate an incomplete surface.
 2. **It moves the week and the release arithmetic.** A planned `0.14.1` means
    the week validates the *last* functional cut, so `v1.0.0` becomes the 30th
    (31st with a blocking `v0.14.2`, the 30th) — one more tag on the 1.0.0 path,
@@ -654,8 +664,8 @@ already on `main`, untagged (§12), so the remaining split question is only
    `0.14.0`** whichever shape is taken — a recorder without retention is
    unbounded disk on a profile that forgets it.
 
-Use the split only as a **de-scope valve if the client round is what is holding
-the cut** (tag the server-side tree, land the view's fields/block one release
+The de-scope valve remains available for a future release if a client round
+slips (tag the server-side tree, land the view's fields/block one release
 later); the recording, the gate, the frames, the retention, and the storage
 read/prune are `0.14.0`'s minimum.
 
@@ -701,7 +711,7 @@ read/prune are `0.14.0`'s minimum.
 - **R7 — Wrong video matched to a card.** Mitigation: the file name is the only
   time source (two 13-digit epoch-ms ints), half-open overlap, finalized-only
   listing, and a native-first rule that never mixes sources in one answer; the
-  answer carries `source`, and the client source caption is the remaining round.
+  answer carries `source` and the overlay captions it.
 - **R8 — Duplicate/orphan frame files.** Mitigation: the provider removes the
   helper's JPEG after reading it; acceptance asserts files == rows (§2.4).
 - **R9 — Global pause does not reach the writer (resolved by the implementing
@@ -720,9 +730,8 @@ read/prune are `0.14.0`'s minimum.
   settings suite's round-trip, and a config test that a legacy profile with none
   of the keys resolves the defaults.
 - **R12 — Count drift.** The route inventory is unchanged by design; the cut
-  re-measures tests/routes/schema and the release round updates the docs; this
-  page's **845** is the implementing tree's measured count, not a landed tag
-  count.
+  re-measured tests/routes/schema on the tagged tree; this page's **853** is
+  the tagged `v0.14.0` tree's measured count.
 - **Rollback is one key.** `capture.videoEnabled: false` (or a reverted config)
   restores the shipped provider and frames-only capture; the existing `videos`
   directory becomes inert data, and the storage delete can remove it. A code
@@ -783,14 +792,16 @@ video, not a publish, and not a change to the day/month/week/insights payloads.
   playing the plugin's own recording, a pause/idle/locked span producing no
   video, the storage numbers including videos, and zero data loss.
 
-## 11. Release-round checklist (the implementation is on `main`, untagged; these land in the client UI, docs, and release rounds)
+## 11. Release-round checklist (satisfied by the `v0.14.0` cut)
 
-The line's code and tests are on `main` (§12). This checklist is what still
-lands **before and at the `v0.14.0` cut**: the **client UI round** owns the
-Settings form's four fields, the Storage block's videos read and second cleanup,
-and the quick-look source caption; the **docs round** owns items 2–9; the
-**release round** owns items 1, 10, and 11. **No release hash is pre-written** —
-the release commit and tag hashes are recorded in the release round itself.
+The line's code, tests, client UI, and docs are in the tagged `v0.14.0`. The
+checklist below was satisfied by the cut: the **client UI round** landed with
+`ee75d2e` (the Settings form's four fields, the Storage block's videos read and
+second cleanup, and the quick-look source caption), the **docs round** landed in
+the release commit `73822cc`'s sweep (items 2–9, with the owner-decisions
+revision carried by the post-release round), and the **release round** landed
+items 1, 10, and 11. **No release hash was pre-written** — the release commit
+and tag object are recorded in the status block at the top of this page.
 
 1. `package.json` / `package-lock.json`: version bump to **0.14.0** in the
    release commit.
@@ -814,15 +825,32 @@ the release commit and tag hashes are recorded in the release round itself.
 9. `docs/CUTOVER_REHEARSAL.md` and `docs/OWNER_DECISIONS.md`: the real-profile
    row and the recorded owner requirement for native video (replacement parity;
    D11 untouched).
-10. The cut itself: annotated **`v0.14.0`**, GitHub Release, the trail at
-    **28 tags / 28 releases**, CI green on `main` and on the tag — only after
-    the counts are re-measured on the tagged tree. The tag and release hashes
-    are recorded by that round; this page does not pre-write them.
+10. The cut itself: annotated **`v0.14.0`**, GitHub Release **Latest**, the
+    trail at **28 tags / 28 releases**, CI green on `main` and on the tag,
+    **853/853** tests re-measured on the tagged tree — release commit
+    **`73822cc`**, tag object **`e27694e`** (recorded in the status block).
 11. `docs/PUBLISH_PLAN.md`: candidate **`0.14.0`**, with **P1**/**P2** still the
     missing preconditions; the publish stays a separate owner-confirmed step.
 
 ## 12. Revision record
 
+- **2026-12-01 — release revision (`v0.14.0` cut and released).** The line was
+  cut as **`v0.14.0`, the 28th tag and GitHub Release, Latest from the cut**:
+  package **0.14.0**, release commit **`73822cc`** (`chore(release): 0.14.0`),
+  annotated tag **`v0.14.0`** (tag object
+  **`e27694e8a92a5d9ed893943b80039785cdc388ba`** → `73822cc`), trail **28 tags
+  / 28 GitHub Releases**, with `v0.13.0` (27th) the previous tag. The tagged
+  tree re-measures **853/853** tests (6.28 s), **28 / 29** routes (13 `GET` +
+  16 `POST`), schema **v10**, **5/23/8**, and four views; `typecheck`, `build`,
+  and `check:package` are green (`ok · 175 files · 2.91 MB packed`), CI is green
+  on `main` and on the tag, the tree is clean, and npm still answers **404**.
+  The **client UI round** landed in `ee75d2e` (Settings form four fields,
+  Storage videos block + second cleanup, quick-look source caption) and the cut's
+  docs sweep is in `73822cc`. **What remains:** the owner's real week on the
+  tagged **`v0.14.0`** tree, then **`v1.0.0` as the 29th tag** (**30th** with a
+  blocking **`v0.14.1`**, the 29th); npm candidate **`0.14.0`** with
+  **P1**/**P2** missing; **no future tag is pre-written** and nothing is
+  published.
 - **2026-12-01 — implementation revision (on `main`, untagged; no cut, no
   release, no publish).** The recorder commit **`a8d92dc`** added the Swift
   ScreenCaptureKit/AVAssetWriter helper, the Node recorder provider, the
@@ -837,13 +865,15 @@ the release commit and tag hashes are recorded in the release round itself.
   `source: 'native' | 'dayflow'`, and the Settings model's four snake_case wire
   fields mapped to the profile's camelCase keys. The tree measures **845/845
   tests** (5.06 s), with the route inventory **28 / 29**, schema **v10**, and
-  **5/23/8** unchanged. **Status:** implemented on `main`, **untagged**;
-  `v0.14.0` remains the planned **28th** tag and **no release hash is
-  pre-written**. **What remains:** the client UI round (Settings form fields,
-  Storage block videos read + second cleanup, quick-look source caption), the
-  docs sweep, and the release round/cut; then the owner's real week on the
-  tagged **`v0.14.0`**; **`v1.0.0` is planned as the 29th** tag (**30th** with a
-  blocking **`v0.14.1`**, the 29th).
+  **5/23/8** unchanged. **Status at that revision:** implemented on `main`,
+  **untagged**; `v0.14.0` was then the planned **28th** tag and no release hash
+  was pre-written. **What remained at that revision:** the client UI round
+  (Settings form fields, Storage block videos read + second cleanup, quick-look
+  source caption), the docs sweep, and the release round/cut. **Superseded by
+  the release revision above:** the client UI landed in `ee75d2e`, and the line
+  was cut as **`v0.14.0` (28th, Latest)** on 2026-12-01 with **853/853** tests;
+  the owner's real week now runs on the tagged `v0.14.0`, and **`v1.0.0` is
+  planned as the 29th** tag (**30th** with a blocking **`v0.14.1`**, the 29th).
 - **2026-12-01 — initial planning revision (no implementation, no cut).** The
   `0.14.x` line is opened by the owner's native-video requirement (replacement
   parity under the 2026-11-30 goal, not D11). The line is planned as
@@ -857,5 +887,6 @@ the release commit and tag hashes are recorded in the release round itself.
   a blocking **`v0.14.1`**, the 29th); npm candidate **`0.14.0`**, nothing
   published. The feasibility evidence is the 5.117 s / 187,971-byte h264
   prototype measured on macOS 15.1 with Swift 6.0.3. **Superseded by the
-  implementation revision above:** the code is now on `main` (untagged) and the
-  config surface is four keys; no tag, release, or publish is claimed.
+  implementation and release revisions above:** the code landed on `main`, the
+  config surface is four keys, and the line was cut as **`v0.14.0`, the 28th tag
+  and GitHub Release Latest**, on 2026-12-01.
