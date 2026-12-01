@@ -11,6 +11,7 @@ import {
   PANEL_ANALYSIS_SETUP_PATH,
   PANEL_ANALYSIS_STATUS_PATH,
   PANEL_AUTOMATION_STATUS_PATH,
+  PANEL_CARD_MEDIA_PATH,
   PANEL_CAPTURE_ENABLE_PATH,
   PANEL_CAPTURE_PAUSE_PATH,
   PANEL_CAPTURE_STATUS_PATH,
@@ -44,6 +45,7 @@ import type {
   PanelAutomationStatusResponse,
   PanelCaptureEnableResponse,
   PanelCaptureStatusResponse,
+  PanelCardMediaResponse,
   PanelConfig,
   PanelDay,
   PanelError,
@@ -175,6 +177,45 @@ export async function fetchWeek(date?: string, signal?: AbortSignal): Promise<Pa
   });
   if (!response.ok) throw new Error(await readError(response));
   return (await response.json()) as PanelWeek;
+}
+
+/**
+ * A card's review media, as the card-media route builds it.
+ *
+ * The contract module names the wire shape once beside the route; this alias
+ * keeps the client's own imports free of the host-side media modules, which no
+ * browser bundle may pull in. The overlay reads the media object itself, whose
+ * segments already point at the host's media route.
+ */
+export type CardMediaResponse = PanelCardMediaResponse;
+
+/** One card's review media: the card, its playable segments, and their kind. */
+export type CardMediaValue = CardMediaResponse['media'];
+
+/**
+ * Read one card's review media: the recording clips or captured frames behind
+ * it.
+ *
+ * This is a lazy read, called only when the user opens the Quick look overlay,
+ * so opening a day never pays for a media scan. The answer's segments already
+ * point at the host's media route, so the overlay hands each URL straight to
+ * `<video src>` or `<img src>` and never builds a media path itself.
+ * @param recordId - the card's record ID.
+ * @param signal - caller cancellation.
+ * @returns the card's media.
+ */
+export async function fetchCardMedia(
+  recordId: number,
+  signal?: AbortSignal,
+): Promise<CardMediaResponse> {
+  const query = `?record_id=${encodeURIComponent(String(recordId))}`;
+  const response = await fetch(`${PANEL_CARD_MEDIA_PATH}${query}`, {
+    credentials: 'same-origin',
+    headers: { accept: 'application/json' },
+    ...(signal === undefined ? {} : { signal }),
+  });
+  if (!response.ok) throw new Error(await readError(response));
+  return (await response.json()) as CardMediaResponse;
 }
 
 /**

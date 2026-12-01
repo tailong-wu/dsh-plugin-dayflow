@@ -1650,6 +1650,257 @@ export const PANEL_CSS = `
   }
 }
 
+/* Card quick look: the per-card play entry and the overlay it opens.
+ *
+ * The entry rides the card's quiet action row, so it appears with Edit/Delete
+ * on hover or focus and stays visible on a touch device. The overlay portals
+ * under the document body; a dimmed backdrop sits over the whole app, and the
+ * dialog holds one media area plus its controls. The video/frame area keeps its
+ * own aspect and never grows past half the viewport, so the controls stay
+ * reachable on a short window; the phone-width query tightens the padding and
+ * the media cap again. */
+
+.dfp-event-action.is-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  padding: 0;
+}
+
+.dfp-quicklook-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: color-mix(in srgb, #000 44%, transparent);
+}
+
+.dfp-quicklook {
+  display: flex;
+  flex-direction: column;
+  width: min(760px, 100%);
+  max-height: min(660px, 100%);
+  min-height: 0;
+  overflow: hidden;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-lg);
+  background: var(--dsw-alias-bg-layer-1);
+  box-shadow: var(--dsw-elevation-prominent, 0 8px 24px rgba(0, 0, 0, 0.24));
+  color: var(--dsw-alias-label-primary);
+}
+
+.dfp-quicklook-head {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 12px 9px;
+  border-bottom: 1px solid var(--dsw-alias-border-l2);
+}
+
+.dfp-quicklook-heading {
+  flex: 1;
+  min-width: 0;
+}
+
+.dfp-quicklook-title {
+  display: block;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 19px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dfp-quicklook-sub {
+  display: block;
+  overflow: hidden;
+  margin-top: 1px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 11px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dfp-quicklook-close {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+}
+
+.dfp-quicklook-close:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+.dfp-quicklook-close:focus-visible,
+.dfp-quicklook-control:focus-visible,
+.dfp-quicklook-button:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color);
+  outline-offset: 1px;
+}
+
+.dfp-quicklook-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+  padding: 12px;
+}
+
+.dfp-quicklook-player {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+
+.dfp-quicklook-video {
+  display: block;
+  width: 100%;
+  max-height: min(440px, 52vh);
+  border-radius: var(--dsw-radius-md);
+  background: #000;
+}
+
+.dfp-quicklook-frame {
+  display: block;
+  width: 100%;
+  max-height: min(440px, 52vh);
+  margin: 0 auto;
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-layer-3);
+  object-fit: contain;
+}
+
+.dfp-quicklook-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.dfp-quicklook-control {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+}
+
+.dfp-quicklook-control:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+.dfp-quicklook-control:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.dfp-quicklook-caption {
+  min-width: 90px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.dfp-quicklook-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  padding: 40px 24px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 18px;
+  text-align: center;
+}
+
+.dfp-quicklook-state-title {
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+}
+
+.dfp-quicklook-state-detail {
+  max-width: 46ch;
+  overflow-wrap: anywhere;
+}
+
+.dfp-quicklook-error {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+  color: color-mix(in srgb, var(--dsw-static-red-500) 82%, var(--dsw-alias-label-primary));
+  font-size: 11px;
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}
+
+.dfp-quicklook-button {
+  flex: none;
+  height: 24px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--dsw-alias-label-primary);
+  color: var(--dsw-alias-label-primary-foreground);
+  font: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.dfp-quicklook-button:hover {
+  opacity: 0.88;
+}
+
+@media (max-width: 560px) {
+  .dfp-quicklook-overlay {
+    padding: 10px;
+  }
+
+  .dfp-quicklook {
+    max-height: 100%;
+  }
+
+  .dfp-quicklook-body {
+    padding: 9px;
+  }
+
+  .dfp-quicklook-video,
+  .dfp-quicklook-frame {
+    max-height: 44vh;
+  }
+}
+
 /* ── States ──────────────────────────────────────────────────────────── */
 
 .dfp-state {

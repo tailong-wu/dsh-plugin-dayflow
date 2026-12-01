@@ -26,11 +26,13 @@ import {
   PANEL_CAPTURE_ENABLE_PATH,
   PANEL_CAPTURE_PAUSE_PATH,
   PANEL_CAPTURE_STATUS_PATH,
+  PANEL_CARD_MEDIA_PATH,
   PANEL_CONFIG_PATH,
   PANEL_DAY_PATH,
   PANEL_GOAL_SET_PATH,
   PANEL_ICON_PATH,
   PANEL_INSIGHTS_PATH,
+  PANEL_MEDIA_PATH,
   PANEL_MEMORY_ADD_PATH,
   PANEL_MONTH_PATH,
   PANEL_REFLECTION_ADD_PATH,
@@ -614,13 +616,14 @@ test('the insights route coexists with the other panel routes and answers JSON',
   const runtime = makeRuntime('/nonexistent/dayflow/chunks.sqlite', { journalPath });
   const routes = fakeHost(runtime);
 
-  // The twenty-seven method entries over twenty-six unique paths share the
-  // registry without replacing each other: eleven reads and sixteen writes. The
-  // writes back the inline add rows, the post-add history scan/link pair, the
-  // native capture enable and pause routes, the first-run analysis setup, the
-  // existing-Dayflow migration, the interactive-insights writes (review
+  // The twenty-nine method entries over twenty-eight unique paths share the
+  // registry without replacing each other: thirteen reads and sixteen writes.
+  // The writes back the inline add rows, the post-add history scan/link pair,
+  // the native capture enable and pause routes, the first-run analysis setup,
+  // the existing-Dayflow migration, the interactive-insights writes (review
   // decision, attach, detach), the native day-goal set, the native card
-  // update/delete, and the confirmed frame cleanup. The reads gain the lazy
+  // update/delete, and the confirmed frame cleanup. The reads gain the card
+  // quick-look read and the media byte route it points at, beside the lazy
   // frame-storage read. The Settings route is the one path that owns both
   // methods: its GET serves the resolved configuration and its POST saves one
   // partial patch.
@@ -635,6 +638,8 @@ test('the insights route coexists with the other panel routes and answers JSON',
     PANEL_ANALYSIS_STATUS_PATH,
     PANEL_AUTOMATION_STATUS_PATH,
     PANEL_STORAGE_PATH,
+    PANEL_CARD_MEDIA_PATH,
+    PANEL_MEDIA_PATH,
   ];
   const writePaths = [
     PANEL_TASK_ADD_PATH,

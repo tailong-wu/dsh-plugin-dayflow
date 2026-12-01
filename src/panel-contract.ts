@@ -32,6 +32,65 @@ export interface PanelCard {
   distraction_count?: number;
 }
 
+/**
+ * One media segment of a card's quick look: an mp4 clip or one still frame,
+ * served by the read-only `/api/dayflow/media` route.
+ *
+ * `url` is a same-origin URL under that route, so the browser reads the bytes
+ * with the session cookie it already sends; the file never appears in a JSON
+ * body. `captured_at` is the segment's first capture instant, ISO 8601 in local
+ * time with an explicit offset, the same shape the rest of the panel uses.
+ */
+export interface PanelCardMediaSegment {
+  /** Same-origin URL that serves this segment's bytes. */
+  url: string;
+  /** First capture instant of the segment, ISO 8601; absent when unknown. */
+  captured_at?: string;
+  /** The file's size in bytes; absent when it could not be read. */
+  file_size?: number;
+}
+
+/** The card a quick-look media answer describes, in raw storage units. */
+export interface PanelCardMediaCard {
+  /** The activity's record ID. */
+  record_id: number;
+  /** Card start, Unix epoch **seconds**. */
+  start_ts: number;
+  /** Card end, Unix epoch **seconds**. */
+  end_ts: number;
+  title: string;
+}
+
+/**
+ * One card's quick-look media: the clips or frames recorded inside the card.
+ *
+ * The route classifies every screenshot row overlapping the card's time range:
+ * an mp4 recording under the Dayflow app's recordings directory becomes a
+ * video segment, and an image under the plugin's own frames directory becomes
+ * a frame segment; anything else is skipped. `kind` names which class won —
+ * video first, then frames — and `segments` carries only that class, in capture
+ * order. A read-only answer: it never writes, moves, or deletes a file.
+ */
+export interface PanelCardMedia {
+  card: PanelCardMediaCard;
+  /** `video` when clips overlap the card, `frames` for stills only, else `none`. */
+  kind: 'video' | 'frames' | 'none';
+  /** The winning class's segments, in capture order; empty for `none`. */
+  segments: PanelCardMediaSegment[];
+  /** Total bytes of the segments, as they are on disk. */
+  total_bytes: number;
+  /**
+   * The app's own video summary URL, when the card carries one. Additive: it is
+   * never auto-played by this plugin, and it is absent when the app stored none.
+   */
+  summary_url?: string;
+}
+
+/** Answer to a card media read: the card's quick-look media. */
+export interface PanelCardMediaResponse {
+  media: PanelCardMedia;
+}
+
 /** One category's share of the day, with the user's own color. */
 export interface PanelCategory {
   name: string;
@@ -960,6 +1019,21 @@ export const PANEL_STORAGE_PATH = '/api/dayflow/storage';
  * `all`, and the user's `confirm: true` is required before anything is deleted.
  */
 export const PANEL_STORAGE_PRUNE_PATH = '/api/dayflow/storage/prune';
+
+/**
+ * Exact Fetch route for one card's quick-look media: the clips or frames
+ * recorded inside the card's time range, as URLs the browser streams from
+ * {@link PANEL_MEDIA_PATH}. Read-only.
+ */
+export const PANEL_CARD_MEDIA_PATH = '/api/dayflow/card/media';
+
+/**
+ * Exact Fetch route that serves one media file's bytes: `kind=video` reads the
+ * Dayflow app's recordings directory and `kind=frame` the plugin's frames
+ * directory; the relative `path` is contained to its own directory, and a
+ * Range request answers `206` so a clip seeks without a full download.
+ */
+export const PANEL_MEDIA_PATH = '/api/dayflow/media';
 
 const DAY_KEY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 const MONTH_KEY_PATTERN = /^(\d{4})-(\d{2})$/;

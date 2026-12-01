@@ -448,6 +448,58 @@ test('the card review copy exists in both dictionaries', () => {
   assert.equal(zhT('activityCategoryTooLong', { max: 80 }), '分类名太长（最多 80 个字符）');
 });
 
+test('the quick look copy exists in both dictionaries', () => {
+  // Every label the card's play entry and its media overlay render. None carry
+  // a placeholder: the host's own failure text is appended to the error line at
+  // runtime, as in the goal and card forms.
+  const fixed = [
+    'quickLook',
+    'quickLookClose',
+    'quickLookDialogLabel',
+    'quickLookLoading',
+    'quickLookError',
+    'quickLookEmptyTitle',
+    'quickLookEmptyBody',
+    'quickLookVideoError',
+    'quickLookPlay',
+    'quickLookPause',
+    'quickLookPrev',
+    'quickLookNext',
+  ];
+  for (const key of fixed) {
+    assert.ok((EN[key] ?? '').length > 0, `English copy for ${key} is not empty`);
+    assert.ok((ZH[key] ?? '').length > 0, `Chinese copy for ${key} is not empty`);
+    assert.doesNotMatch(EN[key] ?? '', /\{\w+\}/, `English copy for ${key} has no placeholder`);
+    assert.doesNotMatch(ZH[key] ?? '', /\{\w+\}/, `Chinese copy for ${key} has no placeholder`);
+  }
+  // Play and pause name the two states of the one control, so they must differ.
+  assert.equal(enT('quickLookPlay'), 'Play');
+  assert.equal(zhT('quickLookPlay'), '播放');
+  assert.equal(enT('quickLookPause'), 'Pause');
+  assert.equal(zhT('quickLookPause'), '暂停');
+  assert.notEqual(enT('quickLookPlay'), enT('quickLookPause'));
+  assert.notEqual(zhT('quickLookPlay'), zhT('quickLookPause'));
+  // The frame's alternative text and the segment count are the only bound
+  // quick-look strings; both languages carry the same interpolation points, so
+  // a screen reader or a header never shows a raw placeholder.
+  for (const dictionary of [EN, ZH]) {
+    for (const placeholder of ['{index}', '{count}']) {
+      assert.ok(
+        (dictionary['quickLookFrameAlt'] ?? '').includes(placeholder),
+        `quickLookFrameAlt carries ${placeholder}`,
+      );
+    }
+    for (const key of ['quickLookSummaryOne', 'quickLookSummary']) {
+      assert.match(dictionary[key] ?? '', /\{count\}/, `${key} carries {count}`);
+    }
+  }
+  assert.equal(enT('quickLookFrameAlt', { index: 2, count: 7 }), 'Frame 2 of 7');
+  assert.equal(zhT('quickLookFrameAlt', { index: 2, count: 7 }), '第 2 帧，共 7 帧');
+  assert.equal(enT('quickLookSummaryOne', { count: 1 }), '1 segment');
+  assert.equal(enT('quickLookSummary', { count: 3 }), '3 segments');
+  assert.equal(zhT('quickLookSummary', { count: 3 }), '3 段');
+});
+
 test('the insights copy exists in both dictionaries', () => {
   const keys = [
     'insightsTitle',

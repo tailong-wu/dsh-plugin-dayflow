@@ -24,6 +24,20 @@ export function defaultAgentSocketPath(): string {
   return join(dayflowDataDir(), 'agent.sock');
 }
 
+/**
+ * The app's recordings directory: the short `.mp4` screen clips that its
+ * `screenshots` rows point at.
+ *
+ * Read-only for the plugin: the panel's card quick look streams a clip from
+ * this directory, and nothing here writes, moves, or deletes one. The directory
+ * may also be absent (the app was installed after this plugin), which reads as
+ * "no video" rather than an error.
+ * @returns the recordings directory inside the app's data directory.
+ */
+export function defaultRecordingsDirectory(): string {
+  return join(dayflowDataDir(), 'recordings');
+}
+
 /** The harness home that owns the plugin's journal and caches. */
 export function dshDataDir(home = process.env.DSH_HOME?.trim() || join(homedir(), '.dsh')): string {
   return home;

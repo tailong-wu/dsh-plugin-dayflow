@@ -42,6 +42,7 @@ import type {
 } from './format.js';
 import type { RingState } from './ring.js';
 import { AppBadge } from './app-badge.js';
+import { QuickLook } from './quick-look.js';
 import { dayState } from './state.js';
 import type { Phase } from './types.js';
 
@@ -63,6 +64,7 @@ const REFRESH_GLYPH = (
     strokeLinejoin="round"
   />
 );
+const PLAY_GLYPH = <path d="M5.5 3.2 12.4 8l-6.9 4.8V3.2Z" fill="currentColor" />;
 
 /** Props for the day view. */
 export interface DayViewProps {
@@ -436,6 +438,11 @@ type CardMode = 'view' | 'edit' | 'confirm';
  * irreversibility. Both writes mark the row busy until they settle, and a
  * successful one asks the day view to refetch, which is what updates the card
  * list, the totals, and the category chips together.
+ *
+ * Quick look is a read and is not gated by `edits_enabled`: the play entry
+ * opens the media overlay, which fetches the card's own segments lazily. It
+ * sits in the same quiet action row so the row still reads as one review entry,
+ * and the overlay is a dialog over the day view, not a new route or view.
  * @param props - the card, the day's categories, its color, and the refresh action.
  * @returns the card row in its current state.
  */
@@ -449,6 +456,7 @@ function CardRow(props: {
 }): ReactNode {
   const { card, categories, color, editable, t, onRefresh } = props;
   const [mode, setMode] = useState<CardMode>('view');
+  const [quickOpen, setQuickOpen] = useState(false);
   const [values, setValues] = useState<ActivityFormValues>(() => activityFormValues(card));
   const [invalid, setInvalid] = useState<ActivityFormError | undefined>(undefined);
   const [failure, setFailure] = useState('');
@@ -575,16 +583,29 @@ function CardRow(props: {
           <>
             <div className="dfp-event-head">
               <span className="dfp-event-title">{card.title === '' ? t('untitled') : card.title}</span>
-              {editable && (
-                <span className="dfp-event-actions">
-                  <button type="button" className="dfp-event-action" onClick={openEdit}>
-                    {t('activityEdit')}
-                  </button>
-                  <button type="button" className="dfp-event-action is-danger" onClick={openConfirm}>
-                    {t('activityDelete')}
-                  </button>
-                </span>
-              )}
+              <span className="dfp-event-actions">
+                <button
+                  type="button"
+                  className="dfp-event-action is-icon"
+                  aria-label={`${t('quickLook')}: ${card.title === '' ? t('untitled') : card.title}`}
+                  title={t('quickLook')}
+                  onClick={() => setQuickOpen(true)}
+                >
+                  <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    {PLAY_GLYPH}
+                  </svg>
+                </button>
+                {editable && (
+                  <>
+                    <button type="button" className="dfp-event-action" onClick={openEdit}>
+                      {t('activityEdit')}
+                    </button>
+                    <button type="button" className="dfp-event-action is-danger" onClick={openConfirm}>
+                      {t('activityDelete')}
+                    </button>
+                  </>
+                )}
+              </span>
             </div>
             <span className="dfp-event-meta">
               {card.apps !== undefined && card.apps[0] !== undefined && (
@@ -691,6 +712,9 @@ function CardRow(props: {
           </div>
         )}
       </div>
+      {/* The overlay portals under `document.body`; it keeps the card row's own
+        * state so opening it never touches the day's filter or refresh. */}
+      {quickOpen && <QuickLook card={card} t={t} onClose={() => setQuickOpen(false)} />}
     </li>
   );
 }

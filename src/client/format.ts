@@ -8,6 +8,8 @@ import type {
   PanelActivityDeleteRequest,
   PanelActivityUpdateRequest,
   PanelCard,
+  PanelCardMedia,
+  PanelCardMediaSegment,
   PanelCategory,
   PanelGoal,
   PanelGoalSetRequest,
@@ -961,4 +963,187 @@ export function storageTimestamp(iso: string | undefined, t: Translate): string 
   const clock = formatClock(iso, panelLanguage(t));
   if (clock === '') return '';
   return `${shortDate(dayKeyOf(date), t)} · ${clock}`;
+}
+
+/* Card quick look (the day card's media overlay).
+ *
+ * The media route answers one card's playable segments — the imported Dayflow
+ * recording clips (video), the plugin's own captured frames, or nothing — and
+ * the overlay either plays them in order or steps a one-second slideshow
+ * through them. Navigation wraps, so a two-segment card cycles with the same
+ * two buttons; playback ends at the last video segment instead of restarting,
+ * because the user may have opened the overlay to watch one clip, not to loop
+ * it. Every decision here is pure so the suite can assert it without a
+ * browser, and the payload is only ever trusted structurally: an unknown kind
+ * or a segment with no URL degrades to the empty state rather than a broken
+ * `<video>`/`<img>` request.
+ */
+
+/** One playable quick-look segment, as the card-media route builds it. */
+export type QuickLookSegment = PanelCardMediaSegment;
+
+/** How one card's media reads: a recording, a frame slideshow, or nothing. */
+export type QuickLookKind = PanelCardMedia['kind'];
+
+/** How much of a host failure the overlay shows before it cuts it short. */
+export const QUICK_LOOK_ERROR_MAX_LENGTH = 160;
+
+/**
+ * Normalize the kind the host reported to the one the overlay can render.
+ *
+ * The wire carries a closed union, but the overlay is the last stop before a
+ * `<video>` or `<img>` request, so an unrecognized or missing value reads as
+ * the empty state instead of guessing a player.
+ * @param kind - the kind the media route reported, if any.
+ * @returns `video`, `frames`, or `none`.
+ */
+export function quickLookKind(kind: string | undefined): QuickLookKind {
+  if (kind === 'video' || kind === 'frames') return kind;
+  return 'none';
+}
+
+/**
+ * The segments the overlay may actually request.
+ *
+ * A segment without a URL cannot be played, and pointing `<video src>` or
+ * `<img src>` at an empty string would re-request the page itself; such rows
+ * are dropped so the position counter always matches what is playable.
+ * @param segments - the segments the media route answered, if any.
+ * @returns the usable segments, in the host's order.
+ */
+export function quickLookSegments(
+  segments: readonly QuickLookSegment[] | undefined,
+): readonly QuickLookSegment[] {
+  if (segments === undefined) return [];
+  return segments.filter((segment) => typeof segment.url === 'string' && segment.url !== '');
+}
+
+/**
+ * The segment one prev/next press moves to, wrapping at both ends.
+ *
+ * The two buttons are one decision apart: from the last segment, next is the
+ * first, and from the first, previous is the last, so a short card always has
+ * somewhere to go.
+ * @param index - the segment on screen.
+ * @param count - how many playable segments there are.
+ * @param step - `1` for next, `-1` for previous.
+ * @returns the wrapped index, or `0` when there is nothing to index.
+ */
+export function quickLookStep(index: number, count: number, step: 1 | -1): number {
+  if (!Number.isInteger(count) || count <= 0) return 0;
+  const safe = Number.isInteger(index) ? ((index % count) + count) % count : 0;
+  return (((safe + step) % count) + count) % count;
+}
+
+/**
+ * The segment a finished video advances to: the next one, stopping at the end.
+ *
+ * Automatic playback is sequential, so reaching the last segment leaves the
+ * last frame on screen with its controls instead of restarting the card. The
+ * prev/next buttons still wrap, which is the user asking to go round again.
+ * @param index - the segment that just ended.
+ * @param count - how many playable segments there are.
+ * @returns the next index, or the last one when playback reached the end.
+ */
+export function quickLookAdvance(index: number, count: number): number {
+  if (!Number.isInteger(count) || count <= 0) return 0;
+  const safe = Number.isInteger(index) ? Math.min(Math.max(index, 0), count - 1) : 0;
+  return Math.min(safe + 1, count - 1);
+}
+
+/**
+ * The `1 / 3` position read-out under the media.
+ * @param index - the segment on screen.
+ * @param count - how many playable segments there are.
+ * @returns the one-based position, or an empty string when there is none.
+ */
+export function quickLookPosition(index: number, count: number): string {
+  if (!Number.isInteger(count) || count <= 0) return '';
+  const safe = Number.isInteger(index) ? Math.min(Math.max(index + 1, 1), count) : 1;
+  return `${safe} / ${count}`;
+}
+
+/**
+ * A segment's capture time as the overlay shows it: `9:12 AM` / `09:12`.
+ *
+ * The host reports the capture time as a local ISO instant and the segments
+ * are already in capture order; the overlay only needs the clock, because
+ * every segment belongs to the same card and therefore the same day. An
+ * absent or unreadable value reads as an empty string, so the caption can
+ * leave the time out instead of showing a guessed one.
+ * @param capturedAt - the ISO instant the host sent for the segment.
+ * @param language - the panel language's BCP 47 tag.
+ * @returns the formatted clock time.
+ */
+export function quickLookTimestamp(capturedAt: string | undefined, language = 'en-US'): string {
+  if (capturedAt === undefined || capturedAt === '') return '';
+  return formatClock(capturedAt, language);
+}
+
+/**
+ * The caption under one segment: its position and, when known, its capture
+ * time — `2 / 3 · 9:12 AM`.
+ * @param index - the segment on screen.
+ * @param count - how many playable segments there are.
+ * @param capturedAt - the segment's ISO capture time, when the host has one.
+ * @param language - the panel language's BCP 47 tag.
+ * @returns the caption, or an empty string when there is no segment.
+ */
+export function quickLookCaption(
+  index: number,
+  count: number,
+  capturedAt: string | undefined,
+  language = 'en-US',
+): string {
+  const position = quickLookPosition(index, count);
+  if (position === '') return '';
+  const time = quickLookTimestamp(capturedAt, language);
+  return time === '' ? position : `${position} · ${time}`;
+}
+
+/**
+ * The alternative text of one slideshow frame: `Frame 2 of 7`.
+ * @param index - the frame on screen.
+ * @param count - how many frames there are.
+ * @param t - the bound translator.
+ * @returns the frame's alternative text.
+ */
+export function quickLookFrameAlt(index: number, count: number, t: Translate): string {
+  const safeCount = Number.isInteger(count) && count > 0 ? count : 0;
+  const safeIndex = Number.isInteger(index) ? Math.min(Math.max(index, 0), Math.max(0, safeCount - 1)) : 0;
+  return t('quickLookFrameAlt', { index: safeIndex + 1, count: safeCount });
+}
+
+/**
+ * The header read-out of what the overlay is about to show: `3 segments ·
+ * 12.4 MB`.
+ *
+ * The count always shows once there is something playable; the size is left
+ * out when the host reported none (an imported row may carry no size), rather
+ * than claiming `0 B` for media that exists.
+ * @param count - how many playable segments there are.
+ * @param totalBytes - their total size in bytes, as the host summed it.
+ * @param t - the bound translator.
+ * @returns the count with its optional size, or an empty string for no segments.
+ */
+export function quickLookSummary(count: number, totalBytes: number, t: Translate): string {
+  const safe = Number.isInteger(count) && count > 0 ? count : 0;
+  if (safe === 0) return '';
+  const text = t(safe === 1 ? 'quickLookSummaryOne' : 'quickLookSummary', { count: safe });
+  return Number.isFinite(totalBytes) && totalBytes > 0 ? `${text} · ${formatBytes(totalBytes)}` : text;
+}
+
+/**
+ * Fit a host failure into the overlay's error line: trim the edges and cut a
+ * long message with an ellipsis, so a verbose failure cannot push the retry
+ * button out of the dialog.
+ * @param message - the host's error message.
+ * @param limit - the maximum characters to keep.
+ * @returns the message, shortened when it is longer than `limit`.
+ */
+export function truncateQuickLookError(
+  message: string,
+  limit = QUICK_LOOK_ERROR_MAX_LENGTH,
+): string {
+  return truncateLine(message, limit);
 }

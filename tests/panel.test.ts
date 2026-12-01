@@ -24,11 +24,13 @@ import {
   PANEL_CAPTURE_ENABLE_PATH,
   PANEL_CAPTURE_PAUSE_PATH,
   PANEL_CAPTURE_STATUS_PATH,
+  PANEL_CARD_MEDIA_PATH,
   PANEL_CONFIG_PATH,
   PANEL_DAY_PATH,
   PANEL_GOAL_SET_PATH,
   PANEL_ICON_PATH,
   PANEL_INSIGHTS_PATH,
+  PANEL_MEDIA_PATH,
   PANEL_MEMORY_ADD_PATH,
   PANEL_MONTH_PATH,
   PANEL_REFLECTION_ADD_PATH,
@@ -318,6 +320,7 @@ test('the day route answers JSON and rejects an impossible date', async () => {
       PANEL_CONFIG_PATH,
       PANEL_CAPTURE_STATUS_PATH,
       PANEL_CAPTURE_ENABLE_PATH,
+      PANEL_CARD_MEDIA_PATH,
       PANEL_TASK_ADD_PATH,
       PANEL_MEMORY_ADD_PATH,
       PANEL_REFLECTION_ADD_PATH,
@@ -334,20 +337,31 @@ test('the day route answers JSON and rejects an impossible date', async () => {
       PANEL_SETTINGS_PATH,
       PANEL_STORAGE_PATH,
       PANEL_STORAGE_PRUNE_PATH,
+      PANEL_MEDIA_PATH,
     ].sort(),
   );
 
-  // Twenty-six exact paths carry the twenty-seven routes of this patch: the
+  // Twenty-eight exact paths carry the twenty-nine routes of this patch: the
   // settings path owns both a GET and a POST, and every other path owns one
-  // method. The split is eleven reads and sixteen writes: the storage read is the
-  // newest GET and the storage prune its write.
+  // method. The split is thirteen reads and sixteen writes: the card quick-look
+  // read and the media byte read are the newest GETs, and the storage prune its
+  // write.
   const methodRoutes = [...routes.values()].flatMap((route) =>
     route.methods.map((method) => `${method} ${route.path}`),
   );
-  assert.equal(routes.size, 26);
-  assert.equal(methodRoutes.length, 27);
-  assert.equal(methodRoutes.filter((entry) => entry.startsWith('GET ')).length, 11);
+  assert.equal(routes.size, 28);
+  assert.equal(methodRoutes.length, 29);
+  assert.equal(methodRoutes.filter((entry) => entry.startsWith('GET ')).length, 13);
   assert.equal(methodRoutes.filter((entry) => entry.startsWith('POST ')).length, 16);
+
+  // Both quick-look routes are reads: the card media query is a GET, and the
+  // byte route it points at is a GET with the same buffered-request registry.
+  for (const path of [PANEL_CARD_MEDIA_PATH, PANEL_MEDIA_PATH]) {
+    const quickLook = routes.get(path);
+    assert.ok(quickLook, `route ${path} is registered`);
+    assert.deepEqual([...quickLook.methods], ['GET']);
+    assert.equal(quickLook.requestBody, 'buffered');
+  }
 
   const storage = routes.get(PANEL_STORAGE_PATH);
   assert.ok(storage);

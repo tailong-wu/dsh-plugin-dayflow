@@ -21,11 +21,14 @@ import { buildAnalysisStatus } from './analyse/status.js';
 import type { AnalysisStatusPayload } from './analyse/status.js';
 import { readPanelCloses } from './automation/read.js';
 import { sendBridgeOperation } from './bridge.js';
+import { buildCardMedia } from './card-media.js';
 import { countScreenshotsForDay, readCaptureState, writeCaptureState } from './capture/state.js';
 import { readPanelBriefs } from './briefs/read.js';
 import { panelGoal, setDayGoal } from './goals.js';
 import { journalCategories, withJournal, withJournalWrite } from './journal.js';
 import { IconStore } from './icons.js';
+import { serveMediaFile } from './media.js';
+import type { MediaDirectories } from './media.js';
 import { addMemoryClaim, listMemoryClaims } from './memory.js';
 import type { MemoryClaimPayload } from './memory.js';
 import { getReflection, listReflections, saveReflection } from './reflections.js';
@@ -45,6 +48,7 @@ import type { LongTaskPayload, TaskHistoryDayInput } from './tasks.js';
 import { dayWindowContaining, dayWindowForKey, formatDayKey, timeZoneName, weekWindowContaining } from './day.js';
 import type { DayWindow } from './day.js';
 import { DayflowError, isDayflowError } from './errors.js';
+import { defaultFramesDirectory, defaultRecordingsDirectory } from './paths.js';
 import {
   PANEL_ACTIVITIES_PATH,
   PANEL_ANALYSIS_SETUP_PATH,
@@ -53,11 +57,13 @@ import {
   PANEL_CAPTURE_ENABLE_PATH,
   PANEL_CAPTURE_PAUSE_PATH,
   PANEL_CAPTURE_STATUS_PATH,
+  PANEL_CARD_MEDIA_PATH,
   PANEL_CONFIG_PATH,
   PANEL_DAY_PATH,
   PANEL_GOAL_SET_PATH,
   PANEL_ICON_PATH,
   PANEL_INSIGHTS_PATH,
+  PANEL_MEDIA_PATH,
   PANEL_MEMORY_ADD_PATH,
   PANEL_MONTH_PATH,
   PANEL_REFLECTION_ADD_PATH,
@@ -90,6 +96,7 @@ import type {
   PanelCaptureStatus,
   PanelCaptureStatusResponse,
   PanelCard,
+  PanelCardMediaResponse,
   PanelCategory,
   PanelClaimSummary,
   PanelConfig,
@@ -582,6 +589,44 @@ function panelPositiveId(value: unknown, message: string): number {
 }
 
 /**
+ * Read one positive record ID from an untrusted query string.
+ *
+ * The card media route addresses a card with `?record_id=N`, so the value
+ * arrives as text; a missing, negative, zero, or non-decimal value is the
+ * caller's mistake (a 400), not a missing card (a 404).
+ * @param value - the raw `record_id` query value.
+ * @returns the validated record ID.
+ */
+function panelRecordId(value: string | null): number {
+  if (value === null || !/^[0-9]+$/.test(value)) {
+    throw new DayflowError('A card media read needs a positive integer record_id.', 'invalid_input');
+  }
+  const recordId = Number(value);
+  if (!Number.isSafeInteger(recordId) || recordId < 1) {
+    throw new DayflowError('A card media read needs a positive integer record_id.', 'invalid_input');
+  }
+  return recordId;
+}
+
+/**
+ * Resolve the two directories the card quick look reads.
+ *
+ * The recordings directory belongs to the Dayflow app and is never written; the
+ * frames directory is the plugin's own, resolved beside the configured journal
+ * so it agrees with the capture engine. Tests may override either root through
+ * the route options.
+ * @param runtime - the plugin runtime.
+ * @param options - the route options holding the overrides.
+ * @returns the two media roots.
+ */
+function panelMediaDirectories(runtime: ToolRuntime, options: PanelRouteOptions): MediaDirectories {
+  return {
+    recordingsDirectory: options.mediaDirectories?.recordingsDirectory ?? defaultRecordingsDirectory(),
+    framesDirectory: options.mediaDirectories?.framesDirectory ?? defaultFramesDirectory(runtime.config.journalPath),
+  };
+}
+
+/**
  * Read one real `YYYY-MM-DD` day key from an untrusted JSON body.
  * @param value - the body's day field.
  * @param message - the invalid-input message for a missing or impossible day.
@@ -987,6 +1032,18 @@ export interface PanelRouteOptions {
    * a write answers a `bridge_error` instead of pretending the profile changed.
    */
   settings?: PanelSettingsBridge;
+  /**
+   * Overrides the two media roots the card quick look reads. The defaults are
+   * the Dayflow app's recordings directory and the plugin's own frames
+   * directory; tests inject a temporary tree so they never read the real Mac's
+   * files, and a launch with a non-default data directory can point at it here.
+   */
+  mediaDirectories?: {
+    /** Defaults to {@link defaultRecordingsDirectory}. */
+    recordingsDirectory?: string;
+    /** Defaults to the frames directory beside the configured journal. */
+    framesDirectory?: string;
+  };
 }
 
 /**
@@ -1848,6 +1905,43 @@ export function registerPanelRoutes(ctx: Context, runtime: ToolRuntime, options:
         } catch (error) {
           return failureResponse(error);
         }
+      },
+    });
+    // The quick look: one read that answers the clips or frames recorded inside
+    // one card's time range. It opens the active backend read-only, stats the
+    // files its screenshot rows point at, and returns URLs under the media route
+    // below; it never writes, moves, or deletes a file, and a missing card is a
+    // 404 rather than an empty answer.
+    connection.fetch.register({
+      path: PANEL_CARD_MEDIA_PATH,
+      methods: ['GET'],
+      requestBody: 'buffered',
+      fetch: async (request) => {
+        try {
+          const recordId = panelRecordId(new URL(request.url).searchParams.get('record_id'));
+          const media = await buildCardMedia(runtime, recordId, panelMediaDirectories(runtime, options));
+          return jsonResponse({ media } satisfies PanelCardMediaResponse);
+        } catch (error) {
+          return failureResponse(error);
+        }
+      },
+    });
+    // The media byte route the quick-look URLs point at: `kind` picks the
+    // directory (the app's recordings or the plugin's frames), `path` is
+    // contained to it by real path, and a Range request answers 206 so a clip
+    // seeks without a full download. It is a read of one file: no directory
+    // listing, no write, and every answer is private and no-store.
+    connection.fetch.register({
+      path: PANEL_MEDIA_PATH,
+      methods: ['GET'],
+      requestBody: 'buffered',
+      fetch: async (request) => {
+        const params = new URL(request.url).searchParams;
+        return serveMediaFile(panelMediaDirectories(runtime, options), {
+          kind: params.get('kind'),
+          path: params.get('path'),
+          range: request.headers.get('range'),
+        });
       },
     });
   });
