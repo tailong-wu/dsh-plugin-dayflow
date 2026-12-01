@@ -335,20 +335,20 @@ Every 0.8.x and 0.9.x release is text-only and adds no host peer or runtime
 dependency. The later lines are recorded in [ROADMAP.md](ROADMAP.md) and
 [PATCH_PLAN_0.12.md](PATCH_PLAN_0.12.md): the 0.10.0 scope folded into
 `v0.11.0` (never tagged on its own), the install-and-replace line ran `v0.11.0`
-(23rd), `v0.11.1` (24th), and `v0.11.2` (25th), and the panel-entry line closed
-at **`v0.12.0`** (the 26th tag and Latest, cut 2026-11-30); the owner's real week
-on that tree precedes `1.0.0`, planned as the 27th tag. The working tree on top
-of `v0.12.0` carries the unreleased **0.13.0 card Quick look** described above;
-no tag has been cut for it yet.
+(23rd), `v0.11.1` (24th), and `v0.11.2` (25th), the panel-entry line closed
+at **`v0.12.0`** (26th, cut 2026-11-30), and the Quick look line cut
+**`v0.13.0`** (27th, cut 2026-12-01, Latest). The owner's real week runs on the
+**`v0.13.0`** tree and precedes `1.0.0`, planned as the 28th tag (29th if a
+blocking finding forces `v0.13.1`).
 
 At the `v0.9.2` tag the tree ran **557** tests, served **18** host Fetch routes
 (nine `GET` and nine `POST`), registered **5** slash commands and **23** tools
 (17 with `edits: false`), shipped **8** skills, and kept owned schema **v10**.
-The `v0.12.0` tag runs **757** tests over **26** unique host Fetch paths and
-**27** method entries (eleven `GET` and sixteen `POST`); the current working
-tree carries the unreleased 0.13.0 Quick look and runs **799** tests over **28**
-unique paths and **29** method entries (thirteen `GET` and sixteen `POST`), with
-the same **5** commands / **23** tools / **8** skills and schema **v10**. Nothing
+The `v0.12.0` tag ran **757** tests over **26** unique host Fetch paths and
+**27** method entries (eleven `GET` and sixteen `POST`); the **`v0.13.0`** tag
+runs **799** tests over **28** unique paths and **29** method entries (thirteen
+`GET` and sixteen `POST`), with the same **5** commands / **23** tools / **8**
+skills and schema **v10**. Nothing
 is on the npm registry: the line is tagged in the repository and the registry
 answers 404 (no publish authorization, owner decision D7).
 

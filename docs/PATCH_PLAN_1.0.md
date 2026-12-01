@@ -1,25 +1,23 @@
 # Patch plan: the 1.0.x cutover line
 
-> **Status (2026-11-30, after `v0.12.0`): the gate is a real week on the `v0.12.0`
-> tree, and `v0.12.0` is cut — the 26th tag and GitHub Release, Latest from the
-> cut.** Release commit **`446fcf5`** (`chore(release): 0.12.0`), annotated tag
-> **`v0.12.0`** (tag object `e0f09fc6506a4b46dd9e73bcf6978e689e0c2402`), package
-> version **0.12.0**, cut from `main`; the trail is **26 tags / 26 GitHub
-> Releases**, with `v0.11.2` (25th) as the previous tag. The tagged tree measures
-> **757/757** tests, **26** unique host Fetch paths over **27** method entries
-> (eleven `GET`, sixteen `POST`), schema **v10**, **5** slash commands, **23**
+> **Status (2026-12-01, after `v0.13.0`): the gate is a real week on the `v0.13.0`
+> tree, and `v0.13.0` is cut — the 27th tag and GitHub Release, Latest from the
+> cut.** Release commit **`994b548`** (`chore(release): 0.13.0`), annotated tag
+> **`v0.13.0`** (tag object `8ea6c4f3ff21b65698a52757d69d1734ea925290`), package
+> version **0.13.0**, cut from `main`; the trail is **27 tags / 27 GitHub
+> Releases**, with `v0.12.0` (26th) as the previous tag. The tagged tree measures
+> **799/799** tests, **28** unique host Fetch paths over **29** method entries
+> (thirteen `GET`, sixteen `POST`), schema **v10**, **5** slash commands, **23**
 > tools, **8** skills, DSH `0.2.2-rc.5` declared and pinned, npm **404**. The
-> panel-entry line folded its four patches (goal setting, the Settings view, card
-> review/edit, frame storage) into this one release — see
-> [`PATCH_PLAN_0.12.md`](PATCH_PLAN_0.12.md) — so the cutover replaces the app
-> with the panel doing the app's daily acts natively. **The owner's real week
-> runs on the `v0.12.0` tree, not on `v0.11.2`;** with no blocking finding,
-> **`1.0.0` is the 27th tag**, while a blocking finding produces **`v0.12.1`
-> (the 27th tag)** with a re-validated window and shifts `1.0.0` to the 28th.
-> This page's 0.11.x body below is the executed record of the previous tags, kept
-> as history; where it plans a week on `v0.11.2` or numbers `1.0.0` as the 26th,
-> that was the plan at that cut and is superseded by this paragraph, §3's
-> `0.12.0` real-week section, and §7.
+> 0.13.0 cut adds the read-only **Quick look** overlay (an imported Dayflow
+> card's recorded clips, or a native card's frames) — see
+> [`PATCH_PLAN_0.13.md`](PATCH_PLAN_0.13.md). **The owner's real week runs on the
+> `v0.13.0` tree;** with no blocking finding, **`1.0.0` is the 28th tag**, while
+> a blocking finding produces **`v0.13.1` (the 28th tag)** with a re-validated
+> window and shifts `1.0.0` to the 29th. This page's 0.11.x/0.12.x body below is
+> the executed record of the previous tags, kept as history; where it plans a
+> week on an earlier tree or numbers `1.0.0` as the 26th/27th, that was the plan
+> at that cut and is superseded by this paragraph, §3's real-week section, and §7.
 >
 > **Previous tag record (the `v0.11.2` cut, the 25th tag) — kept as history;**
 > it is the line's **install-ready follow-up cut**: it carries the
@@ -33,7 +31,7 @@
 > 0.11.0** (§7 records the decision): 0.10.0 was never tagged, so cloud
 > analysis + multi-model selection + the provider setup ship beside the cutover
 > mechanics in that tag, and the tag order was `v0.11.0` (23rd), `v0.11.1`
-> (24th), **`v0.11.2`** (25th), `v1.0.0` (26th at that cut; now the 27th) —
+> (24th), **`v0.11.2`** (25th), `v1.0.0` (26th at that cut; now the 28th) —
 > there is no `v0.10.0`. **The
 > `v0.11.0` cut:** release
 > commit **`8a45ffa`** (`chore(release): 0.11.0`), annotated tag **`v0.11.0`**
@@ -436,10 +434,10 @@ One theme per patch (the repo's iteration rule), decision-free except where the
 owner has now answered. **The 0.11.x rows below are the previous tags' executed
 record: `v0.11.0` (23rd), the install-ready `v0.11.1` (24th), and the
 install-ready follow-up `v0.11.2` (25th), all cut on 2026-11-30.** The live line
-is **`v0.12.0` (the 26th tag and Latest, 757/757 tests, 26 paths / 27 method
-entries)**; the owner's real week runs on that tree, and `1.0.0` is the 27th tag
-(the 28th if a blocking finding forces `v0.12.1` = 27th) — status above and
-§0.12.0's real-week section below. The
+is **`v0.13.0` (the 27th tag and Latest, 799/799 tests, 28 paths / 29 method
+entries)**; the owner's real week runs on that tree, and `1.0.0` is the 28th tag
+(the 29th if a blocking finding forces `v0.13.1` = 28th) — status above and
+§0.13.0's real-week section below. The
 `v0.11.0` release commit is `8a45ffa`, annotated tag `v0.11.0` (tag object
 `a0b44fb`), and its mechanics — the first-run setup actions included — are in
 that tag, cut from `main` `5e302b3`; `v0.11.1` added the two post-tag first-run

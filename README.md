@@ -28,9 +28,9 @@ cloud analysis.
 > backend and first-run state; and the first-run card can enable native capture,
 > enable cloud analysis with the host's default model, or — when a Dayflow
 > database exists — import its history and switch to the owned journal, all from
-> the same card. The working tree also carries the unreleased **0.13.0 Quick
-> look** overlay: the play button on any day card replays the clips Dayflow
-> recorded for it, or the plugin's own native frames, read-only from this Mac.
+> the same card. `v0.13.0` adds the **Quick look** overlay: the play button on any
+> day card replays the clips Dayflow recorded for it, or the plugin's own native
+> frames, read-only from this Mac.
 > **28 unique host Fetch routes** (29 method entries), text-only, with capture and consent
 > still off until the user clicks. Image admission (D11) remains open; the
 > real-week validation and `1.0.0` follow.

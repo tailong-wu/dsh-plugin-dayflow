@@ -1,44 +1,50 @@
 # Patch plan: the 0.13.x line — the card quick look (read-only media look-back)
 
-> Status: **`0.13.0` is implemented on `main`, release pending — it is planned
-> as the 27th tag and is not cut.** `v0.12.0` (26th, cut 2026-11-30) **remains
-> Latest** until that cut. This page is the execution plan and the measured
-> record of the line's single patch: the day view's **Quick look** — a
+> Status: **`v0.13.0` is cut — the 27th tag and GitHub Release, and Latest from
+> the cut (2026-12-01).** `v0.12.0` (26th, cut 2026-11-30) is the **previous
+> tag**. The cut is the lead's release: package version **0.13.0**, release
+> commit **`994b548`** (`chore(release): 0.13.0`), annotated tag **`v0.13.0`**
+> (tag object **`8ea6c4f3ff21b65698a52757d69d1734ea925290`** → `994b548`),
+> GitHub Release **Latest**, cut 2026-12-01; the trail is **27 tags / 27 GitHub
+> Releases**. The quick look was implemented on `main` as **`0ce189c`**
+> (`feat(day): look back at a card's recording in place`) and documented by
+> **`28fea4d`**; the release commit adds the version bump and the release docs.
+> This page is the execution plan and the executed record of the line's single
+> patch: the day view's **Quick look** — a
 > read-only overlay that plays the imported Dayflow recording clips or the
 > plugin's own captured frames recorded inside one card's time range, through
 > **two new read-only `GET` routes**. There is no write on this line: no
 > journal row, no app database row, no file, no profile key, and no analysis
 > request changes.
 >
-> **The tree measures 799/799 tests and 28 unique panel paths / 29 method
-> entries (13 `GET` + 16 `POST`)** on the quick-look tree, against the tagged
-> `v0.12.0` tree's **757/757** tests and **26 unique paths / 27 method entries**
-> (11 `GET` + 16 `POST`); schema stays **v10**, and the counts that do not move
-> are **5** slash commands, **23** tools, **8** skills, one panel entry with
-> **four** views. `npm run typecheck`, `npm run build`, and `npm run check:package` are
-> green on the measured tree (`check-package: ok · 169 files · 2.82 MB packed`).
+> **The tagged tree measures 799/799 tests and 28 unique panel paths / 29 method
+> entries (13 `GET` + 16 `POST`)**, against the tagged `v0.12.0` tree's
+> **757/757** tests and **26 unique paths / 27 method entries** (11 `GET` + 16
+> `POST`); schema stays **v10**, and the counts that do not move are **5** slash
+> commands, **23** tools, **8** skills, one panel entry with **four** views.
+> `npm run typecheck`, `npm run build`, and `npm run check:package` are green on
+> the tagged tree (`check-package: ok · 170 files · 2.84 MB packed · 4.99 MB
+> unpacked`, re-measured after the cut), `npm test` re-measures **799 tests, 799
+> pass, 0 fail** on `994b548`, and CI is green on `main` and on the tag.
 > The additions are 12 modified files plus six new ones
 > (`src/media.ts` 455 lines, `src/card-media.ts` 292, `src/client/quick-look.tsx`
 > 390, and three test suites), and the suite grows by **42** cases
 > (757 → 799): the three new suites carry 18 + 10 + 13 and the existing
 > contract/client/route suites carry the rest.
 >
-> **Nothing about the cut is pre-written.** `0.13.0` has **no release commit, no
-> annotated tag object, no GitHub Release, and no cut date** here — it is not
-> cut. The implementation is the round's own quick-look tree, which the release
-> round commits to `main` before the cut; because it was still uncommitted when
-> this plan was written, **no implementation commit hash is invented for it**
-> either: the measured evidence is the working tree on
-> 2026-12-01, **799 tests passing, typecheck, build, and `check:package` green**. The release
-> round records the implementation commit, release commit, and tag object when it
-> cuts them, exactly as it did for `v0.12.0`.
+> **The cut is recorded, and nothing beyond it is pre-written.** `v0.13.0` is
+> the lead's release commit **`994b548`** on `main`, an **annotated tag**
+> (`v0.13.0` → tag object `8ea6c4f3ff21b65698a52757d69d1734ea925290`), and a
+> GitHub Release marked **Latest**, cut **2026-12-01**. No `v0.13.1`, `v0.14.x`,
+> or `v1.0.0` tag is pre-written: `v0.13.1` is only the blocking contingency
+> below, and `1.0.0` stays the next planned tag.
 >
-> **The validation tree moves to `v0.13.0`, and the tag arithmetic moves with
-> it.** The real week is the 1.0.0 gate, its whole point is to validate the
+> **The validation tree is the tagged `v0.13.0`, and the tag arithmetic moves
+> with it.** The real week is the 1.0.0 gate, its whole point is to validate the
 > *installed replacement*, and the replacement's daily review includes looking
 > back at what a card recorded — a tree without the quick look would validate a
 > replacement that cannot show the media the app can. So the week runs on the
-> **planned `v0.13.0` tree**: **`v0.13.0` is the 27th tag, and `v1.0.0` is
+> **tagged `v0.13.0` tree**: **`v0.13.0` is the 27th tag, and `v1.0.0` is
 > planned as the 28th**; a blocking finding during the week produces
 > **`v0.13.1` (the 28th tag)** and a re-validated window, making **`v1.0.0` the
 > 29th**. The former `v0.12.0` real-week plan is **superseded, not erased, and
@@ -46,16 +52,17 @@
 > the move costs no validated days, and `v0.12.0` keeps its own cut record and
 > its 26th-tag place in the trail.
 >
-> **npm: the publish candidate becomes `0.13.0`, and nothing is published.**
+> **npm: the publish candidate is `0.13.0`, and nothing is published.**
 > D7 is answered `yes`, but the registry still answers **404** for
 > `dsh-plugin-dayflow`, and the two hard preconditions remain missing: **P1**
 > (the owner's per-release confirmation of the exact version and public name)
 > and **P2** (`npm whoami` as the publishing account — the stored token is
-> stale). The 27th cut therefore ships as an **annotated tag and GitHub Release
-> only**; a publish is a separate owner-confirmed step. The release round must
-> move [`PUBLISH_PLAN.md`](PUBLISH_PLAN.md)'s candidate from `0.12.0` to
-> `0.13.0` and re-measure its pack/route/test figures; that page is that
-> round's own scope, not this page's two files.
+> stale). The 27th cut therefore shipped as an **annotated tag and GitHub
+> Release only**; a publish is a separate owner-confirmed step.
+> [`PUBLISH_PLAN.md`](PUBLISH_PLAN.md) is its own page and now names the
+> **`0.13.0`** candidate with the re-measured counts and **P1**/**P2** still
+> missing; its execution record and pack figures are that page's, not this
+> one's.
 
 ## 1. Why this line exists
 
@@ -94,9 +101,10 @@ look at their own recording instead of opening the app for it.
 The line was opened on 2026-12-01 by the quick-look implementation round: the
 owner asked for the day card's media look-back (the app's card-stack review
 has per-card playback; the replacement should at least show the same media),
-the implementation landed on `main` untagged, and the lead's plan is to cut it
-as the next tag before the real week rather than fold it into the already-cut
-`v0.12.0`. Recorded in the roadmap's §0.13.x.
+the implementation landed on `main` (`0ce189c`), and the lead's decision was to
+cut it as its own tag before the real week rather than fold it into the
+already-cut `v0.12.0` — so **`v0.13.0` was cut on 2026-12-01** as the 27th tag.
+Recorded in the roadmap's §0.13.x.
 
 ## 2. The line at patch level
 
@@ -104,9 +112,9 @@ as the next tag before the real week rather than fold it into the already-cut
 
 | Patch | Theme | Surface | Route delta | Schema | Tag |
 | --- | --- | --- | --- | --- | --- |
-| 0.13.0 | **Card quick look** — the day card's read-only media look-back: imported Dayflow recording clips (video) or the plugin's own captured frames (slideshow) inside one card's time range, in a lazy overlay | one control on every day card (a **Quick look** play button) + a dialog overlay; **no new view, tab, or entry point** | `GET /api/dayflow/card/media?record_id=N` + `GET /api/dayflow/media?kind=…&path=…` — 26 → **28** unique paths, 27 → **29** method entries (11 + 2 = **13** `GET`; **16** `POST` unchanged) | v10 (no change) | `v0.13.0` — planned **27th**, not cut |
-| (real week) | Real-capture validation | — | — | — | activity on the planned `v0.13.0` tree, not a tag |
-| 1.0.0 | Replacement release | — | — | — | `v1.0.0` — planned **28th**, after the week's 7 PASS days (**29th** if a blocking finding forces `v0.13.1`, the 28th) |
+| 0.13.0 | **Card quick look** — the day card's read-only media look-back: imported Dayflow recording clips (video) or the plugin's own captured frames (slideshow) inside one card's time range, in a lazy overlay | one control on every day card (a **Quick look** play button) + a dialog overlay; **no new view, tab, or entry point** | `GET /api/dayflow/card/media?record_id=N` + `GET /api/dayflow/media?kind=…&path=…` — 26 → **28** unique paths, 27 → **29** method entries (11 + 2 = **13** `GET`; **16** `POST` unchanged) | v10 (no change) | `v0.13.0` — **27th**, cut 2026-12-01, Latest |
+| (real week) | Real-capture validation | — | — | — | activity on the tagged `v0.13.0` tree, not a tag |
+| 1.0.0 | Replacement release | — | — | — | `v1.0.0` — planned **28th**, after the week's 7 PASS days (**29th** if a blocking finding forces `v0.13.1`, the 28th); not cut |
 
 ### 2.2 Host module `src/media.ts` (new) — one file, two directory kinds, one byte route
 
@@ -344,16 +352,17 @@ surface, not a footnote:
    contain no write call, a media read leaves the journal, the app database, the
    files, and the profile byte-identical, and no model call or analysis request
    is added.
-9. The counts hold on the measured tree: **799/799** tests, **28** unique panel
+9. The counts hold on the tagged tree: **799/799** tests, **28** unique panel
    paths / **29** method entries (**13** `GET` + **16** `POST`), schema **v10**,
    **5** slash commands, **23** tools, **8** skills, one panel entry with
    **four** views; `npm run typecheck`, `npm run build`, and `npm run
-   check:package` are green on the measured tree and are the release gate to
-   re-measure at the cut.
+   check:package` are green on the tagged tree, and the cut re-measured the
+   same counts rather than copying the plan (the release commit bumps only the
+   version and the release docs).
 
 ## 5. Route and count budget
 
-| Measure | `v0.12.0` (26th, cut) | Quick-look tree (0.13.0 pending) | Delta |
+| Measure | `v0.12.0` (26th, cut) | `v0.13.0` (27th, cut) | Delta |
 | --- | --- | --- | --- |
 | Panel paths | 26 | **28** | +2 (`card/media`, `media`) |
 | Method entries | 27 (11 `GET` + 16 `POST`) | **29** (13 `GET` + 16 `POST`) | +2 `GET` |
@@ -395,10 +404,12 @@ line is read-only; no `POST` moves.
   `aria-modal` with a labelled dialog, focus moves to close on open and back to
   the card entry on close, Escape and backdrop close, and the empty/error
   states are text, not icon-only.
-- **R6 — Count drift.** The tree has a route-count test; the cut re-measures
-  799/28/29 rather than copying the plan, and `README.md` / [`PANEL.md`](PANEL.md)
-  / [`PUBLISH_PLAN.md`](PUBLISH_PLAN.md) get their count lines updated in the
-  release round.
+- **R6 — Count drift.** The tree has a route-count test; the cut re-measured
+  799/28/29 rather than copying the plan (confirmed on `994b548`), and
+  `README.md` and `PANEL.md` carry the 28/29 route lines (README also names the
+  799-test suite), and `PUBLISH_PLAN.md` names `0.13.0` with its re-measured
+  figures. `ARCHITECTURE.md` still calls the 0.13.0 tree "unreleased" — a
+  remaining docs step outside this page.
 - **Rollback is a plain commit revert.** The line writes no data, no schema, no
   config, and no file; a reverted build opens the same journal, the same app
   database, and the same frames exactly as `v0.12.0` does, and the card simply
@@ -407,35 +418,35 @@ line is read-only; no `POST` moves.
 
 ## 7. Tag, real week, 1.0.0, and npm
 
-- **Tag: `v0.13.0`, the 27th** — planned, **not cut**, no release commit or tag
-  object pre-written. The cut is one release commit bumping
-  `package.json`/`package-lock.json` from **0.12.0** to **0.13.0**, one
-  annotated tag on it, and one GitHub Release; `v0.12.0` stays the 26th tag and
-  **Latest until then**, `v0.11.2` (25th) remains the previous tag behind it.
-  No `v0.13.x` tag between `v0.12.0` and this cut exists, and no `v0.13.1`
-  except the blocking contingency below.
-- **The real week runs on the planned `v0.13.0` tree.** The earlier `v0.12.0`
-  assignment is superseded **before any week ran** (no validated days lost):
+- **Tag: `v0.13.0`, the 27th — cut 2026-12-01.** One release commit
+  (`994b548`, `chore(release): 0.13.0`) bumped `package.json`/
+  `package-lock.json` from **0.12.0** to **0.13.0**; one **annotated tag** sits
+  on it (`v0.13.0` → tag object `8ea6c4f3ff21b65698a52757d69d1734ea925290`),
+  and one **GitHub Release** is marked **Latest**. `v0.12.0` is the 26th tag
+  and now the **previous tag**; `v0.11.2` (25th) is the tag before it. The
+  trail is **27 tags / 27 GitHub Releases**. No `v0.13.x` tag between `v0.12.0`
+  and this cut exists, and no `v0.13.1` except the blocking contingency below.
+- **The real week runs on the tagged `v0.13.0` tree.** The earlier `v0.12.0`
+  assignment was superseded **before any week ran** (no validated days lost):
   the installed replacement the week validates must include the look-back the
   app performs. The owner-facing manual and sign-off are
-  [`REAL_WEEK.md`](REAL_WEEK.md); its completion —
+  [`REAL_WEEK.md`](REAL_WEEK.md), and the release round moved its tree name and
+  Day 0/Day 1–7 lines to **`v0.13.0`**; its completion —
   **"REAL_WEEK.md completed on the `v0.13.0` tree with 7 PASS days"** — is the
-  1.0.0 gate. The manual's tree name and its Day 0/Day 1–7 lines still name
-  `v0.12.0` and must be updated **in the release round** (that page is not one
-  of this plan's two files), exactly as the `v0.12.0` round updated it; until
-  then the record here is the authoritative assignment.
+  1.0.0 gate. **The week is the next action**, and it is the owner's.
 - **1.0.0 is planned as the 28th tag**, cut only after that week's 7 PASS days,
-  as a release commit only (no functional diff from `v0.13.0`).
+  as a release commit only (no functional diff from `v0.13.0`); it is not cut.
 - **Blocking contingency:** a blocking finding during the week produces
   **`v0.13.1`, the 28th tag**, and a re-validated window; **`v1.0.0` then
   becomes the 29th tag**. A non-blocking finding is recorded and does not add a
   tag.
 - **npm:** the publish candidate is **`0.13.0`**, not `0.12.0`; **P1** (the
   owner's per-release confirmation) and **P2** (an `npm whoami`-verified login
-  or fresh token) are **still missing**, so the cut is an annotated tag and
-  GitHub Release only. The publish itself is a separate owner-confirmed step;
-  [`PUBLISH_PLAN.md`](PUBLISH_PLAN.md) is updated in the release round
-  (candidate, counts, pack figures), not by this page.
+  or fresh token) are **still missing**, so the cut shipped as an annotated tag
+  and GitHub Release only and **nothing is published**. The publish itself is a
+  separate owner-confirmed step; [`PUBLISH_PLAN.md`](PUBLISH_PLAN.md) names the
+  **`0.13.0`** candidate with the re-measured counts, packs, and the
+  still-missing **P1**/**P2**, on its own page.
 
 ## 8. What this line is not
 
@@ -452,40 +463,57 @@ month, week, or insights payloads. It adds **two read-only `GET` routes, one
 card control, one overlay, and the tests and docs beside them** — and nothing
 else.
 
-## 9. Release-round checklist (outside this page's two files)
+## 9. Release-round checklist (landed, and what remains outside this page)
 
-The cut is honest only when these land with the release commit; none of them is
-edited by this plan (its file scope is this page plus
-[`ROADMAP.md`](ROADMAP.md)):
+The cut was honest only when these landed with the release commit. Its file
+scope was this page plus [`ROADMAP.md`](ROADMAP.md); this revision also records
+the state in [`OWNER_DECISIONS.md`](OWNER_DECISIONS.md). The record as cut:
 
-1. `package.json` / `package-lock.json`: **0.12.0 → 0.13.0** in the release
-   commit.
-2. [`CHANGELOG.md`](../CHANGELOG.md): the 0.13.0 entry (the quick look, the two
-   routes, the counts, the read-only statement).
-3. [`README.md`](../README.md): the status line, the route/test counts
-   (**28** unique paths / **29** method entries; **799** tests), and the tag
-   list.
-4. [`PANEL.md`](PANEL.md): the **Quick look** section and the route-count
-   paragraph (the docs round already carries it); [`MIGRATION.md`](MIGRATION.md)
-   if its after-the-switch note names the look-back.
-5. [`PUBLISH_PLAN.md`](PUBLISH_PLAN.md): candidate **0.13.0**, the re-measured
-   counts, and the still-missing **P1**/**P2**.
-6. [`REAL_WEEK.md`](REAL_WEEK.md): the validation tree becomes **`v0.13.0`**,
-   and its Day 0/Day 1–7 table gains the quick-look check (open a card, play
-   its clip or step its frames, confirm no write and no data change).
-7. The tag/release itself: annotated `v0.13.0`, GitHub Release, CI green on
-   `main` and on the tag.
+1. **Landed** — `package.json` / `package-lock.json`: **0.12.0 → 0.13.0** in the
+   release commit `994b548`.
+2. **Landed** — [`CHANGELOG.md`](../CHANGELOG.md): the 0.13.0 entry (the quick
+   look, the two routes, the counts, the read-only statement).
+3. **Landed, with one stale sentence left** — [`README.md`](../README.md): the
+   status line, the route/test counts (**28** unique paths / **29** method
+   entries; **799** tests), and the tag list are on `v0.13.0`; but the status
+   block still contains a sentence calling the quick look "the unreleased
+   **0.13.0 Quick look**", which contradicts its own cut status and remains a
+   separate docs fix.
+4. **Landed** — [`PANEL.md`](PANEL.md): the **Quick look** section and the
+   route-count paragraph (28 unique paths / 29 method entries, 13 `GET` + 16
+   `POST`); [`MIGRATION.md`](MIGRATION.md) names the quick look and the app
+   recordings it reads.
+5. **Landed** — [`PUBLISH_PLAN.md`](PUBLISH_PLAN.md): candidate **0.13.0**, the
+   re-measured counts and pack figures, and **P1**/**P2** still listed as
+   missing (the publish itself remains a separate owner-confirmed step).
+6. **Landed** — [`REAL_WEEK.md`](REAL_WEEK.md): the validation tree is
+   **`v0.13.0`** and its Day 1–7 table includes the quick-look check (open a
+   card, play its clip or step its frames, confirm no write and no data
+   change).
+7. **Landed** — the tag/release itself: annotated **`v0.13.0`**, GitHub Release
+   **Latest**, **27 tags / 27 releases**, CI green on `main` and on the tag.
 
 ## 10. Revision record
 
+- **2026-12-01 — release revision: `v0.13.0` cut as the 27th tag.** Release
+  commit `994b548` (`chore(release): 0.13.0`), annotated tag `v0.13.0` (tag
+  object `8ea6c4f3ff21b65698a52757d69d1734ea925290` → `994b548`), GitHub
+  Release **Latest**, cut 2026-12-01; trail **27 tags / 27 GitHub Releases**,
+  `v0.12.0` the previous tag. The tagged tree re-measures **799/799** tests and
+  **28** unique panel paths / **29** method entries (**13** `GET` + **16**
+  `POST`), schema **v10**, **5/23/8** commands/tools/skills, one entry with
+  four views, with `npm run typecheck`, `npm run build`, and `npm run
+  check:package` green (170 files / 2.84 MB packed) and CI green on `main` and
+  on the tag. The real week runs on the tagged `v0.13.0` tree, **1.0.0 is
+  planned as the 28th** tag (**29th** with a blocking `v0.13.1`, the 28th), and
+  the npm candidate is `0.13.0` with **P1**/**P2** still missing (nothing
+  published). **No `v0.13.1`, `v0.14.x`, or `v1.0.0` tag is pre-written.**
 - **2026-12-01 — planning revision, measured on the quick-look tree.** The day
-  card's read-only quick look is implemented on `main`, untagged, planned as
-  **`0.13.0` (the 27th tag)**; the tree measures **799/799** tests, **28**
-  unique panel paths / **29** method entries (**13** `GET` + **16** `POST`),
-  schema **v10**, **5/23/8** commands/tools/skills, one entry with four views,
-  with `npm run typecheck`, `npm run build`, and `npm run check:package` green.
-  The real week moves to the
-  planned `v0.13.0` tree, **1.0.0 becomes the 28th** tag (**29th** with a
-  blocking `v0.13.1`, the 28th), the npm candidate becomes `0.13.0` with
-  **P1**/**P2** still missing, and **no release commit, tag object, release
-  date, or publish claim is recorded** — the line is not cut.
+  card's read-only quick look is implemented on `main` (`0ce189c`), planned as
+  **`0.13.0` (the 27th tag)** at the time; the tree measured **799/799** tests,
+  **28** unique panel paths / **29** method entries (**13** `GET` + **16**
+  `POST`), schema **v10**, **5/23/8** commands/tools/skills, one entry with four
+  views, with `npm run typecheck`, `npm run build`, and `npm run check:package`
+  green. The real week moved to the planned `v0.13.0` tree, **1.0.0 became the
+  28th** tag (**29th** with a blocking `v0.13.1`, the 28th), and the npm
+  candidate became `0.13.0` with **P1**/**P2** still missing.
