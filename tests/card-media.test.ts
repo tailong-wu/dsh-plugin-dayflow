@@ -1,10 +1,11 @@
 /**
- * One card's quick-look media: the clips or frames recorded inside its time
- * range, read from the active backend and classified against the two media
- * directories, plus the route wiring that exposes the answer and its bytes.
+ * One card's quick-look media: the plugin's own recording segments, the app's
+ * imported clips, or the still frames recorded inside the card's time range,
+ * read from the active backend and the media directories, plus the route wiring
+ * that exposes the answer and its bytes.
  *
- * Every case runs against a disposable owned journal with its own frames tree
- * and its own recordings tree, so no test can read the real Mac's files.
+ * Every case runs against a disposable owned journal with its own frames,
+ * recordings, and videos trees, so no test can read the real Mac's files.
  */
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -23,7 +24,7 @@ import {
   PANEL_MEDIA_PATH,
 } from '../src/panel-contract.js';
 import type { PanelCardMediaResponse, PanelError } from '../src/panel-contract.js';
-import { defaultFramesDirectory } from '../src/paths.js';
+import { defaultFramesDirectory, defaultVideosDirectory } from '../src/paths.js';
 import type { ToolRuntime } from '../src/tools/shared.js';
 import { createFixtureDatabase } from './fixtures/database.js';
 import { makeRuntime } from './helpers.js';
@@ -37,7 +38,7 @@ after(() => {
 let caseCounter = 0;
 let screenshotCounter = 0;
 
-/** One card media case: the owned journal, its frames tree, and an injected recordings tree. */
+/** One card media case: the owned journal and its three injected media trees. */
 interface CardCase {
   /** The disposable case directory. */
   readonly root: string;
@@ -45,27 +46,32 @@ interface CardCase {
   readonly journalPath: string;
   /** The frames directory beside the journal, as `paths.ts` resolves it. */
   readonly framesDirectory: string;
-  /** The recordings directory the video class reads. */
+  /** The recordings directory the imported-video class reads. */
   readonly recordingsDirectory: string;
-  /** The two roots both the builder and the routes are given. */
+  /** The plugin's own videos directory the native class lists. */
+  readonly videosDirectory: string;
+  /** The roots both the builder and the routes are given. */
   readonly directories: MediaDirectories;
 }
 
-/** A fresh case with a frames tree and an injected recordings tree. */
+/** A fresh case with frames, recordings, and native-video trees. */
 function cardCase(label: string): CardCase {
   caseCounter += 1;
   const root = join(casesDirectory, `${label}-${String(caseCounter)}`);
   const journalPath = join(root, 'journal.sqlite');
   const framesDirectory = defaultFramesDirectory(journalPath);
   const recordingsDirectory = join(root, 'recordings');
+  const videosDirectory = join(root, 'videos');
   mkdirSync(framesDirectory, { recursive: true });
   mkdirSync(recordingsDirectory, { recursive: true });
+  mkdirSync(videosDirectory, { recursive: true });
   return {
     root,
     journalPath,
     framesDirectory,
     recordingsDirectory,
-    directories: { recordingsDirectory, framesDirectory },
+    videosDirectory,
+    directories: { recordingsDirectory, framesDirectory, videosDirectory },
   };
 }
 
@@ -74,11 +80,21 @@ function ownedRuntime(journalPath: string): ToolRuntime {
   return makeRuntime('/nonexistent/dayflow/chunks.sqlite', { journalPath, source: 'owned', dayflow: false });
 }
 
+/** A Dayflow-profile runtime: the active backend is the app's database. */
+function dayflowRuntime(databasePath: string): ToolRuntime {
+  return makeRuntime(databasePath, { source: 'dayflow', dayflow: true });
+}
+
 /** Write one file (creating parent directories) and return its path. */
 function writeMediaFile(path: string, bytes: readonly number[] | string): string {
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, typeof bytes === 'string' ? bytes : Buffer.from(bytes));
   return path;
+}
+
+/** Write a finalized native video segment and return its path. */
+function writeSegment(videosDirectory: string, day: string, startMs: number, endMs: number, bytes: readonly number[]): string {
+  return writeMediaFile(join(videosDirectory, day, `${String(startMs)}-${String(endMs)}.mp4`), bytes);
 }
 
 /** A card's title and range; the defaults are one hour on a fixed day. */
@@ -366,6 +382,138 @@ test('an imported Dayflow card plays the app recordings from the app database', 
   }
 });
 
+test('an owned card plays the plugin\'s own recording before imported clips and stills', async () => {
+  const media = cardCase('native-first');
+  seedCard(media.journalPath);
+  const start = CARD_START.getTime();
+  const end = CARD_END.getTime();
+
+  // Two overlapping finalized segments, deliberately written out of order, one
+  // segment that ends exactly where the card starts (half-open: no overlap), and
+  // one that starts after the card. A hidden temporary segment is never listed.
+  const later = writeSegment(media.videosDirectory, '2026-11-20', start + 5 * 60_000, start + 6 * 60_000, [1, 2, 3]);
+  const earlier = writeSegment(media.videosDirectory, '2026-11-20', start, start + 60_000, [4, 5, 6, 7, 8]);
+  writeSegment(media.videosDirectory, '2026-11-20', start - 60_000, start, [9, 9]);
+  writeSegment(media.videosDirectory, '2026-11-20', end + 60_000, end + 120_000, [9, 9]);
+  writeMediaFile(join(media.videosDirectory, '2026-11-20', '.segment-1700000000000-temp.mp4'), [7]);
+  assert.ok(later);
+  assert.ok(earlier);
+
+  // Both the app's imported clip and a still exist: the native class wins on an
+  // owned profile, so neither may appear in the answer.
+  const imported = writeMediaFile(join(media.recordingsDirectory, 'clip-0905.mp4'), [8, 8]);
+  const still = writeMediaFile(join(media.framesDirectory, '2026-11-20', '0910.jpg'), [6]);
+  seedScreenshots(media.journalPath, [
+    { capturedAt: new Date(2026, 10, 20, 9, 5), filePath: imported, sourceId: 'dayflow' },
+    { capturedAt: new Date(2026, 10, 20, 9, 10), filePath: still },
+  ]);
+
+  const payload = await buildCardMedia(ownedRuntime(media.journalPath), 1, media.directories);
+
+  assert.equal(payload.kind, 'video');
+  assert.deepEqual(
+    payload.segments.map((segment) => segment.source),
+    ['native', 'native'],
+    'only the native class is returned, and every segment names its source',
+  );
+  // Sorted by the segment start in the file name, not by the order on disk.
+  const relativePaths = payload.segments.map((segment) => segmentOf(segment.url).path);
+  assert.deepEqual(relativePaths, [
+    `2026-11-20/${String(start)}-${String(start + 60_000)}.mp4`,
+    `2026-11-20/${String(start + 5 * 60_000)}-${String(start + 6 * 60_000)}.mp4`,
+  ]);
+  assert.ok(earlier);
+  assert.ok(later);
+  for (const segment of payload.segments) {
+    assert.equal(segmentOf(segment.url).pathname, PANEL_MEDIA_PATH);
+    assert.equal(segmentOf(segment.url).kind, 'native_video');
+  }
+  // The card stores epoch seconds; the segment name stores milliseconds. The
+  // captured_at must be the segment's start instant, which only matches when the
+  // conversion is right.
+  assert.match(payload.segments[0]?.captured_at ?? '', isoAtPattern(9, 0));
+  assert.match(payload.segments[1]?.captured_at ?? '', isoAtPattern(9, 5));
+  assert.equal(payload.total_bytes, 5 + 3);
+});
+
+test('a card with no native recording falls back to the app clips, then to frames', async () => {
+  const media = cardCase('native-fallback');
+  seedCard(media.journalPath);
+  const start = CARD_START.getTime();
+  // A native segment exists but is outside the card's range; it must not win.
+  writeSegment(media.videosDirectory, '2026-11-20', start + 2 * 60 * 60_000, start + 2 * 60 * 60_000 + 60_000, [9]);
+  const imported = writeMediaFile(join(media.recordingsDirectory, 'clip-0905.mp4'), [1, 2]);
+  seedScreenshots(media.journalPath, [
+    { capturedAt: new Date(2026, 10, 20, 9, 5), filePath: imported, sourceId: 'dayflow' },
+  ]);
+
+  const withImported = await buildCardMedia(ownedRuntime(media.journalPath), 1, media.directories);
+  assert.equal(withImported.kind, 'video');
+  assert.deepEqual(withImported.segments.map((segment) => segment.source), ['dayflow']);
+  assert.equal(segmentOf(withImported.segments[0]?.url ?? '').kind, 'video');
+});
+
+test('a Dayflow-profile card prefers the app recording over a native segment', async () => {
+  const fixture = createFixtureDatabase();
+  try {
+    const media = cardCase('dayflow-first');
+    const cardStart = new Date(2026, 9, 19, 9, 12);
+    const cardEnd = new Date(2026, 9, 19, 9, 40);
+    const clip = writeMediaFile(join(media.recordingsDirectory, 'app-recording-0920.mp4'), [4, 4, 4]);
+    // A native segment overlapping the app card exists too: on a Dayflow profile
+    // the card is the app's, so the app's own clip is the truer replay.
+    writeSegment(media.videosDirectory, '2026-10-19', cardStart.getTime() + 60_000, cardStart.getTime() + 120_000, [5, 5]);
+    const appDatabase = new DatabaseSync(fixture.path);
+    try {
+      appDatabase
+        .prepare('INSERT INTO screenshots (captured_at, file_path, file_size, is_deleted) VALUES (?, ?, ?, 0)')
+        .run(Math.floor(new Date(2026, 9, 19, 9, 20).getTime() / 1000), clip, 3);
+    } finally {
+      appDatabase.close();
+    }
+
+    const payload = await buildCardMedia(dayflowRuntime(fixture.path), 1, media.directories);
+
+    assert.equal(payload.kind, 'video');
+    assert.equal(payload.segments.length, 1);
+    assert.equal(payload.segments[0]?.source, 'dayflow');
+    assert.deepEqual(segmentOf(payload.segments[0]?.url ?? ''), {
+      pathname: PANEL_MEDIA_PATH,
+      kind: 'video',
+      path: 'app-recording-0920.mp4',
+    });
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test('the native segment route serves the quick look\'s own URL end to end', async () => {
+  const media = cardCase('native-route');
+  seedCard(media.journalPath);
+  const start = CARD_START.getTime();
+  const bytes = [10, 20, 30, 40, 50, 60];
+  writeSegment(media.videosDirectory, '2026-11-20', start + 60_000, start + 120_000, bytes);
+  const routes = fakeHost(ownedRuntime(media.journalPath), { mediaDirectories: media.directories });
+
+  const response = await get(routes, `${PANEL_CARD_MEDIA_PATH}?record_id=1`);
+  assert.equal(response.status, 200);
+  const payload = (await response.json()) as PanelCardMediaResponse;
+  assert.equal(payload.media.kind, 'video');
+  assert.equal(payload.media.segments.length, 1);
+  const segmentUrl = payload.media.segments[0]?.url ?? '';
+  assert.equal(segmentOf(segmentUrl).kind, 'native_video');
+
+  const served = await get(routes, segmentUrl);
+  assert.equal(served.status, 200);
+  assert.equal(served.headers.get('content-type'), 'video/mp4');
+  assert.deepEqual([...(Buffer.from(await served.arrayBuffer()))], bytes);
+
+  const ranged = await get(routes, segmentUrl, { headers: { range: 'bytes=1-3' } });
+  assert.equal(ranged.status, 206);
+  assert.equal(ranged.headers.get('content-range'), `bytes 1-3/${String(bytes.length)}`);
+  assert.deepEqual([...(Buffer.from(await ranged.arrayBuffer()))], [20, 30, 40]);
+});
+
 // ---------------------------------------------------------------------------
 // The routes: the JSON quick look and the bytes its URLs point at
 // ---------------------------------------------------------------------------
@@ -467,7 +615,7 @@ test('the media route refuses an unknown kind, a missing path, an escape, and an
 
   const unknownKind = await get(routes, `${PANEL_MEDIA_PATH}?kind=movie&path=x.mp4`);
   assert.equal(unknownKind.status, 400);
-  assert.match(((await unknownKind.json()) as PanelError).error, /kind=video or kind=frame/);
+  assert.match(((await unknownKind.json()) as PanelError).error, /kind=video, kind=frame, or kind=native_video/);
 
   const missingPath = await get(routes, `${PANEL_MEDIA_PATH}?kind=video`);
   assert.equal(missingPath.status, 400);

@@ -80,6 +80,11 @@ export interface CaptureConfig {
   videoSegmentSeconds?: number;
   /** Frames per second the recorder captures; a low rate keeps clips small (1-15). */
   videoFps?: number;
+  /**
+   * Days a recorded video segment is kept; 0 disables automatic video deletion
+   * (0-90). The engine's retention sweep removes segments older than this.
+   */
+  videoKeepDays?: number;
 }
 
 /** Frame analysis: turning captured frames into activity cards. */
@@ -174,6 +179,11 @@ export interface ResolvedCaptureConfig {
   readonly videoSegmentSeconds?: number;
   /** Recorder frame rate; see {@link videoEnabled} for why optional (default 2). */
   readonly videoFps?: number;
+  /**
+   * Days a recorded segment is kept (0-90); 0 disables the automatic video
+   * sweep. See {@link videoEnabled} for why optional (default 7).
+   */
+  readonly videoKeepDays?: number;
 }
 
 /** Validated analysis settings. */
@@ -346,6 +356,12 @@ const CaptureSchema = z
       .max(15)
       .default(2)
       .description('Frames per second the recorder captures (1-15).'),
+    videoKeepDays: z
+      .natural()
+      .min(0)
+      .max(90)
+      .default(7)
+      .description('Days a recorded video segment is kept; 0 disables automatic deletion (0-90).'),
   })
   .default({});
 
@@ -647,6 +663,7 @@ export function resolveConfig(config: DayflowConfig = {}): ResolvedConfig {
       'capture.videoSegmentSeconds',
     ),
     videoFps: resolveInteger(captureInput.videoFps, 2, 1, 15, 'capture.videoFps'),
+    videoKeepDays: resolveInteger(captureInput.videoKeepDays, 7, 0, 90, 'capture.videoKeepDays'),
   };
 
   const databasePath = resolveDatabasePath(config.databasePath);

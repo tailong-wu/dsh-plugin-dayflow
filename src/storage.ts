@@ -1,8 +1,11 @@
 /**
- * The plugin's own frame storage: what it is using, and how to reclaim it.
+ * The plugin's own storage: what it is using, and how to reclaim it.
  *
- * Both operations work on `<journal dir>/frames` — the directory the capture
- * engine writes, exposed by one shared `defaultFramesDirectory` helper. The read
+ * The read and the cleanup cover both media roots beside the journal: the frame
+ * files under `<journal dir>/frames` and the native video segments under
+ * `<journal dir>/videos`, each exposed by one shared `default*Directory` helper
+ * so the writer, the quick look, and this module cannot disagree about where
+ * they are. The read
  * model is what the panel's Storage block renders: files and bytes on disk, the
  * days that hold them, the oldest and newest frame, the configured retention,
  * the last sweep, today's frame count, and the native screenshot rows that point
@@ -26,7 +29,7 @@
 import { existsSync } from 'node:fs';
 import type { Dirent } from 'node:fs';
 import { readdir, realpath, rmdir, rm, stat } from 'node:fs/promises';
-import { isAbsolute, join, relative, resolve } from 'node:path';
+import { basename, isAbsolute, join, relative, resolve } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 
 import { countScreenshotsForDay, readCaptureState } from './capture/state.js';
@@ -34,8 +37,14 @@ import type { ResolvedConfig } from './config.js';
 import { dayWindowContaining } from './day.js';
 import { DayflowError } from './errors.js';
 import { withJournal, withJournalWrite } from './journal.js';
-import { defaultFramesDirectory } from './paths.js';
-import type { PanelStorage, PanelStoragePrune, PanelStoragePruneMode } from './panel-contract.js';
+import { defaultFramesDirectory, defaultVideosDirectory } from './paths.js';
+import type {
+  PanelStorage,
+  PanelStoragePrune,
+  PanelStoragePruneCount,
+  PanelStoragePruneMode,
+  PanelStoragePruneTarget,
+} from './panel-contract.js';
 import type { ToolRuntime } from './tools/shared.js';
 
 /** A Dayflow day, as milliseconds; retention measures whole days. */
@@ -51,15 +60,21 @@ const MIN_RETENTION_DAYS = 1;
 /** The `capture.retentionCheckMinutes` default, matching `config.ts`. */
 const DEFAULT_RETENTION_CHECK_MINUTES = 60;
 
+/** The `capture.videoKeepDays` default, matching `config.ts`. */
+const DEFAULT_VIDEO_KEEP_DAYS = 7;
+
+/** A finalized native segment's name: two 13-digit epoch-millisecond instants. */
+const FINALIZED_SEGMENT_NAME = /^(\d{13})-(\d{13})\.mp4$/;
+
 /** A timestamp at or above this cannot be seconds; treat it as milliseconds. */
 const EPOCH_MILLISECONDS_FLOOR = 100_000_000_000;
 
 /** The largest number of row ids one `UPDATE … IN (…)` statement addresses. */
 const SCREENSHOT_ID_CHUNK = 500;
 
-/** One frame file the walk found: wherever it takes a stat anyway. */
+/** One regular file the walk found, with the stat the read needs anyway. */
 interface WalkedFile {
-  /** Path under the frames directory, as the walk spelled it. */
+  /** Path under the media root, as the walk spelled it. */
   path: string;
   /** File size in bytes. */
   bytes: number;
@@ -67,9 +82,9 @@ interface WalkedFile {
   mtimeMs: number;
 }
 
-/** One directory the walk found, with its depth below the frames directory. */
+/** One directory the walk found, with its depth below the media root. */
 interface WalkedDirectory {
-  /** Path under the frames directory, as the walk spelled it. */
+  /** Path under the media root, as the walk spelled it. */
   path: string;
   /** The entry name, used for the day list a cleanup reports. */
   name: string;
@@ -77,9 +92,9 @@ interface WalkedDirectory {
   depth: number;
 }
 
-/** Everything a walk of the frames directory found, without reading a frame. */
-interface WalkedFrames {
-  /** Whether the frames directory exists; a missing one reads as zeros. */
+/** Everything a walk of one media root found, without reading a file. */
+interface WalkedTree {
+  /** Whether the root exists; a missing one reads as zeros. */
   exists: boolean;
   /** Every regular file under it, at any depth. */
   files: WalkedFile[];
@@ -103,24 +118,9 @@ interface JournalStorageRead {
   framesToday: number;
 }
 
-/** What walking the frames tree and deleting its stale files produced. */
-interface PruneWalkResult {
-  /** Files and bytes deleted. */
-  removed: { files: number; bytes: number };
-  /** Files and bytes left inside the frames directory. */
-  kept: { files: number; bytes: number };
-  /** Names of the per-day directories the cleanup emptied and removed. */
-  removedDays: string[];
-}
-
 /** An empty journal side: a missing journal, or a profile that reads Dayflow. */
 function emptyJournalStorage(): JournalStorageRead {
   return { nativeRows: 0, rowsWithFiles: 0, capturedAtByPath: new Map(), framesToday: 0 };
-}
-
-/** An empty prune result: a missing frames directory is a successful no-op. */
-function emptyPruneResult(): PruneWalkResult {
-  return { removed: { files: 0, bytes: 0 }, kept: { files: 0, bytes: 0 }, removedDays: [] };
 }
 
 /** Whether a thrown value is the filesystem saying the path is not there. */
@@ -142,7 +142,7 @@ function isMissingPathError(error: unknown): boolean {
  */
 function storageFailure(action: string, error: unknown): DayflowError {
   const message = error instanceof Error ? error.message : String(error);
-  return new DayflowError(`The frame storage could not ${action}: ${message}`, 'database_error', {
+  return new DayflowError(`The plugin storage could not ${action}: ${message}`, 'database_error', {
     cause: error,
   });
 }
@@ -192,11 +192,11 @@ async function collectFile(path: string, files: WalkedFile[]): Promise<void> {
   }
 }
 
-/** Walk one directory below the frames root, collecting files and directories. */
+/** Walk one directory below a media root, collecting files and directories. */
 async function walkDirectory(
   directory: string,
   depth: number,
-  walked: WalkedFrames,
+  walked: WalkedTree,
 ): Promise<void> {
   let entries: Dirent[];
   try {
@@ -216,13 +216,13 @@ async function walkDirectory(
       await collectFile(path, walked.files);
     }
     // A symlink (or any other entry type) is skipped: the walk never follows a
-    // symlink out of the frames directory, so nothing outside it is counted or
-    // deleted, and no frame's contents are ever read.
+    // symlink out of the media root, so nothing outside it is counted or
+    // deleted, and no file's contents are ever read.
   }
 }
 
-/** Walk the frames directory, tolerating only a missing root. */
-async function walkFrames(directory: string): Promise<WalkedFrames> {
+/** Walk one media root, tolerating only a missing root. */
+async function walkRoot(directory: string): Promise<WalkedTree> {
   let entries: Dirent[];
   try {
     entries = await readdir(directory, { withFileTypes: true });
@@ -232,7 +232,7 @@ async function walkFrames(directory: string): Promise<WalkedFrames> {
     }
     throw storageFailure(`read ${directory}`, error);
   }
-  const walked: WalkedFrames = { exists: true, files: [], directories: [], dayDirectories: [] };
+  const walked: WalkedTree = { exists: true, files: [], directories: [], dayDirectories: [] };
   for (const entry of entries) {
     const path = join(directory, entry.name);
     if (entry.isDirectory()) {
@@ -245,6 +245,45 @@ async function walkFrames(directory: string): Promise<WalkedFrames> {
     // Symlinks are skipped at the root for the same reason as below it.
   }
   return walked;
+}
+
+/**
+ * Read the start instant a finalized segment's file name carries.
+ *
+ * A segment is named `<startMs>-<endMs>.mp4`, two 13-digit epoch-millisecond
+ * integers, so the file name is the time source and no journal row is needed.
+ * Anything else (an in-progress temporary file, an unrelated file) is not a
+ * finalized segment and answers `undefined`.
+ * @param name - the file's base name.
+ * @returns the start instant in epoch milliseconds, or `undefined`.
+ */
+function finalizedSegmentStart(name: string): number | undefined {
+  const match = FINALIZED_SEGMENT_NAME.exec(name);
+  if (match === null) return undefined;
+  const startMs = Number(match[1]);
+  return Number.isSafeInteger(startMs) && startMs > 0 ? startMs : undefined;
+}
+
+/**
+ * The instant one video file is aged by for retention and read-out.
+ *
+ * A finalized segment's start time is its own name; any other file (a crashed
+ * temporary segment) falls back to its modification time.
+ * @param file - one regular file the walk found.
+ * @returns the instant in epoch milliseconds.
+ */
+function videoFileInstant(file: WalkedFile): number {
+  return finalizedSegmentStart(basename(file.path)) ?? file.mtimeMs;
+}
+
+/** The finalized video segments among a walk's files, in walk order. */
+function finalizedSegments(walked: WalkedTree): WalkedFile[] {
+  return walked.files.filter((file) => finalizedSegmentStart(basename(file.path)) !== undefined);
+}
+
+/** Sum one file list's size. */
+function totalBytes(files: readonly WalkedFile[]): number {
+  return files.reduce((total, file) => total + file.bytes, 0);
 }
 
 /**
@@ -292,21 +331,23 @@ function readJournalStorage(config: ResolvedConfig): JournalStorageRead {
 }
 
 /**
- * Read what the plugin's own frame storage is using.
+ * Read what the plugin's own storage is using.
  *
- * The file side stats the frames directory (never reading a frame); the journal
- * side reads the native rows. A file's capture instant comes from its native row
- * when one exists, and from the file's own mtime otherwise, so a frame written
- * before the journal existed still has a time. Nothing here creates a file or a
- * directory, and a missing frames directory reports zeros with `exists: false`
- * instead of an error.
+ * The file side stats both media roots (never reading a frame or a segment); the
+ * journal side reads the native rows. A frame's capture instant comes from its
+ * native row when one exists, and from the file's own mtime otherwise, so a frame
+ * written before the journal existed still has a time. A video segment is aged by
+ * the start instant in its own name. Nothing here creates a file or a directory,
+ * and a missing root reports zeros with `exists: false` instead of an error.
  * @param runtime - the plugin runtime.
  * @returns the storage read model.
  */
 export async function readFrameStorage(runtime: ToolRuntime): Promise<PanelStorage> {
   const config = runtime.config;
   const directory = defaultFramesDirectory(config.journalPath);
-  const walked = await walkFrames(directory);
+  const videosDirectory = defaultVideosDirectory(config.journalPath);
+  const walked = await walkRoot(directory);
+  const videosWalked = await walkRoot(videosDirectory);
   const journal = readJournalStorage(config);
 
   let bytes = 0;
@@ -319,26 +360,48 @@ export async function readFrameStorage(runtime: ToolRuntime): Promise<PanelStora
     if (newest === undefined || capturedAt > newest) newest = capturedAt;
   }
 
+  // Only finalized segments are the plugin's video storage: a hidden temporary
+  // segment is in flight (or was left by a crash) and is never served or counted.
+  const segments = finalizedSegments(videosWalked);
+  let videoOldest: number | undefined;
+  let videoNewest: number | undefined;
+  for (const file of segments) {
+    const startMs = finalizedSegmentStart(basename(file.path)) as number;
+    if (videoOldest === undefined || startMs < videoOldest) videoOldest = startMs;
+    if (videoNewest === undefined || startMs > videoNewest) videoNewest = startMs;
+  }
+
+  const videos: NonNullable<PanelStorage['videos']> = {
+    files: segments.length,
+    bytes: totalBytes(segments),
+    day_directories: videosWalked.dayDirectories.length,
+  };
   const storage: PanelStorage = {
     directory,
     exists: walked.exists,
+    videos_directory: videosDirectory,
+    videos_exists: videosWalked.exists,
     frames: {
       files: walked.files.length,
       bytes,
       day_directories: walked.dayDirectories.length,
     },
+    videos,
     journal: {
       native_rows: journal.nativeRows,
       rows_with_files: journal.rowsWithFiles,
     },
     retention: {
       keep_frames_days: config.capture.keepFramesDays,
+      video_keep_days: config.capture.videoKeepDays ?? DEFAULT_VIDEO_KEEP_DAYS,
       retention_check_minutes: config.capture.retentionCheckMinutes ?? DEFAULT_RETENTION_CHECK_MINUTES,
     },
     frames_today: journal.framesToday,
   };
   if (oldest !== undefined) storage.oldest_captured_at = new Date(oldest).toISOString();
   if (newest !== undefined) storage.newest_captured_at = new Date(newest).toISOString();
+  if (videoOldest !== undefined) videos.oldest_captured_at = new Date(videoOldest).toISOString();
+  if (videoNewest !== undefined) videos.newest_captured_at = new Date(videoNewest).toISOString();
   if (journal.lastSweepAt !== undefined) {
     storage.retention.last_sweep_at = new Date(journal.lastSweepAt).toISOString();
   }
@@ -346,16 +409,16 @@ export async function readFrameStorage(runtime: ToolRuntime): Promise<PanelStora
 }
 
 /**
- * Whether one walked entry may be deleted: inside the frames directory both
- * lexically and by its real path.
+ * Whether one walked entry may be deleted: inside its media root both lexically
+ * and by its real path.
  *
  * The lexical check is the one that matters for a normal file; the real-path
- * check refuses an entry whose resolved target escapes the frames directory (for
- * example a symlinked ancestor), so a cleanup can never reach the app's
- * recordings or anything else outside the plugin's frames.
+ * check refuses an entry whose resolved target escapes the root (for example a
+ * symlinked ancestor), so a cleanup can never reach the app's recordings or
+ * anything else outside the plugin's own media directories.
  * @param candidate - the walked path to test.
- * @param directory - the frames directory the walk started from.
- * @param rootReal - the frames directory's real path.
+ * @param directory - the media root the walk started from.
+ * @param rootReal - the media root's real path.
  * @returns whether the candidate is a safe deletion target.
  */
 async function isRemovable(candidate: string, directory: string, rootReal: string): Promise<boolean> {
@@ -369,35 +432,77 @@ async function isRemovable(candidate: string, directory: string, rootReal: strin
 }
 
 /**
- * Delete frame files and empty day directories under the frames directory.
+ * How one media root's files are classified and aged for a cleanup.
+ */
+interface PruneRootRules {
+  /** The root's human name, used in error messages: `frames` or `videos`. */
+  readonly root: string;
+  /** Whether a walked file is a deletion candidate at all. */
+  readonly eligible: (file: WalkedFile) => boolean;
+  /** The instant a candidate is aged by; the retention cutoff compares against it. */
+  readonly retentionInstant: (file: WalkedFile) => number;
+}
+
+/** Frames: every file under the root is a candidate, aged by its mtime (shipped rule). */
+const FRAME_PRUNE_RULES: PruneRootRules = {
+  root: 'frames',
+  eligible: () => true,
+  retentionInstant: (file) => file.mtimeMs,
+};
+
+/** Videos: only finalized segments are candidates, aged by the start in the name. */
+const VIDEO_PRUNE_RULES: PruneRootRules = {
+  root: 'videos',
+  eligible: (file) => finalizedSegmentStart(basename(file.path)) !== undefined,
+  retentionInstant: (file) => videoFileInstant(file),
+};
+
+/** What one root's cleanup produced. */
+interface PruneRootResult {
+  /** Files and bytes deleted from this root. */
+  readonly removed: PanelStoragePruneCount;
+  /** Names of the per-day directories this cleanup emptied and removed. */
+  readonly removedDays: string[];
+}
+
+/** An empty root result: a missing root is a successful no-op. */
+function emptyRootResult(): PruneRootResult {
+  return { removed: { files: 0, bytes: 0 }, removedDays: [] };
+}
+
+/**
+ * Delete one media root's eligible files and the empty day directories.
  *
  * Files first, then the directories they emptied, deepest first. The retention
- * mode uses the engine's own clock: a file survives when its mtime is at or after
- * the cutoff, and the floor is {@link MIN_RETENTION_DAYS} day. The `all` mode
- * deletes every file. A missing frames directory is a successful no-op that
- * creates nothing, and a file that is already gone is not a failure.
- * @param directory - the frames directory.
+ * mode deletes a candidate whose retention instant predates `max(keepDays, 1)`
+ * days (the engine's own floor, so today's evidence can never be deleted); the
+ * `all` mode deletes every eligible file. A missing root is a successful no-op
+ * that creates nothing, a root that is not a directory is a failure rather than a
+ * false success, and a file that is already gone is not a failure.
+ * @param directory - the media root.
  * @param mode - `retention` or `all`.
- * @param keepFramesDays - the configured retention, floored by the engine rule.
- * @returns what was removed, what was kept, and the day directories removed.
+ * @param keepDays - the configured retention, floored by the one-day rule.
+ * @param rules - how this root classifies and ages its files.
+ * @returns what was removed and the day directories removed.
  */
-async function pruneFrames(
+async function pruneRoot(
   directory: string,
   mode: PanelStoragePruneMode,
-  keepFramesDays: number,
-): Promise<PruneWalkResult> {
+  keepDays: number,
+  rules: PruneRootRules,
+): Promise<PruneRootResult> {
   let info;
   try {
     info = await stat(directory);
   } catch (error) {
-    if (isMissingPathError(error)) return emptyPruneResult();
+    if (isMissingPathError(error)) return emptyRootResult();
     throw storageFailure(`read ${directory}`, error);
   }
   if (!info.isDirectory()) {
-    // A regular file where the frames directory belongs is not a no-op: deleting
+    // A regular file where the media root belongs is not a no-op: deleting
     // nothing while reporting success would hide a broken profile.
     throw new DayflowError(
-      `The frames path is not a directory, so nothing was deleted: ${directory}`,
+      `The ${rules.root} path is not a directory, so nothing was deleted: ${directory}`,
       'database_error',
     );
   }
@@ -406,18 +511,18 @@ async function pruneFrames(
   try {
     rootReal = await realpath(directory);
   } catch (error) {
-    if (isMissingPathError(error)) return emptyPruneResult();
+    if (isMissingPathError(error)) return emptyRootResult();
     throw storageFailure(`resolve ${directory}`, error);
   }
 
-  const walked = await walkFrames(directory);
-  const keepDays = Math.max(keepFramesDays, MIN_RETENTION_DAYS);
-  const cutoff = Date.now() - keepDays * DAY_MS;
+  const walked = await walkRoot(directory);
+  const floorDays = Math.max(keepDays, MIN_RETENTION_DAYS);
+  const cutoff = Date.now() - floorDays * DAY_MS;
   const removed = { files: 0, bytes: 0 };
-  const totalBytes = walked.files.reduce((total, file) => total + file.bytes, 0);
 
   for (const file of walked.files) {
-    if (mode === 'retention' && file.mtimeMs >= cutoff) continue;
+    if (!rules.eligible(file)) continue;
+    if (mode === 'retention' && rules.retentionInstant(file) >= cutoff) continue;
     if (!(await isRemovable(file.path, directory, rootReal))) continue;
     try {
       await rm(file.path, { force: true });
@@ -448,11 +553,20 @@ async function pruneFrames(
   }
   removedDays.sort();
 
-  return {
-    removed,
-    kept: { files: walked.files.length - removed.files, bytes: totalBytes - removed.bytes },
-    removedDays,
-  };
+  return { removed, removedDays };
+}
+
+/** The frame files and bytes left under the frames root (shipped total). */
+async function frameTotals(directory: string): Promise<PanelStoragePruneCount> {
+  const walked = await walkRoot(directory);
+  return { files: walked.files.length, bytes: totalBytes(walked.files) };
+}
+
+/** The finalized video segments and bytes left under the videos root. */
+async function videoTotals(directory: string): Promise<PanelStoragePruneCount> {
+  const walked = await walkRoot(directory);
+  const segments = finalizedSegments(walked);
+  return { files: segments.length, bytes: totalBytes(segments) };
 }
 
 /**
@@ -515,38 +629,78 @@ function matchingPrunedRowIds(db: DatabaseSync, directory: string): number[] {
 }
 
 /**
- * Delete stored frames and clear the journal's pointers to them.
+ * Delete stored frames and/or native video segments, clearing the journal's
+ * frame pointers when the frame side ran.
  *
- * `retention` deletes files older than `max(capture.keepFramesDays, 1)` days —
- * the capture engine's own floor, so the cleanup can never delete today's
- * evidence — and `all` deletes every file under the frames directory. Both walk
- * only `<journal dir>/frames`, never follow a symlink, refuse a path outside it,
- * and tolerate already-missing files, so a second identical run removes zero.
- * Then the owned journal's matching native rows lose `file_path`/`file_size`;
- * the rows themselves are kept. A missing frames directory is a successful no-op
- * that creates nothing.
+ * `retention` deletes files older than `max(keepDays, 1)` days — the capture
+ * engine's own floor, so the cleanup can never delete today's evidence — and
+ * `all` deletes every eligible file. The target defaults to `frames`, the
+ * shipped behavior, so an older caller's request keeps its exact meaning;
+ * `videos` walks only `<journal dir>/videos` and deletes only finalized
+ * `<day>/<startMs>-<endMs>.mp4` segments (an in-flight temporary segment is never
+ * a candidate, and a video has no journal row to clear); `all` runs both.
+ *
+ * Both roots are contained by real path, no symlink is followed, an already
+ * missing file is not a failure, and a missing root is a successful no-op that
+ * creates nothing. The frame rows themselves are kept: only their
+ * `file_path`/`file_size` are cleared, so the day and month counts and the
+ * analysis skip bookkeeping keep working.
  * @param runtime - the plugin runtime.
- * @param input - which cleanup to run.
- * @returns what the cleanup removed and kept.
+ * @param input - which cleanup to run and which root to target.
+ * @returns what the cleanup removed and kept, in both roots.
  */
 export async function pruneFrameStorage(
   runtime: ToolRuntime,
-  input: { mode: PanelStoragePruneMode },
+  input: { mode: PanelStoragePruneMode; target?: PanelStoragePruneTarget },
 ): Promise<PanelStoragePrune> {
   const mode = input.mode;
   if (mode !== 'retention' && mode !== 'all') {
     throw new DayflowError(
-      "A frame cleanup needs a mode of 'retention' or 'all'. Nothing was deleted.",
+      "A media cleanup needs a mode of 'retention' or 'all'. Nothing was deleted.",
       'invalid_input',
     );
   }
-  const directory = defaultFramesDirectory(runtime.config.journalPath);
-  const result = await pruneFrames(directory, mode, runtime.config.capture.keepFramesDays);
-  clearPrunedRows(runtime.config.journalPath, directory);
+  const target = input.target ?? 'frames';
+  if (target !== 'frames' && target !== 'videos' && target !== 'all') {
+    throw new DayflowError(
+      "A media cleanup needs a target of 'frames', 'videos', or 'all'. Nothing was deleted.",
+      'invalid_input',
+    );
+  }
+
+  const config = runtime.config;
+  const framesDirectory = defaultFramesDirectory(config.journalPath);
+  const videosDirectory = defaultVideosDirectory(config.journalPath);
+  const framesRan = target === 'frames' || target === 'all';
+  const videosRan = target === 'videos' || target === 'all';
+
+  const framesResult = framesRan
+    ? await pruneRoot(framesDirectory, mode, config.capture.keepFramesDays, FRAME_PRUNE_RULES)
+    : undefined;
+  const videosResult = videosRan
+    ? await pruneRoot(
+        videosDirectory,
+        mode,
+        config.capture.videoKeepDays ?? DEFAULT_VIDEO_KEEP_DAYS,
+        VIDEO_PRUNE_RULES,
+      )
+    : undefined;
+
+  if (framesRan) clearPrunedRows(config.journalPath, framesDirectory);
+
   return {
     mode,
-    removed: result.removed,
-    kept: result.kept,
-    removed_days: result.removedDays,
+    target,
+    removed: {
+      files: framesResult?.removed.files ?? 0,
+      bytes: framesResult?.removed.bytes ?? 0,
+      videos: videosResult?.removed ?? { files: 0, bytes: 0 },
+    },
+    kept: {
+      ...(await frameTotals(framesDirectory)),
+      videos: await videoTotals(videosDirectory),
+    },
+    removed_days: framesResult?.removedDays ?? [],
+    removed_video_days: videosResult?.removedDays ?? [],
   };
 }

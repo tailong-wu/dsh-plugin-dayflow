@@ -14,7 +14,9 @@ import type {
   PanelGoal,
   PanelGoalSetRequest,
   PanelRating,
+  PanelStoragePrune,
   PanelStoragePruneMode,
+  PanelStoragePruneTarget,
 } from '../panel-contract.js';
 
 /** Translation function bound to the panel namespace. */
@@ -795,29 +797,54 @@ export function weekRangeLabel(start: string, end: string, t: Translate): string
   return zh ? `${startDate.getFullYear()}年${label}` : `${label}, ${startDate.getFullYear()}`;
 }
 
-/* Frame storage (the Storage block in the insights view).
+/* Media storage (the Storage block in the insights view).
  *
- * The host reports one directory's totals — file count, bytes, day count, the
- * oldest and newest frame, the retention window it prunes by, and today's
- * native frame count — and the panel turns those numbers into the block's
- * read-out. The clean-up confirmation is mode-dependent on purpose: the
+ * The host reports two roots — the frames directory and the native video
+ * recordings directory — and each block carries its totals: file count, bytes,
+ * day count, the oldest and newest capture instant, the retention window that
+ * root is pruned by, and (for frames) today's native frame count. The panel
+ * turns those numbers into the block's read-out.
+ *
+ * A clean-up names both which root it targets and which mode it runs. The
  * `all` mode knows exactly what it deletes from the same totals, while the
  * `retention` mode's eligible subset is only known to the host, so that
- * question names the retention window instead of inventing a count. The
- * numbers a write actually removed come back in `prune.removed` and are
- * formatted by the same size helper. Everything here is pure so the suite can
- * assert the copy without a browser.
+ * question names the retention window instead of inventing a count. A
+ * `frames and recordings` clean names both roots — and both windows when the
+ * two roots keep different ones — so the one irreversible question never
+ * reads as if it covered only half of what it deletes. The numbers a write
+ * actually removed come back in `prune.removed`, split by root, and are
+ * formatted by the same size and count helpers. Everything here is pure so
+ * the suite can assert the copy without a browser.
  */
 
 /** The two clean-up modes the storage prune route accepts. */
 export type StoragePruneMode = PanelStoragePruneMode;
 
-/** The frame totals the storage read reports. */
-export interface StorageFrames {
-  /** Frame files under the frames directory. */
+/** Which media root a clean-up targets. */
+export type StoragePruneTarget = PanelStoragePruneTarget;
+
+/** One media class's file count and total size. */
+export interface StorageMediaCount {
+  /** Files of this class on disk. */
   files: number;
   /** Their total size in bytes. */
   bytes: number;
+}
+
+/** Both roots' totals, as the storage read reports them. */
+export interface StorageTotals {
+  /** The frame files and their bytes. */
+  frames: StorageMediaCount;
+  /** The finalized native video segments and their bytes. */
+  videos: StorageMediaCount;
+}
+
+/** Both retention windows the block reads out, in days. */
+export interface StorageWindows {
+  /** `capture.keepFramesDays`; the manual clean floors it at one day. */
+  keepFramesDays: number;
+  /** `capture.videoKeepDays`; 0 turns the automatic video sweep off. */
+  videoKeepDays: number;
 }
 
 /**
@@ -858,8 +885,8 @@ export function formatFrameCount(frames: number, t: Translate): string {
 }
 
 /**
- * The block's main read-out: the frame count and, when there are bytes, their
- * size — `412 frames · 86.1 MB`.
+ * The block's main read-out for one root: the file count and, when there are
+ * bytes, their size — `412 frames · 86.1 MB`.
  * @param frames - the file count.
  * @param bytes - their total size.
  * @param t - the bound translator.
@@ -871,11 +898,66 @@ export function storageFramesText(frames: number, bytes: number, t: Translate): 
 }
 
 /**
+ * `86 recordings`, `1 recording`, or `0 recordings`.
+ *
+ * A recorded segment is the panel's unit of stored video; the word is kept
+ * apart from the frames' so the two roots never read as one count.
+ * @param recordings - the segment count.
+ * @param t - the bound translator.
+ * @returns the count with its unit, in the panel's language.
+ */
+export function formatRecordingCount(recordings: number, t: Translate): string {
+  const safe = Number.isFinite(recordings) && recordings > 0 ? Math.round(recordings) : 0;
+  return t(safe === 1 ? 'storageRecordingsValueOne' : 'storageRecordingsValue', { recordings: safe });
+}
+
+/**
+ * The recordings read-out: the segment count and, when there are bytes, their
+ * size — `86 recordings · 1.2 GB`.
+ * @param recordings - the segment count.
+ * @param bytes - their total size.
+ * @param t - the bound translator.
+ * @returns the count and size line.
+ */
+export function storageRecordingsText(recordings: number, bytes: number, t: Translate): string {
+  const count = formatRecordingCount(recordings, t);
+  return bytes > 0 ? `${count} · ${formatBytes(bytes)}` : count;
+}
+
+/**
+ * The toggle's one-line summary of both roots.
+ *
+ * With no recordings it stays the shipped frames-only line, so a profile that
+ * never records video reads exactly as it did. With recordings it names both,
+ * because a video-enabled profile's bytes are mostly there.
+ * @param totals - both roots' totals.
+ * @param t - the bound translator.
+ * @returns the summary line.
+ */
+export function storageSummaryText(totals: StorageTotals, t: Translate): string {
+  const frames = storageFramesText(totals.frames.files, totals.frames.bytes, t);
+  if (!(totals.videos.files > 0)) return frames;
+  return `${frames} + ${storageRecordingsText(totals.videos.files, totals.videos.bytes, t)}`;
+}
+
+/**
+ * `1 day` or `7 days`, the window phrase a retention question names.
+ * @param days - the effective window, in days.
+ * @param t - the bound translator.
+ * @returns the count with its unit, floored at one day.
+ */
+export function formatDayCount(days: number, t: Translate): string {
+  const safe = storageRetentionDays(days);
+  return t(safe === 1 ? 'storageDayValueOne' : 'storageDayValue', { days: safe });
+}
+
+/**
  * The retention window the host's prune actually enforces.
  *
- * The host floors `capture.keepFramesDays` at one day, so the block names the
- * same floor the delete uses instead of reading a configured zero as "delete
- * everything".
+ * The host floors both roots' windows at one day, so the block names the same
+ * floor the delete uses instead of reading a configured zero as "delete
+ * everything". (The automatic video sweep is off at 0, but the manual
+ * `retention` clean still uses this floor — that is what the host runs.)
  * @param keepFramesDays - the configured window, in days.
  * @returns the effective window, at least one day.
  */
@@ -884,64 +966,144 @@ export function storageRetentionDays(keepFramesDays: number): number {
 }
 
 /**
- * The inline confirmation sentence for one clean-up mode.
+ * The inline confirmation sentence for one clean-up target and mode.
  *
  * The `all` mode names exactly what it removes, because the read's totals are
- * that set; the `retention` mode names the window it prunes by, because the
- * host — not the panel — decides which files fall inside it. Both end with the
- * irreversible tail, so the question never reads as a reversible tidy-up.
+ * that set — split by root, so a `frames and recordings` clean cannot read as
+ * a frames-only one. The `retention` mode names the window(s) it prunes by,
+ * because the host — not the panel — decides which files fall inside them;
+ * the two roots keep their own windows, so both are named when they differ.
+ * Both end with the irreversible tail, so the question never reads as a
+ * reversible tidy-up.
+ * @param target - the root(s) the clean-up covers.
  * @param mode - the chosen clean-up mode.
- * @param totals - the read's frame totals.
- * @param keepFramesDays - the configured retention window.
+ * @param totals - the read's totals for both roots.
+ * @param windows - both configured retention windows.
  * @param t - the bound translator.
  * @returns the complete confirmation question.
  */
 export function storageConfirmText(
+  target: StoragePruneTarget,
   mode: StoragePruneMode,
-  totals: StorageFrames,
-  keepFramesDays: number,
+  totals: StorageTotals,
+  windows: StorageWindows,
   t: Translate,
 ): string {
+  const frames = normalizedCount(totals.frames);
+  const recordings = normalizedCount(totals.videos);
   let question: string;
   if (mode === 'all') {
-    question = t(totals.files === 1 ? 'storageConfirmAllOne' : 'storageConfirmAll', {
-      frames: Math.max(0, Math.round(totals.files)),
-      size: formatBytes(totals.bytes),
-    });
+    if (target === 'videos') {
+      question = t('storageConfirmRecordingsAll', {
+        recordings: formatRecordingCount(recordings.files, t),
+        size: formatBytes(recordings.bytes),
+      });
+    } else if (target === 'all') {
+      question = t('storageConfirmBothAll', {
+        frames: formatFrameCount(frames.files, t),
+        framesSize: formatBytes(frames.bytes),
+        recordings: formatRecordingCount(recordings.files, t),
+        recordingsSize: formatBytes(recordings.bytes),
+      });
+    } else {
+      question = t(frames.files === 1 ? 'storageConfirmAllOne' : 'storageConfirmAll', {
+        frames: frames.files,
+        size: formatBytes(frames.bytes),
+      });
+    }
   } else {
-    // The host decides which files fall inside the window, so the question
-    // names the window itself — never a count the read cannot know.
-    const days = storageRetentionDays(keepFramesDays);
-    question = t(days === 1 ? 'storageConfirmRetentionOne' : 'storageConfirmRetention', { days });
+    // The host decides which files fall inside a window, so the question names
+    // the window itself — never a count the read cannot know.
+    const keepFramesDays = storageRetentionDays(windows.keepFramesDays);
+    const videoKeepDays = storageRetentionDays(windows.videoKeepDays);
+    if (target === 'videos') {
+      question = t('storageConfirmRecordingsRetention', { window: formatDayCount(videoKeepDays, t) });
+    } else if (target === 'all') {
+      // The two roots keep their own windows; name one window when they agree
+      // and both when they do not, so the question never hides a shorter or
+      // longer window behind the other root's number.
+      question =
+        keepFramesDays === videoKeepDays
+          ? t('storageConfirmBothRetention', { window: formatDayCount(keepFramesDays, t) })
+          : t('storageConfirmBothRetentionSplit', {
+              framesWindow: formatDayCount(keepFramesDays, t),
+              recordingsWindow: formatDayCount(videoKeepDays, t),
+            });
+    } else {
+      question = t(keepFramesDays === 1 ? 'storageConfirmRetentionOne' : 'storageConfirmRetention', {
+        days: keepFramesDays,
+      });
+    }
   }
   // English separates two sentences with a space; Chinese does not.
   const separator = panelLanguage(t) === 'zh-CN' ? '' : ' ';
   return `${question}${separator}${t('storageCannotUndo')}`;
 }
 
+/** A count/size pair with negatives, fractions, and NaN squeezed to zero. */
+function normalizedCount(count: StorageMediaCount): { files: number; bytes: number } {
+  const files = Number.isFinite(count.files) && count.files > 0 ? Math.round(count.files) : 0;
+  const bytes = Number.isFinite(count.bytes) && count.bytes > 0 ? count.bytes : 0;
+  return { files, bytes };
+}
+
 /**
  * The write body the prune route accepts.
  *
  * A missing or false `confirm` is the host's 400 path, so the panel only ever
- * sends the confirmed body for a mode the user picked in the inline question.
+ * sends the confirmed body for a target and mode the user picked in the inline
+ * question. `target` is sent explicitly (the host would default it to
+ * `frames`) so the request states which root it deletes from.
  * @param mode - the chosen clean-up mode.
+ * @param target - the root(s) to clean.
  * @returns the confirmed prune body.
  */
-export function storagePruneInput(mode: StoragePruneMode): { mode: StoragePruneMode; confirm: true } {
-  return { mode, confirm: true };
+export function storagePruneInput(
+  mode: StoragePruneMode,
+  target: StoragePruneTarget,
+): { mode: StoragePruneMode; target: StoragePruneTarget; confirm: true } {
+  return { mode, target, confirm: true };
 }
 
 /**
- * The result line after a prune: `Removed 412 frames (86.1 MB).`
- * @param removed - the counts the host reported.
+ * The result line after a prune, split by root.
+ *
+ * `Removed 412 frames (86.1 MB).` for a frames clean,
+ * `Removed 86 recordings (1.2 GB).` for a recordings clean, and both halves
+ * for a `frames and recordings` clean — with the half that removed nothing
+ * left out, so a combined clean that only had frames to delete still reports
+ * honestly.
+ * @param target - the root(s) the clean-up covered.
+ * @param removed - the counts the host reported, split by root.
  * @param t - the bound translator.
  * @returns the result line.
  */
-export function storagePruneResultText(removed: StorageFrames, t: Translate): string {
-  const files = Number.isFinite(removed.files) && removed.files > 0 ? Math.round(removed.files) : 0;
-  return t(files === 1 ? 'storagePruneResultOne' : 'storagePruneResult', {
-    frames: files,
-    size: formatBytes(removed.bytes),
+export function storagePruneResultText(
+  target: StoragePruneTarget,
+  removed: PanelStoragePrune['removed'],
+  t: Translate,
+): string {
+  const frames = normalizedCount(removed);
+  const recordings = normalizedCount(removed.videos ?? { files: 0, bytes: 0 });
+  const framesLine = (): string =>
+    t(frames.files === 1 ? 'storagePruneResultOne' : 'storagePruneResult', {
+      frames: frames.files,
+      size: formatBytes(frames.bytes),
+    });
+  const recordingsLine = (): string =>
+    t('storagePruneResultRecordings', {
+      recordings: formatRecordingCount(recordings.files, t),
+      size: formatBytes(recordings.bytes),
+    });
+  if (target === 'videos') return recordingsLine();
+  if (target === 'frames') return framesLine();
+  if (recordings.files === 0) return framesLine();
+  if (frames.files === 0) return recordingsLine();
+  return t('storagePruneResultBoth', {
+    frames: formatFrameCount(frames.files, t),
+    framesSize: formatBytes(frames.bytes),
+    recordings: formatRecordingCount(recordings.files, t),
+    recordingsSize: formatBytes(recordings.bytes),
   });
 }
 

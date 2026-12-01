@@ -6,12 +6,21 @@
  * active backend (the Dayflow app's database, or the plugin-owned journal)
  * supplies the card and its `screenshots` rows, and the files those rows point
  * at are classified against two directories. An mp4 recording inside the
- * Dayflow app's recordings directory becomes a video segment; an image inside
- * the plugin's own frames directory becomes a frame segment; anything else
- * (a stale pointer, a deleted file, a path that left its directory, a non-media
- * suffix) is skipped. The winning class is `video` when any clip overlaps the
+ * Dayflow app's recordings directory becomes an imported video segment; an image
+ * inside the plugin's own frames directory becomes a frame segment; anything
+ * else (a stale pointer, a deleted file, a path that left its directory, a
+ * non-media suffix) is skipped. Since 0.14.0 the plugin also lists its own
+ * finalized recording segments, `<videos dir>/<day>/<startMs>-<endMs>.mp4`, and
+ * keeps those whose half-open range overlaps the card: they are the record of
+ * this card under this replacement.
+ *
+ * The winning class is `video` when any native or imported clip overlaps the
  * card, otherwise `frames`, otherwise `none`, and only its segments are
- * returned so the URLs in one answer are all playable the same way.
+ * returned so the URLs in one answer are all playable the same way. Within the
+ * video class the plugin's own recording is preferred on an owned profile (it
+ * is this plugin's record) and the app's imported clips are preferred on a
+ * Dayflow profile (the card is the app's, so its own clip is the truer replay);
+ * a class never mixes sources, and each segment names its source.
  *
  * This module never writes: it opens the active backend read-only, stats files,
  * and builds URLs. A missing backend file, journal, or card is a `not_found`
@@ -21,7 +30,9 @@
  */
 
 import { existsSync } from 'node:fs';
+import { readdir, stat } from 'node:fs/promises';
 import type { DatabaseSync } from 'node:sqlite';
+import { join } from 'node:path';
 
 import { formatIso } from './day.js';
 import { DayflowError } from './errors.js';
@@ -33,6 +44,9 @@ import type { ToolRuntime } from './tools/shared.js';
 
 /** A timestamp at or above this cannot be seconds; treat it as milliseconds. */
 const EPOCH_MILLISECONDS_FLOOR = 100_000_000_000;
+
+/** A finalized native segment's name: two 13-digit epoch-millisecond instants. */
+const FINALIZED_SEGMENT_NAME = /^(\d{13})-(\d{13})\.mp4$/;
 
 /** One card as the media read needs it. */
 interface StoredCard {
@@ -62,6 +76,24 @@ interface StoredCardMedia {
 interface PlayableScreenshot {
   readonly media: ClassifiedMedia;
   readonly capturedAt?: number;
+}
+
+/** One finalized native video segment whose range overlaps the card. */
+interface NativeSegment {
+  /** Path inside the videos directory, `/<day>/<startMs>-<endMs>.mp4`. */
+  readonly relativePath: string;
+  /** Segment start, epoch milliseconds, from the file name. */
+  readonly startMs: number;
+  readonly endMs: number;
+  /** File size in bytes, read from disk. */
+  readonly size: number;
+}
+
+/** The video class the answer plays, and which recording it came from. */
+interface ChosenVideos {
+  readonly source: 'native' | 'dayflow';
+  readonly segments: PanelCardMediaSegment[];
+  readonly totalBytes: number;
 }
 
 /** Read one SQLite value as a finite number; some builds expose INTEGER as bigint. */
@@ -233,6 +265,136 @@ async function classifyScreenshots(
 }
 
 /**
+ * The card's range in epoch milliseconds, as a half-open interval.
+ *
+ * `timeline_cards.start_ts`/`end_ts` store Unix epoch **seconds**, and a card's
+ * end second is inclusive, so the end becomes `(end + 1) * 1000`: a segment
+ * that ends exactly where the card starts, or starts exactly where the card
+ * ends, does not overlap. A value that is already milliseconds (a row written by
+ * an older caller) is accepted as milliseconds.
+ * @param card - the card whose range is converted.
+ * @returns the card's half-open `[startMs, endMsExclusive)` interval.
+ */
+function cardRangeMilliseconds(card: StoredCard): { startMs: number; endMsExclusive: number } {
+  const startMs =
+    card.startTs >= EPOCH_MILLISECONDS_FLOOR ? Math.floor(card.startTs) : Math.floor(card.startTs * 1000);
+  const endMsExclusive =
+    card.endTs >= EPOCH_MILLISECONDS_FLOOR
+      ? Math.floor(card.endTs) + 1
+      : Math.floor((card.endTs + 1) * 1000);
+  return { startMs, endMsExclusive };
+}
+
+/**
+ * List the plugin's own finalized segments that overlap one card.
+ *
+ * The recorder writes `<videos dir>/<day>/<startMs>-<endMs>.mp4` and renames a
+ * segment into place only when its writer completed, so the name is the only
+ * time source and an in-progress or crashed hidden segment never matches. A
+ * missing or unreadable videos directory means "no native video", not an error;
+ * a symlinked day directory or file is skipped because only real directories and
+ * regular files are considered.
+ * @param card - the card whose range is matched.
+ * @param directories - the media roots, including the videos directory.
+ * @returns the overlapping segments, earliest first.
+ */
+async function listNativeSegments(card: StoredCard, directories: MediaDirectories): Promise<NativeSegment[]> {
+  const { startMs, endMsExclusive } = cardRangeMilliseconds(card);
+  let dayEntries;
+  try {
+    dayEntries = await readdir(directories.videosDirectory, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+
+  const segments: NativeSegment[] = [];
+  for (const dayEntry of dayEntries) {
+    if (!dayEntry.isDirectory()) continue;
+    let files;
+    try {
+      files = await readdir(join(directories.videosDirectory, dayEntry.name), { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const file of files) {
+      if (!file.isFile()) continue;
+      const match = FINALIZED_SEGMENT_NAME.exec(file.name);
+      if (match === null) continue;
+      const segmentStart = Number(match[1]);
+      const segmentEnd = Number(match[2]);
+      if (segmentStart >= endMsExclusive || segmentEnd <= startMs) continue;
+      const relativePath = `${dayEntry.name}/${file.name}`;
+      let size: number;
+      try {
+        size = (await stat(join(directories.videosDirectory, relativePath))).size;
+      } catch {
+        continue;
+      }
+      segments.push({ relativePath, startMs: segmentStart, endMs: segmentEnd, size });
+    }
+  }
+  segments.sort((left, right) => left.startMs - right.startMs || left.relativePath.localeCompare(right.relativePath));
+  return segments;
+}
+
+/** Project one native segment into the wire shape, naming its source. */
+function nativeSegment(segment: NativeSegment): PanelCardMediaSegment {
+  return {
+    url: mediaUrlFor('native_video', segment.relativePath),
+    captured_at: formatIso(new Date(segment.startMs)),
+    file_size: segment.size,
+    source: 'native',
+  };
+}
+
+/**
+ * Project one imported playable video candidate into the wire shape.
+ * @param playable - the classified file and its first capture instant.
+ * @returns the segment, tagged as the app's recording.
+ */
+function importedVideoSegment(playable: PlayableScreenshot): PanelCardMediaSegment {
+  return { ...mediaSegment(playable), source: 'dayflow' };
+}
+
+/**
+ * Pick the video class one answer plays, preferring the profile's own source.
+ *
+ * An owned profile prefers the plugin's native recording (it is the record of
+ * this card under this replacement) and falls back to the app's imported clips;
+ * a Dayflow profile prefers the imported clips (the card came from the app) and
+ * falls back to native. The two sources are never mixed in one answer, so every
+ * URL it returns plays the same way.
+ * @param native - the plugin's own overlapping segments, earliest first.
+ * @param imported - the app's playable clips, in capture order.
+ * @param dayflowProfile - whether the active backend is the Dayflow app's database.
+ * @returns the chosen class, or `undefined` when there is no video at all.
+ */
+function chooseVideos(
+  native: readonly NativeSegment[],
+  imported: readonly PlayableScreenshot[],
+  dayflowProfile: boolean,
+): ChosenVideos | undefined {
+  const nativeChoice =
+    native.length === 0
+      ? undefined
+      : {
+          source: 'native' as const,
+          segments: native.map(nativeSegment),
+          totalBytes: native.reduce((total, segment) => total + segment.size, 0),
+        };
+  const importedChoice =
+    imported.length === 0
+      ? undefined
+      : {
+          source: 'dayflow' as const,
+          segments: imported.map(importedVideoSegment),
+          totalBytes: imported.reduce((total, playable) => total + playable.media.size, 0),
+        };
+  if (dayflowProfile) return importedChoice ?? nativeChoice;
+  return nativeChoice ?? importedChoice;
+}
+
+/**
  * Project one playable candidate into the wire shape.
  * @param playable - the classified file and its first capture instant.
  * @returns the segment, with an ISO capture instant when the row carried one.
@@ -267,15 +429,21 @@ export async function buildCardMedia(
   if (stored === undefined) {
     throw new DayflowError(`No activity card with record_id ${String(recordId)}.`, 'not_found');
   }
-  const { videos, frames } = await classifyScreenshots(stored.screenshots, directories);
+  const { videos: importedVideos, frames } = await classifyScreenshots(stored.screenshots, directories);
+  const native = await listNativeSegments(stored.card, directories);
   // Video wins over frames when both exist: a clip is the truer replay, and the
   // frame pointers beside it are the same period's stills rather than a second
   // quick look. Only the winning class reaches the wire, so every URL in the
   // answer is playable the same way.
-  const chosen = videos.length > 0 ? videos : frames;
-  const kind: PanelCardMedia['kind'] = videos.length > 0 ? 'video' : frames.length > 0 ? 'frames' : 'none';
-  const segments = chosen.map(mediaSegment);
-  const totalBytes = chosen.reduce((total, playable) => total + playable.media.size, 0);
+  const chosenVideos = chooseVideos(native, importedVideos, runtime.config.dayflow);
+  const kind: PanelCardMedia['kind'] =
+    chosenVideos !== undefined ? 'video' : frames.length > 0 ? 'frames' : 'none';
+  const segments =
+    chosenVideos !== undefined ? chosenVideos.segments : frames.map(mediaSegment);
+  const totalBytes =
+    chosenVideos !== undefined
+      ? chosenVideos.totalBytes
+      : frames.reduce((total, playable) => total + playable.media.size, 0);
   const media: PanelCardMedia = {
     card: {
       record_id: stored.card.recordId,

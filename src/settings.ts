@@ -279,6 +279,23 @@ function parseCaptureSettingsPatch(value: unknown): PanelCaptureSettingsPatch {
       case 'displays':
         parsed.displays = settingsChoice(patch.displays, 'capture.displays', SETTINGS_DISPLAYS);
         break;
+      case 'video_enabled':
+        parsed.video_enabled = settingsBoolean(patch.video_enabled, 'capture.video_enabled');
+        break;
+      case 'video_segment_seconds':
+        parsed.video_segment_seconds = settingsWholeNumber(
+          patch.video_segment_seconds,
+          'capture.video_segment_seconds',
+          10,
+          600,
+        );
+        break;
+      case 'video_fps':
+        parsed.video_fps = settingsWholeNumber(patch.video_fps, 'capture.video_fps', 1, 15);
+        break;
+      case 'video_keep_days':
+        parsed.video_keep_days = settingsWholeNumber(patch.video_keep_days, 'capture.video_keep_days', 0, 90);
+        break;
       default:
         unknownSettingsKey(`capture.${key}`);
     }
@@ -417,6 +434,10 @@ export function buildPanelSettings(runtime: ToolRuntime): PanelSettingsModel {
       keepFramesDays: config.capture.keepFramesDays,
       pauseApps: [...config.capture.pauseApps],
       displays: config.capture.displays,
+      video_enabled: config.capture.videoEnabled ?? true,
+      video_segment_seconds: config.capture.videoSegmentSeconds ?? DEFAULT_VIDEO_SEGMENT_SECONDS,
+      video_fps: config.capture.videoFps ?? DEFAULT_VIDEO_FPS,
+      video_keep_days: config.capture.videoKeepDays ?? DEFAULT_VIDEO_KEEP_DAYS,
     },
     analysis: {
       enabled: analysis.enabled,
@@ -491,6 +512,38 @@ export function parsePanelSettingsPatch(value: unknown): PanelSettingsPatch {
   return parsed;
 }
 
+/** The profile defaults the settings model falls back to for the video keys. */
+const DEFAULT_VIDEO_SEGMENT_SECONDS = 60;
+const DEFAULT_VIDEO_FPS = 2;
+const DEFAULT_VIDEO_KEEP_DAYS = 7;
+
+/** The settings-model wire name of a capture key, when it differs from the raw one. */
+const CAPTURE_RAW_KEYS: Readonly<Record<string, string>> = {
+  video_enabled: 'videoEnabled',
+  video_segment_seconds: 'videoSegmentSeconds',
+  video_fps: 'videoFps',
+  video_keep_days: 'videoKeepDays',
+};
+
+/**
+ * Translate the capture patch's wire names into the profile's raw keys.
+ *
+ * The shipped capture fields are already named identically in both places; the
+ * four video fields join the view with the panel's snake_case wire names while
+ * the profile keeps its documented camelCase keys, so the merge maps only those
+ * four. A key with no mapping is written through unchanged.
+ * @param block - the validated capture patch.
+ * @returns the block to merge into the profile's raw `capture` row.
+ */
+function captureRawKeys(block: object): Record<string, unknown> {
+  const mapped: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(block)) {
+    if (value === undefined) continue;
+    mapped[CAPTURE_RAW_KEYS[key] ?? key] = value;
+  }
+  return mapped;
+}
+
 /** Read one raw config block as an object, treating anything else as empty. */
 function rawSettingsBlock(current: Readonly<Record<string, unknown>>, key: string): Record<string, unknown> {
   const block = current[key];
@@ -527,7 +580,10 @@ export function mergePanelSettingsPatch(
   for (const section of ['capture', 'analysis', 'automation'] as const) {
     const block = patch[section];
     if (block === undefined) continue;
-    merged[section] = { ...rawSettingsBlock(current, section), ...block };
+    merged[section] = {
+      ...rawSettingsBlock(current, section),
+      ...(section === 'capture' ? captureRawKeys(block) : block),
+    };
   }
   if (patch.panel !== undefined) {
     // The settings model groups the five entry switches under `panel`, but in

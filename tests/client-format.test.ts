@@ -1211,6 +1211,14 @@ test('the settings view copy exists in both dictionaries', () => {
     'settingsDisplays',
     'settingsDisplaysMain',
     'settingsDisplaysAll',
+    'settingsVideoTitle',
+    'settingsVideoHint',
+    'settingsVideoEnabled',
+    'settingsVideoEnabledHint',
+    'settingsVideoSegmentSeconds',
+    'settingsVideoFps',
+    'settingsVideoKeepDays',
+    'settingsVideoKeepDaysHint',
     'settingsAnalysisTitle',
     'settingsAnalysisEnabled',
     'settingsConsent',
@@ -1324,13 +1332,27 @@ test('the Storage block copy is bilingual and matches the plan wording', () => {
   const exact: readonly [key: string, english: string, chinese: string][] = [
     ['storageTitle', 'Storage', '存储'],
     ['storageFrames', 'Frames on disk', '磁盘上的帧'],
+    ['storageVideosTitle', 'Recordings', '录像'],
+    ['storageVideosOnDisk', 'Recordings on disk', '磁盘上的录像'],
+    ['storageVideosDirectory', 'Recordings directory', '录像目录'],
     ['storageRetention', 'Retention', '保留期'],
+    ['storageVideoRetention', 'Recording retention', '录像保留期'],
     ['storageLastCleanup', 'Last cleanup', '上次清理'],
-    ['storageCleanUp', 'Clean up frames', '清理帧'],
+    ['storageCleanUp', 'Clean up', '清理'],
+    ['storageCleanUpFrames', 'Frames', '帧'],
+    ['storageCleanUpVideos', 'Recordings', '录像'],
+    ['storageCleanUpBoth', 'Frames and recordings', '帧与录像'],
     ['storageDeleteRetention', 'Delete frames older than retention', '删除早于保留期的帧'],
     ['storageDeleteAll', 'Delete all frames', '删除全部帧'],
+    ['storageDeleteRecordingsRetention', 'Delete recordings older than retention', '删除早于保留期的录像'],
+    ['storageDeleteRecordingsAll', 'Delete all recordings', '删除全部录像'],
+    ['storageDeleteBothRetention', 'Delete old frames and recordings', '删除过旧的帧与录像'],
+    ['storageDeleteBothAll', 'Delete all frames and recordings', '删除全部帧与录像'],
     ['storageCannotUndo', 'This cannot be undone.', '此操作无法撤销。'],
-    ['storageSettingsHint', 'Set retention in Settings', '在设置中修改保留期'],
+    ['storageSettingsHint', 'Set frames and video retention in Settings.', '在设置中修改帧与录像的保留期。'],
+    ['storageVideosMissing', 'The recordings directory does not exist yet.', '录像目录还不存在。'],
+    ['storageVideosEmpty', 'No recordings on disk yet.', '磁盘上还没有录像。'],
+    ['storageVideoRetentionOff', 'Off (0 days)', '已关闭（0 天）'],
   ];
   for (const [key, english, chinese] of exact) {
     assert.equal(en(key), english, `EN ${key}`);
@@ -1344,9 +1366,20 @@ test('the Storage block copy is bilingual and matches the plan wording', () => {
     ['storageConfirmAllOne', ['{frames}', '{size}']],
     ['storageConfirmRetention', ['{days}']],
     ['storageConfirmRetentionOne', ['{days}']],
+    ['storageConfirmRecordingsRetention', ['{window}']],
+    ['storageConfirmRecordingsAll', ['{recordings}', '{size}']],
+    ['storageConfirmBothRetention', ['{window}']],
+    ['storageConfirmBothRetentionSplit', ['{framesWindow}', '{recordingsWindow}']],
+    ['storageConfirmBothAll', ['{frames}', '{framesSize}', '{recordings}', '{recordingsSize}']],
     ['storagePruneResult', ['{frames}', '{size}']],
     ['storagePruneResultOne', ['{frames}', '{size}']],
+    ['storagePruneResultRecordings', ['{recordings}', '{size}']],
+    ['storagePruneResultBoth', ['{frames}', '{framesSize}', '{recordings}', '{recordingsSize}']],
     ['storagePruneNotice', []],
+    ['storageRecordingsValue', ['{recordings}']],
+    ['storageRecordingsValueOne', ['{recordings}']],
+    ['storageDayValue', ['{days}']],
+    ['storageDayValueOne', ['{days}']],
   ];
   for (const [key, placeholders] of templates) {
     for (const dictionary of [EN, ZH]) {
@@ -1360,4 +1393,36 @@ test('the Storage block copy is bilingual and matches the plan wording', () => {
     'Delete 412 frames (86.1 MB)?',
   );
   assert.equal(enT('storagePruneResult', { frames: 412, size: '86.1 MB' }), 'Removed 412 frames (86.1 MB).');
+  // The recordings lines are their own copy: no shared sentence would let a
+  // frame count read as a recording count, and each names its own target.
+  assert.equal(
+    enT('storageConfirmRecordingsAll', { recordings: '86 recordings', size: '1.2 GB' }),
+    'Delete 86 recordings (1.2 GB)?',
+  );
+  assert.equal(enT('storageConfirmRecordingsRetention', { window: '7 days' }), 'Delete recordings older than 7 days?');
+  assert.equal(
+    enT('storageConfirmBothAll', {
+      frames: '412 frames',
+      framesSize: '86.1 MB',
+      recordings: '86 recordings',
+      recordingsSize: '1.2 GB',
+    }),
+    'Delete 412 frames (86.1 MB) and 86 recordings (1.2 GB)?',
+  );
+  assert.equal(
+    enT('storageConfirmBothRetentionSplit', { framesWindow: '1 day', recordingsWindow: '7 days' }),
+    'Delete frames older than 1 day and recordings older than 7 days?',
+  );
+  assert.equal(
+    enT('storagePruneResultRecordings', { recordings: '86 recordings', size: '1.2 GB' }),
+    'Removed 86 recordings (1.2 GB).',
+  );
+  // The two removal targets name different file classes, so the destructive
+  // button never reads as the frames one twice.
+  assert.notEqual(EN['storageDeleteAll'], EN['storageDeleteRecordingsAll']);
+  assert.notEqual(EN['storageDeleteAll'], EN['storageDeleteBothAll']);
+  assert.notEqual(EN['storageDeleteRecordingsAll'], EN['storageDeleteBothAll']);
+  assert.notEqual(ZH['storageDeleteAll'], ZH['storageDeleteRecordingsAll']);
+  assert.notEqual(ZH['storageDeleteAll'], ZH['storageDeleteBothAll']);
+  assert.notEqual(ZH['storageDeleteRecordingsAll'], ZH['storageDeleteBothAll']);
 });

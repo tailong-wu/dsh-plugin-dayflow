@@ -496,6 +496,10 @@ test('the settings route reads the resolved configuration and reports it editabl
     keepFramesDays: 0,
     pauseApps: [],
     displays: 'main',
+    video_enabled: true,
+    video_segment_seconds: 60,
+    video_fps: 2,
+    video_keep_days: 7,
   });
   assert.equal(body.settings.analysis.consent, 'none');
   assert.equal(body.settings.automation.dailyAt, '04:00');

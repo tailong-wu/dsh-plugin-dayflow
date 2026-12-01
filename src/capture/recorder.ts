@@ -13,7 +13,13 @@
  * The helper enforces the privacy gate itself — no frames and no video while
  * the screen is locked, the display is asleep, input has been idle, or the
  * frontmost app matches a pause pattern — so a paused screen produces no events
- * at all. `capture()` therefore waits up to two frame intervals for the next
+ * at all. The user's own pause switch is delivered out of band: `pause()` sends
+ * the helper SIGUSR1 (finalizing the open segment and stopping the keyframe
+ * writer) and `resume()` sends SIGUSR2 (reopening a segment on the next sample),
+ * so the recording stops within about a second instead of at the engine's next
+ * tick. The signals are only sent once the helper has written its first stdout
+ * line, which proves its handlers are installed; a pause requested before then
+ * is reconciled when that line arrives. `capture()` therefore waits up to two frame intervals for the next
  * frame and then throws `CaptureError('no_frame')`, which the engine records as
  * a skip rather than an error. A real failure (the compiler, the spawn, or the
  * helper process itself) falls back to the plain native provider, so a machine
@@ -147,6 +153,10 @@ export interface RecorderCaptureProvider extends CaptureProvider {
   recorderAvailable(): Promise<boolean>;
   /** The recorder always reports a state; absent events read as "unknown/normal". */
   state(): Promise<CaptureProviderState>;
+  /** Deliver the user's pause to the helper (SIGUSR1); safe before start. */
+  pause(): void;
+  /** Deliver the user's resume to the helper (SIGUSR2); safe before start. */
+  resume(): void;
   /** Stop the helper and drop the transient frame queue. Safe to call twice. */
   dispose(): Promise<void>;
 }
@@ -227,6 +237,17 @@ export function createRecorderCaptureProvider(
   /** Whether the helper exited after it started, which also means fall back. */
   let exitedUnexpectedly = false;
   let disposed = false;
+
+  /** The user's pause switch, delivered to the helper as a signal when it can be. */
+  let userPaused = false;
+  /**
+   * Whether the helper has written any stdout line yet.
+   *
+   * Signal handlers are installed before the helper writes its first line, so a
+   * line proves a SIGUSR1/SIGUSR2 reaches a live handler instead of the default
+   * terminate action; a pause requested before that is reconciled here.
+   */
+  let helperReady = false;
 
   /** The running helper and its line buffers. */
   let child: RecorderProcess | undefined;
@@ -349,6 +370,7 @@ export function createRecorderCaptureProvider(
       failRecorder('spawn_failed', error.message);
     });
     process.on('exit', (code, signal) => {
+      helperReady = false;
       if (disposed) {
         logger('capture.recorder.stopped', { code, signal });
         return;
@@ -405,7 +427,10 @@ export function createRecorderCaptureProvider(
       if (newline < 0) break;
       const line = stdoutBuffer.slice(0, newline).trim();
       stdoutBuffer = stdoutBuffer.slice(newline + 1);
-      if (line !== '') handleLine(line);
+      if (line !== '') {
+        markHelperReady();
+        handleLine(line);
+      }
     }
     if (stdoutBuffer.length > MAX_LINE_LENGTH) {
       logger('capture.recorder.buffer_overflow', { bytes: stdoutBuffer.length });
@@ -507,6 +532,46 @@ export function createRecorderCaptureProvider(
     logger('capture.recorder.error', { code, message });
   }
 
+  /** Send one signal to the started helper, tolerating an already-gone child. */
+  function sendSignal(signal: NodeJS.Signals): void {
+    const current = child;
+    if (current === undefined) return;
+    try {
+      current.kill(signal);
+    } catch (error) {
+      logger('capture.recorder.signal_failed', { signal, error: errorMessage(error) });
+    }
+  }
+
+  /** Adopt the helper as ready to receive signals; reconcile a pending pause. */
+  function markHelperReady(): void {
+    if (helperReady) return;
+    helperReady = true;
+    if (userPaused) sendSignal('SIGUSR1');
+  }
+
+  /** Delete every queued hand-off frame: a paused span must not reach the engine. */
+  function dropQueuedFrames(): void {
+    const queued = frameQueue.splice(0);
+    for (const entry of queued) void unlink(entry.path).catch(() => undefined);
+    resolveWaiters();
+  }
+
+  /** Deliver the user's pause: stop the helper's writer and drop stale frames. */
+  function pause(): void {
+    if (disposed) return;
+    userPaused = true;
+    dropQueuedFrames();
+    if (helperReady) sendSignal('SIGUSR1');
+  }
+
+  /** Deliver the user's resume: let the helper open a new segment. */
+  function resume(): void {
+    if (disposed) return;
+    userPaused = false;
+    if (helperReady) sendSignal('SIGUSR2');
+  }
+
   /** Release every capture waiting for the next frame. */
   function resolveWaiters(): void {
     if (waiters.length === 0) return;
@@ -590,6 +655,9 @@ export function createRecorderCaptureProvider(
 
   /** Capture one frame from the recorder, or throw when there is none. */
   async function capture(): Promise<CaptureFrame> {
+    // A paused recorder has nothing to hand over and must not fall back to a
+    // screenshot, which would log the paused moment the gate exists to prevent.
+    if (userPaused) throw new CaptureError('capture is paused by the user', 'no_frame');
     if (await useNative()) return native().capture();
 
     // The first frame may wait for the Screen Recording prompt and the first
@@ -644,6 +712,8 @@ export function createRecorderCaptureProvider(
   async function dispose(): Promise<void> {
     if (disposed) return;
     disposed = true;
+    userPaused = false;
+    helperReady = false;
     resolveWaiters();
     await stopChild();
     const queued = frameQueue.splice(0);
@@ -657,6 +727,8 @@ export function createRecorderCaptureProvider(
     permission,
     capture,
     state,
+    pause,
+    resume,
     dispose,
     recorderAvailable,
   };

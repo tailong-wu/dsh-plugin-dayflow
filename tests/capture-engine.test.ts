@@ -23,7 +23,7 @@ import { Config, resolveConfig } from '../src/config.js';
 import type { CaptureConfig, ResolvedConfig } from '../src/config.js';
 import { dayWindowContaining } from '../src/day.js';
 import { openJournal } from '../src/journal.js';
-import { defaultFramesDirectory } from '../src/paths.js';
+import { defaultFramesDirectory, defaultVideosDirectory } from '../src/paths.js';
 
 /** One throwaway journal + frames tree. */
 interface TestCase {
@@ -126,6 +126,31 @@ function makeProvider(
     provider.state = async () => state();
   }
   return { provider, record };
+}
+
+/** A provider whose pause/resume hooks are recorded, with a frame script. */
+function pausableProvider(frames: FrameFactory): {
+  provider: CaptureProvider;
+  calls: { captures: number; pause: number; resume: number };
+} {
+  const calls = { captures: 0, pause: 0, resume: 0 };
+  const provider: CaptureProvider = {
+    name: 'fake-pausable-provider',
+    async permission() {
+      return 'granted';
+    },
+    async capture() {
+      calls.captures += 1;
+      return frames();
+    },
+    pause() {
+      calls.pause += 1;
+    },
+    resume() {
+      calls.resume += 1;
+    },
+  };
+  return { provider, calls };
 }
 
 /** Build the engine the way the plugin will, with the fixed clock. */
@@ -352,6 +377,84 @@ test('a paused journal skips capture until it is resumed', async () => {
   assert.equal(record.calls, 1);
   assert.equal(frameFiles(testCase.framesDirectory).length, 1);
   assert.equal(engine.status().paused, false);
+});
+
+test('pause() and resume() deliver the switch to the provider exactly once per transition', async () => {
+  const testCase = freshCase();
+  const { provider, calls } = pausableProvider(sequence(makeFrame({ hash: '0101010101010101' })));
+  const engine = makeEngine(testCase, provider);
+
+  await engine.pause();
+  await engine.pause();
+  assert.equal(calls.pause, 1, 'a repeated pause is not delivered twice');
+
+  await engine.resume();
+  await engine.resume();
+  assert.equal(calls.resume, 1, 'a repeated resume is not delivered twice');
+
+  // The journal is the source of truth: pause() alone does not write it, so a
+  // capture tick still takes a frame until the journal says paused.
+  assert.equal(await engine.captureOnce(), 'stored');
+  assert.equal(calls.captures, 1);
+});
+
+test('a journal pause written elsewhere reaches the provider on the next tick', async () => {
+  const testCase = freshCase();
+  const { provider, calls } = pausableProvider(
+    sequence(makeFrame({ hash: '0202020202020202' }), makeFrame({ hash: '0404040404040404' })),
+  );
+  const engine = makeEngine(testCase, provider);
+
+  assert.equal(await engine.captureOnce(), 'stored');
+  assert.equal(calls.pause, 0);
+
+  withDb(testCase.journalPath, (db) => writeCaptureState(db, { paused: true }));
+  assert.equal(await engine.captureOnce(), 'paused');
+  assert.equal(calls.pause, 1, 'the recorder is told to stop even without the panel hook');
+  assert.equal(calls.captures, 1);
+
+  withDb(testCase.journalPath, (db) => writeCaptureState(db, { paused: false }));
+  assert.equal(await engine.captureOnce(), 'stored');
+  assert.equal(calls.resume, 1, 'resuming the journal resumes the recorder');
+});
+
+test('stop() releases a pause this engine delivered to the provider', async () => {
+  const testCase = freshCase();
+  const { provider, calls } = pausableProvider(sequence(makeFrame({ hash: '0303030303030303' })));
+  const engine = makeEngine(testCase, provider);
+  engine.start();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+
+  await engine.pause();
+  // A direct pause with the loop idle must still be released on stop: a
+  // provider left gated after the loop is gone would never record again.
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  engine.stop();
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.ok(calls.pause >= 1);
+  assert.equal(calls.resume, 1, 'stopping the engine releases the provider pause');
+});
+
+test('a provider pause failure is logged and never fails the tick', async () => {
+  const testCase = freshCase();
+  const events: string[] = [];
+  const provider: CaptureProvider = {
+    name: 'fake-broken-pause',
+    async permission() {
+      return 'granted';
+    },
+    async capture() {
+      throw new Error('capture must not be reached while paused');
+    },
+    async pause() {
+      throw new Error('the helper is gone');
+    },
+  };
+  const engine = makeEngine(testCase, provider, {}, { logger: (event) => events.push(event) });
+  withDb(testCase.journalPath, (db) => writeCaptureState(db, { paused: true }));
+
+  assert.equal(await engine.captureOnce(), 'paused');
+  assert.ok(events.includes('capture.pause_failed'));
 });
 
 // ---------------------------------------------------------------------------
@@ -677,6 +780,91 @@ test('keepFramesDays above the file age keeps it', async () => {
 });
 
 // ---------------------------------------------------------------------------
+// Video retention: the recorder's segments age by their file name
+// ---------------------------------------------------------------------------
+
+/** Write one file under a directory and force its mtime. */
+function writeVideoEntry(directory: string, name: string, bytes: string, mtimeMs?: number): string {
+  mkdirSync(directory, { recursive: true, mode: 0o700 });
+  const path = join(directory, name);
+  writeFileSync(path, bytes);
+  if (mtimeMs !== undefined) {
+    const seconds = mtimeMs / 1000;
+    utimesSync(path, seconds, seconds);
+  }
+  return path;
+}
+
+/** Write one finalized segment named from its millisecond range. */
+function writeVideoSegment(directory: string, startMs: number, endMs: number, bytes: string): string {
+  return writeVideoEntry(directory, `${String(startMs)}-${String(endMs)}.mp4`, bytes);
+}
+
+test('the video sweep deletes expired segments by the start instant in their name', async () => {
+  const testCase = freshCase();
+  const now = NOW.getTime();
+  const day = 24 * 60 * 60 * 1000;
+  const videosDirectory = defaultVideosDirectory(testCase.journalPath);
+  const today = DAY;
+  const oldDay = '2026-11-18';
+  const middleDay = '2026-11-24';
+
+  // An eight-day-old segment whose mtime is fresh: the name must decide, so it
+  // still expires. A two-day-old segment whose mtime is old must survive.
+  const oldSegment = writeVideoSegment(join(videosDirectory, oldDay), now - 8 * day, now - 8 * day + 60_000, 'old segment');
+  utimesSync(oldSegment, now / 1000, now / 1000);
+  const youngSegment = writeVideoSegment(join(videosDirectory, middleDay), now - 2 * day, now - 2 * day + 60_000, 'young segment');
+  utimesSync(youngSegment, (now - 20 * day) / 1000, (now - 20 * day) / 1000);
+  // A crashed temporary segment older than an hour is removed; a fresh one stays.
+  const staleTemporary = writeVideoEntry(join(videosDirectory, today), '.segment-1-stale.mp4', 'stale', now - 2 * 60 * 60 * 1000);
+  const freshTemporary = writeVideoEntry(join(videosDirectory, today), '.segment-2-fresh.mp4', 'fresh', now - 10 * 60 * 1000);
+
+  const { provider } = makeProvider(sequence(makeFrame({ hash: '0f0f0f0f0f0f0f0f' })));
+  const engine = makeEngine(testCase, provider);
+  assert.equal(await engine.captureOnce(), 'stored');
+
+  assert.equal(existsSync(oldSegment), false, 'an expired segment is deleted even with a fresh mtime');
+  assert.equal(existsSync(join(videosDirectory, oldDay)), false, 'its emptied day directory is removed');
+  assert.equal(existsSync(youngSegment), true, 'a segment named two days ago survives the seven-day window');
+  assert.equal(existsSync(staleTemporary), false, 'a crashed temporary older than an hour is removed');
+  assert.equal(existsSync(freshTemporary), true, 'a fresh temporary belongs to a live recorder and is kept');
+  assert.equal(existsSync(join(videosDirectory, today)), true, 'a day directory with a kept file stays');
+  // The frame sweep is independent: the fresh frame is stored and the video
+  // files have no journal row to clear.
+  assert.equal(frameFiles(join(testCase.framesDirectory, DAY)).length, 1);
+});
+
+test('videoKeepDays: 0 disables the automatic video sweep but not the frame sweep', async () => {
+  const testCase = freshCase();
+  const day = 24 * 60 * 60 * 1000;
+  const now = NOW.getTime();
+  const videosDirectory = defaultVideosDirectory(testCase.journalPath);
+  const oldSegment = writeVideoSegment(join(videosDirectory, '2026-11-01'), now - 30 * day, now - 30 * day + 60_000, 'old');
+  // Old frames are still swept by the shipped rule at keepFramesDays 0.
+  const oldFrameDirectory = join(testCase.framesDirectory, '2026-01-01');
+  mkdirSync(oldFrameDirectory, { recursive: true, mode: 0o700 });
+  const oldFrame = join(oldFrameDirectory, 'old.jpg');
+  writeFileSync(oldFrame, 'frame');
+  utimesSync(oldFrame, (now - 3 * day) / 1000, (now - 3 * day) / 1000);
+
+  const { provider } = makeProvider(sequence(makeFrame({ hash: '0e0e0e0e0e0e0e0e' })));
+  const engine = makeEngine(testCase, provider, { keepFramesDays: 0, videoKeepDays: 0 });
+  assert.equal(await engine.captureOnce(), 'stored');
+
+  assert.equal(existsSync(oldSegment), true, 'videoKeepDays: 0 never auto-deletes a recording');
+  assert.equal(existsSync(oldFrame), false, 'the frame sweep still runs on its own rule');
+});
+
+test('a missing videos directory is a sweep no-op that creates nothing', async () => {
+  const testCase = freshCase();
+  const { provider } = makeProvider(sequence(makeFrame({ hash: '0d0d0d0d0d0d0d0d' })));
+  const engine = makeEngine(testCase, provider);
+
+  assert.equal(await engine.captureOnce(), 'stored');
+  assert.equal(existsSync(defaultVideosDirectory(testCase.journalPath)), false, 'the sweep creates nothing');
+});
+
+// ---------------------------------------------------------------------------
 // A failed journal write must not leave a frame behind
 // ---------------------------------------------------------------------------
 
@@ -711,9 +899,11 @@ test('dedupeDistance and retentionCheckMinutes resolve with defaults and bounds'
   const defaults = resolveConfig({});
   assert.equal(defaults.capture.dedupeDistance, 4);
   assert.equal(defaults.capture.retentionCheckMinutes, 60);
+  assert.equal(defaults.capture.videoKeepDays, 7, 'the video window defaults to seven days');
   const parsed = Config({});
   assert.equal(parsed.capture?.dedupeDistance, 4);
   assert.equal(parsed.capture?.retentionCheckMinutes, 60);
+  assert.equal(parsed.capture?.videoKeepDays, 7);
 
   const low = resolveConfig({ capture: { dedupeDistance: 0, retentionCheckMinutes: 5 } });
   assert.equal(low.capture.dedupeDistance, 0);
@@ -728,6 +918,9 @@ test('dedupeDistance and retentionCheckMinutes resolve with defaults and bounds'
     { label: 'dedupeDistance not a whole number', value: { capture: { dedupeDistance: 2.5 } } },
     { label: 'retentionCheckMinutes below 5', value: { capture: { retentionCheckMinutes: 4 } } },
     { label: 'retentionCheckMinutes above 1440', value: { capture: { retentionCheckMinutes: 1441 } } },
+    { label: 'videoKeepDays below 0', value: { capture: { videoKeepDays: -1 } } },
+    { label: 'videoKeepDays above 90', value: { capture: { videoKeepDays: 91 } } },
+    { label: 'videoKeepDays not a whole number', value: { capture: { videoKeepDays: 2.5 } } },
   ];
   for (const { label, value } of rejected) {
     assert.throws(() => resolveConfig(invalidConfig(value)), isInvalidInput, `resolveConfig rejects ${label}`);

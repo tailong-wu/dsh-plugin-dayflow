@@ -122,6 +122,7 @@ import {
 import type { StorageView } from './data.js';
 import {
   formatClock,
+  formatDayCount,
   formatDuration,
   formatFrameCount,
   formatShare,
@@ -131,11 +132,13 @@ import {
   storageFramesText,
   storagePruneInput,
   storagePruneResultText,
+  storageRecordingsText,
+  storageSummaryText,
   storageTimestamp,
   weekdayLabels,
   weekRangeLabel,
 } from './format.js';
-import type { StoragePruneMode, Translate } from './format.js';
+import type { StoragePruneMode, StoragePruneTarget, StorageTotals, StorageWindows, Translate } from './format.js';
 import {
   captureBlockedByPermission,
   needsAnalysisSetup,
@@ -1473,21 +1476,72 @@ function CloseLine(props: { status: PanelAutomationStatus; t: Translate }): Reac
   );
 }
 
+/** The clean-up the user picked: which media root, and which mode. */
+interface StorageChoice {
+  target: StoragePruneTarget;
+  mode: StoragePruneMode;
+}
+
+/** One read-out row; `display: contents` keeps the definition list flat. */
+function StorageRow(props: { label: string; value: ReactNode }): ReactNode {
+  const { label, value } = props;
+  return (
+    <div className="dfp-storage-row">
+      <dt className="dfp-storage-label">{label}</dt>
+      <dd className="dfp-storage-value">{value}</dd>
+    </div>
+  );
+}
+
+/** One clean-up target's title and its two mode choices. */
+function StorageCleanupTarget(props: {
+  title: string;
+  busy: boolean;
+  retentionLabel: string;
+  allLabel: string;
+  onChoose: (mode: StoragePruneMode) => void;
+}): ReactNode {
+  const { title, busy, retentionLabel, allLabel, onChoose } = props;
+  return (
+    <div className="dfp-storage-target">
+      <span className="dfp-storage-target-title">{title}</span>
+      <div className="dfp-storage-actions">
+        <button
+          type="button"
+          className="dfp-insights-action is-danger"
+          disabled={busy}
+          onClick={() => onChoose('retention')}
+        >
+          {retentionLabel}
+        </button>
+        <button
+          type="button"
+          className="dfp-insights-action is-danger"
+          disabled={busy}
+          onClick={() => onChoose('all')}
+        >
+          {allLabel}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /**
  * The compact Storage block under the status lines.
  *
- * It reports the plugin's own frame storage — the files under its frames
- * directory and the native journal rows that point at them — and it is the one
- * place the panel can delete them. The block is lazy by design: its read walks
- * the directory, so the host is asked only when the user opens or retries the
- * block, never when the insights view mounts; the shipped mount-time status
- * probes stay unchanged. Cleanup is the panel's one irreversible
- * write, so the block uses no browser dialog: choosing a mode turns into an
- * inline question naming what that mode deletes, and only the confirmed answer
- * reaches the route. That answer carries a fresh storage read, so the result
- * line and the new totals arrive together. Retention is shown read-only and
- * points at the Settings view — the panel keeps its one form there and adds no
- * second place to edit the profile.
+ * It reports the plugin's own media storage — the frame files under its frames
+ * directory and the finalized video segments under its recordings directory —
+ * and it is the one place the panel can delete them. The block is lazy by
+ * design: its read walks both directories, so the host is asked only when the
+ * user opens or retries the block, never when the insights view mounts; the
+ * shipped mount-time status probes stay unchanged. Cleanup is the panel's one
+ * irreversible write, so the block uses no browser dialog: choosing a target
+ * and a mode turns into an inline question naming exactly what it deletes, and
+ * only the confirmed answer reaches the route. That answer carries a fresh
+ * storage read, so the result line and the new totals arrive together.
+ * Retention is shown read-only and points at the Settings view — the panel
+ * keeps its one form there and adds no second place to edit the profile.
  * @param props - the translator.
  * @returns the collapsed Storage button, or the block with its numbers.
  */
@@ -1497,7 +1551,7 @@ function StorageBlock({ t }: { t: Translate }): ReactNode {
   const [loading, setLoading] = useState(false);
   const [readError, setReadError] = useState('');
   const [readNonce, setReadNonce] = useState(0);
-  const [mode, setMode] = useState<StoragePruneMode | undefined>(undefined);
+  const [choice, setChoice] = useState<StorageChoice | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [pruneError, setPruneError] = useState('');
   const [result, setResult] = useState('');
@@ -1529,7 +1583,7 @@ function StorageBlock({ t }: { t: Translate }): ReactNode {
 
   const toggle = (): void => {
     setOpen((current) => !current);
-    setMode(undefined);
+    setChoice(undefined);
     setPruneError('');
     setResult('');
   };
@@ -1538,16 +1592,18 @@ function StorageBlock({ t }: { t: Translate }): ReactNode {
   // line and the new totals come from one answer: no second request, and no
   // moment where the block still shows the pre-delete numbers.
   const runPrune = (): void => {
-    if (mode === undefined || busy) return;
-    const chosen = mode;
+    if (choice === undefined || busy) return;
+    const chosen = choice;
     setBusy(true);
     setPruneError('');
-    void pruneStorage(storagePruneInput(chosen)).then(
+    void pruneStorage(storagePruneInput(chosen.mode, chosen.target)).then(
       (answer) => {
         setBusy(false);
-        setMode(undefined);
+        setChoice(undefined);
         setStorage(answer.storage);
-        setResult(storagePruneResultText(answer.prune.removed, t));
+        // The host answers the target it ran; the requested one is the fallback
+        // for a payload written before the field existed.
+        setResult(storagePruneResultText(answer.prune.target ?? chosen.target, answer.prune.removed, t));
       },
       (cause: unknown) => {
         setBusy(false);
@@ -1556,15 +1612,39 @@ function StorageBlock({ t }: { t: Translate }): ReactNode {
     );
   };
 
+  const ask = (target: StoragePruneTarget, mode: StoragePruneMode): void => {
+    if (busy) return;
+    setChoice({ target, mode });
+    setPruneError('');
+  };
+
   const frames = storage?.frames.files ?? 0;
-  const days = storage?.frames.day_directories ?? 0;
   const bytes = storage?.frames.bytes ?? 0;
+  const days = storage?.frames.day_directories ?? 0;
+  const recordings = storage?.videos?.files ?? 0;
+  const recordingBytes = storage?.videos?.bytes ?? 0;
+  const recordingDays = storage?.videos?.day_directories ?? 0;
   const oldest = storage === undefined ? '' : storageTimestamp(storage.oldest_captured_at, t);
   const newest = storage === undefined ? '' : storageTimestamp(storage.newest_captured_at, t);
+  const recordingsOldest =
+    storage === undefined ? '' : storageTimestamp(storage.videos?.oldest_captured_at, t);
+  const recordingsNewest =
+    storage === undefined ? '' : storageTimestamp(storage.videos?.newest_captured_at, t);
   const swept = storage === undefined ? '' : storageTimestamp(storage.retention.last_sweep_at, t);
   const keepDays = storage?.retention.keep_frames_days ?? 0;
+  const videoKeepDays = storage?.retention.video_keep_days ?? 0;
   const checkMinutes = storage?.retention.retention_check_minutes ?? 0;
-  const totals = { files: frames, bytes };
+  const totals: StorageTotals = {
+    frames: { files: frames, bytes },
+    videos: { files: recordings, bytes: recordingBytes },
+  };
+  const windows: StorageWindows = { keepFramesDays: keepDays, videoKeepDays };
+  // The recordings block and its clean-ups only exist when the host answered
+  // them: a payload from before the video line keeps exactly the shipped block.
+  const hasRecordings = storage?.videos !== undefined;
+  const canCleanFrames = frames > 0;
+  const canCleanRecordings = recordings > 0;
+  const canCleanBoth = canCleanFrames && canCleanRecordings;
 
   return (
     <section className="dfp-storage">
@@ -1579,7 +1659,7 @@ function StorageBlock({ t }: { t: Translate }): ReactNode {
         <span className={`dfp-storage-chevron${open ? ' is-open' : ''}`} aria-hidden="true" />
         <span className="dfp-storage-title">{t('storageTitle')}</span>
         {open && storage !== undefined && (
-          <span className="dfp-storage-summary">{storageFramesText(frames, bytes, t)}</span>
+          <span className="dfp-storage-summary">{storageSummaryText(totals, t)}</span>
         )}
       </button>
       <div className="dfp-storage-body" id="dfp-storage-body" hidden={!open}>
@@ -1602,88 +1682,119 @@ function StorageBlock({ t }: { t: Translate }): ReactNode {
               <>
                 {!storage.exists && <p className="dfp-storage-note">{t('storageMissing')}</p>}
                 {storage.exists && frames === 0 && <p className="dfp-storage-note">{t('storageEmpty')}</p>}
+                {frames > 0 && (
+                  <dl className="dfp-storage-rows">
+                    <StorageRow label={t('storageFrames')} value={storageFramesText(frames, bytes, t)} />
+                    <StorageRow
+                      label={t('storageDays')}
+                      value={t(days === 1 ? 'storageDaysValueOne' : 'storageDaysValue', { count: days })}
+                    />
+                    {oldest !== '' && <StorageRow label={t('storageOldest')} value={oldest} />}
+                    {newest !== '' && <StorageRow label={t('storageNewest')} value={newest} />}
+                    <StorageRow label={t('storageToday')} value={formatFrameCount(storage.frames_today, t)} />
+                  </dl>
+                )}
+                {hasRecordings && (
+                  <div className="dfp-storage-group">
+                    <span className="dfp-storage-group-title">{t('storageVideosTitle')}</span>
+                    {storage.videos_exists === false && (
+                      <p className="dfp-storage-note">{t('storageVideosMissing')}</p>
+                    )}
+                    {storage.videos_exists !== false && recordings === 0 && (
+                      <p className="dfp-storage-note">{t('storageVideosEmpty')}</p>
+                    )}
+                    {recordings > 0 && (
+                      <dl className="dfp-storage-rows">
+                        <StorageRow
+                          label={t('storageVideosOnDisk')}
+                          value={storageRecordingsText(recordings, recordingBytes, t)}
+                        />
+                        <StorageRow
+                          label={t('storageVideosDays')}
+                          value={t(recordingDays === 1 ? 'storageDaysValueOne' : 'storageDaysValue', {
+                            count: recordingDays,
+                          })}
+                        />
+                        {recordingsOldest !== '' && (
+                          <StorageRow label={t('storageVideosOldest')} value={recordingsOldest} />
+                        )}
+                        {recordingsNewest !== '' && (
+                          <StorageRow label={t('storageVideosNewest')} value={recordingsNewest} />
+                        )}
+                      </dl>
+                    )}
+                  </div>
+                )}
                 <dl className="dfp-storage-rows">
-                  {frames > 0 && (
-                    <>
-                      <div className="dfp-storage-row">
-                        <dt className="dfp-storage-label">{t('storageFrames')}</dt>
-                        <dd className="dfp-storage-value">{storageFramesText(frames, bytes, t)}</dd>
-                      </div>
-                      <div className="dfp-storage-row">
-                        <dt className="dfp-storage-label">{t('storageDays')}</dt>
-                        <dd className="dfp-storage-value">
-                          {t(days === 1 ? 'storageDaysValueOne' : 'storageDaysValue', { count: days })}
-                        </dd>
-                      </div>
-                      {oldest !== '' && (
-                        <div className="dfp-storage-row">
-                          <dt className="dfp-storage-label">{t('storageOldest')}</dt>
-                          <dd className="dfp-storage-value">{oldest}</dd>
-                        </div>
-                      )}
-                      {newest !== '' && (
-                        <div className="dfp-storage-row">
-                          <dt className="dfp-storage-label">{t('storageNewest')}</dt>
-                          <dd className="dfp-storage-value">{newest}</dd>
-                        </div>
-                      )}
-                      <div className="dfp-storage-row">
-                        <dt className="dfp-storage-label">{t('storageToday')}</dt>
-                        <dd className="dfp-storage-value">{formatFrameCount(storage.frames_today, t)}</dd>
-                      </div>
-                    </>
+                  <StorageRow
+                    label={t('storageRetention')}
+                    value={
+                      <>
+                        {t('storageRetentionValue', { days: keepDays, minutes: checkMinutes })}
+                        {keepDays < 1 && (
+                          <span className="dfp-storage-floor"> {t('storageRetentionFloor')}</span>
+                        )}
+                      </>
+                    }
+                  />
+                  {hasRecordings && (
+                    <StorageRow
+                      label={t('storageVideoRetention')}
+                      value={
+                        videoKeepDays < 1 ? t('storageVideoRetentionOff') : formatDayCount(videoKeepDays, t)
+                      }
+                    />
                   )}
-                  <div className="dfp-storage-row">
-                    <dt className="dfp-storage-label">{t('storageRetention')}</dt>
-                    <dd className="dfp-storage-value">
-                      {t('storageRetentionValue', { days: keepDays, minutes: checkMinutes })}
-                      {keepDays < 1 && <span className="dfp-storage-floor"> {t('storageRetentionFloor')}</span>}
-                    </dd>
-                  </div>
-                  <div className="dfp-storage-row">
-                    <dt className="dfp-storage-label">{t('storageLastCleanup')}</dt>
-                    <dd className="dfp-storage-value">{swept === '' ? t('storageNever') : swept}</dd>
-                  </div>
-                  <div className="dfp-storage-row">
-                    <dt className="dfp-storage-label">{t('storageDirectory')}</dt>
-                    <dd className="dfp-storage-value">
-                      <code className="dfp-storage-path">{storage.directory}</code>
-                    </dd>
-                  </div>
+                  <StorageRow label={t('storageLastCleanup')} value={swept === '' ? t('storageNever') : swept} />
+                  <StorageRow
+                    label={t('storageDirectory')}
+                    value={<code className="dfp-storage-path">{storage.directory}</code>}
+                  />
+                  {storage.videos_directory !== undefined && (
+                    <StorageRow
+                      label={t('storageVideosDirectory')}
+                      value={<code className="dfp-storage-path">{storage.videos_directory}</code>}
+                    />
+                  )}
                 </dl>
                 <p className="dfp-storage-hint">{t('storageSettingsHint')}</p>
-                {frames > 0 && (
+                {(canCleanFrames || canCleanRecordings) && (
                   <div className="dfp-storage-cleanup">
                     <span className="dfp-storage-cleanup-title">{t('storageCleanUp')}</span>
-                    {mode === undefined ? (
-                      <div className="dfp-storage-actions">
-                        <button
-                          type="button"
-                          className="dfp-insights-action is-danger"
-                          disabled={busy}
-                          onClick={() => {
-                            setMode('retention');
-                            setPruneError('');
-                          }}
-                        >
-                          {t('storageDeleteRetention')}
-                        </button>
-                        <button
-                          type="button"
-                          className="dfp-insights-action is-danger"
-                          disabled={busy}
-                          onClick={() => {
-                            setMode('all');
-                            setPruneError('');
-                          }}
-                        >
-                          {t('storageDeleteAll')}
-                        </button>
+                    {choice === undefined ? (
+                      <div className="dfp-storage-targets">
+                        {canCleanFrames && (
+                          <StorageCleanupTarget
+                            title={t('storageCleanUpFrames')}
+                            busy={busy}
+                            retentionLabel={t('storageDeleteRetention')}
+                            allLabel={t('storageDeleteAll')}
+                            onChoose={(mode) => ask('frames', mode)}
+                          />
+                        )}
+                        {canCleanRecordings && (
+                          <StorageCleanupTarget
+                            title={t('storageCleanUpVideos')}
+                            busy={busy}
+                            retentionLabel={t('storageDeleteRecordingsRetention')}
+                            allLabel={t('storageDeleteRecordingsAll')}
+                            onChoose={(mode) => ask('videos', mode)}
+                          />
+                        )}
+                        {canCleanBoth && (
+                          <StorageCleanupTarget
+                            title={t('storageCleanUpBoth')}
+                            busy={busy}
+                            retentionLabel={t('storageDeleteBothRetention')}
+                            allLabel={t('storageDeleteBothAll')}
+                            onChoose={(mode) => ask('all', mode)}
+                          />
+                        )}
                       </div>
                     ) : (
                       <div className="dfp-insights-confirm">
                         <span className="dfp-insights-confirm-text">
-                          {storageConfirmText(mode, totals, keepDays, t)}
+                          {storageConfirmText(choice.target, choice.mode, totals, windows, t)}
                         </span>
                         <button
                           type="button"
@@ -1698,7 +1809,7 @@ function StorageBlock({ t }: { t: Translate }): ReactNode {
                           className="dfp-insights-action"
                           disabled={busy}
                           onClick={() => {
-                            setMode(undefined);
+                            setChoice(undefined);
                             setPruneError('');
                           }}
                         >

@@ -85,6 +85,17 @@ export interface SettingsCaptureValues {
   keepFramesDays: string;
   pauseApps: string;
   displays: SettingsDisplaysValue;
+  /**
+   * The native video recorder, seeded from the model's snake_case fields.
+   *
+   * The four video fields are optional on the wire so a host that predates the
+   * recorder still type-checks; {@link settingsFormValues} fills the profile
+   * defaults when they are absent, so the form always shows resolved values.
+   */
+  videoEnabled: boolean;
+  videoSegmentSeconds: string;
+  videoFps: string;
+  videoKeepDays: string;
 }
 
 /** The analysis block's form values. */
@@ -139,6 +150,9 @@ export const SETTINGS_NUMBER_RANGES = {
   'capture.idleSeconds': { min: 0, max: 3600 },
   'capture.maxFramesPerDay': { min: 1, max: 10_000 },
   'capture.keepFramesDays': { min: 0, max: 30 },
+  'capture.videoSegmentSeconds': { min: 10, max: 600 },
+  'capture.videoFps': { min: 1, max: 15 },
+  'capture.videoKeepDays': { min: 0, max: 90 },
   'analysis.windowMinutes': { min: 1, max: 60 },
   'analysis.framesPerWindow': { min: 1, max: 5 },
   'analysis.maxCallsPerDay': { min: 1, max: 1000 },
@@ -155,6 +169,9 @@ const SETTINGS_NUMBER_LABEL_KEYS: Record<SettingsNumberField, string> = {
   'capture.idleSeconds': 'settingsIdleSeconds',
   'capture.maxFramesPerDay': 'settingsMaxFramesPerDay',
   'capture.keepFramesDays': 'settingsKeepFramesDays',
+  'capture.videoSegmentSeconds': 'settingsVideoSegmentSeconds',
+  'capture.videoFps': 'settingsVideoFps',
+  'capture.videoKeepDays': 'settingsVideoKeepDays',
   'analysis.windowMinutes': 'settingsWindowMinutes',
   'analysis.framesPerWindow': 'settingsFramesPerWindow',
   'analysis.maxCallsPerDay': 'settingsMaxCallsPerDay',
@@ -168,6 +185,9 @@ const CAPTURE_NUMBER_FIELDS: readonly SettingsNumberField[] = [
   'capture.idleSeconds',
   'capture.maxFramesPerDay',
   'capture.keepFramesDays',
+  'capture.videoSegmentSeconds',
+  'capture.videoFps',
+  'capture.videoKeepDays',
 ];
 
 /** The analysis fields, in form order. */
@@ -183,6 +203,20 @@ const DAILY_AT_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 /** The most named models one profile may carry, matching the loader's bound. */
 const SETTINGS_MAX_MODELS = 8;
+
+/**
+ * The profile defaults behind the four video fields.
+ *
+ * The host's settings model always answers all four; these are the values
+ * `src/config.ts` resolves when a profile names none, repeated here so the form
+ * can seed a payload written before the video line instead of showing blanks.
+ */
+export const SETTINGS_VIDEO_DEFAULTS = {
+  videoEnabled: true,
+  videoSegmentSeconds: 60,
+  videoFps: 2,
+  videoKeepDays: 7,
+} as const;
 
 /** Why the form refused to build a patch; the view renders the copy for it. */
 export type SettingsFormError =
@@ -273,6 +307,12 @@ function settingsNumberRaw(values: SettingsFormValues, field: SettingsNumberFiel
       return values.capture.maxFramesPerDay;
     case 'capture.keepFramesDays':
       return values.capture.keepFramesDays;
+    case 'capture.videoSegmentSeconds':
+      return values.capture.videoSegmentSeconds;
+    case 'capture.videoFps':
+      return values.capture.videoFps;
+    case 'capture.videoKeepDays':
+      return values.capture.videoKeepDays;
     case 'analysis.windowMinutes':
       return values.analysis.windowMinutes;
     case 'analysis.framesPerWindow':
@@ -354,6 +394,12 @@ export function settingsFormValues(model: SettingsModel): SettingsFormValues {
       keepFramesDays: String(model.capture.keepFramesDays),
       pauseApps: formatSettingsList(model.capture.pauseApps),
       displays: model.capture.displays,
+      videoEnabled: model.capture.video_enabled ?? SETTINGS_VIDEO_DEFAULTS.videoEnabled,
+      videoSegmentSeconds: String(
+        model.capture.video_segment_seconds ?? SETTINGS_VIDEO_DEFAULTS.videoSegmentSeconds,
+      ),
+      videoFps: String(model.capture.video_fps ?? SETTINGS_VIDEO_DEFAULTS.videoFps),
+      videoKeepDays: String(model.capture.video_keep_days ?? SETTINGS_VIDEO_DEFAULTS.videoKeepDays),
     },
     analysis: {
       enabled: model.analysis.enabled,
@@ -501,7 +547,16 @@ export function buildSettingsPatch(
     if (field === 'capture.intervalSeconds') capture.intervalSeconds = numbers.get(field);
     else if (field === 'capture.idleSeconds') capture.idleSeconds = numbers.get(field);
     else if (field === 'capture.maxFramesPerDay') capture.maxFramesPerDay = numbers.get(field);
-    else capture.keepFramesDays = numbers.get(field);
+    else if (field === 'capture.keepFramesDays') capture.keepFramesDays = numbers.get(field);
+    // The recorder's fields keep the panel's snake_case wire names; the host
+    // maps them onto the profile's camelCase raw keys, so the client never
+    // names a profile key.
+    else if (field === 'capture.videoSegmentSeconds') capture.video_segment_seconds = numbers.get(field);
+    else if (field === 'capture.videoFps') capture.video_fps = numbers.get(field);
+    else capture.video_keep_days = numbers.get(field);
+  }
+  if (values.capture.videoEnabled !== initial.capture.videoEnabled) {
+    capture.video_enabled = values.capture.videoEnabled;
   }
   if (
     !sameSettingsList(parseSettingsList(values.capture.pauseApps), parseSettingsList(initial.capture.pauseApps))
@@ -1071,6 +1126,62 @@ export function SettingsView({ loadSettings, saveSettings, t }: SettingsViewProp
             }))}
             onChange={(displays) => edit((current) => ({ ...current, capture: { ...current.capture, displays } }))}
           />
+          <div className="dfp-settings-subgroup">
+            <h4 className="dfp-settings-subgroup-title">{t('settingsVideoTitle')}</h4>
+            <p className="dfp-settings-hint">{t('settingsVideoHint')}</p>
+            <SettingsCheck
+              id="dfp-settings-capture-video-enabled"
+              label={t('settingsVideoEnabled')}
+              hint={t('settingsVideoEnabledHint')}
+              checked={values.capture.videoEnabled}
+              disabled={locked}
+              onChange={(videoEnabled) =>
+                edit((current) => ({ ...current, capture: { ...current.capture, videoEnabled } }))
+              }
+            />
+            <div className="dfp-settings-grid">
+              <SettingsText
+                id="dfp-settings-capture-video-segment"
+                label={t('settingsVideoSegmentSeconds')}
+                type="number"
+                min={SETTINGS_NUMBER_RANGES['capture.videoSegmentSeconds'].min}
+                max={SETTINGS_NUMBER_RANGES['capture.videoSegmentSeconds'].max}
+                value={values.capture.videoSegmentSeconds}
+                disabled={locked}
+                invalid={invalidNumber === 'capture.videoSegmentSeconds'}
+                onChange={(videoSegmentSeconds) =>
+                  edit((current) => ({ ...current, capture: { ...current.capture, videoSegmentSeconds } }))
+                }
+              />
+              <SettingsText
+                id="dfp-settings-capture-video-fps"
+                label={t('settingsVideoFps')}
+                type="number"
+                min={SETTINGS_NUMBER_RANGES['capture.videoFps'].min}
+                max={SETTINGS_NUMBER_RANGES['capture.videoFps'].max}
+                value={values.capture.videoFps}
+                disabled={locked}
+                invalid={invalidNumber === 'capture.videoFps'}
+                onChange={(videoFps) =>
+                  edit((current) => ({ ...current, capture: { ...current.capture, videoFps } }))
+                }
+              />
+              <SettingsText
+                id="dfp-settings-capture-video-keep-days"
+                label={t('settingsVideoKeepDays')}
+                type="number"
+                min={SETTINGS_NUMBER_RANGES['capture.videoKeepDays'].min}
+                max={SETTINGS_NUMBER_RANGES['capture.videoKeepDays'].max}
+                value={values.capture.videoKeepDays}
+                hint={t('settingsVideoKeepDaysHint')}
+                disabled={locked}
+                invalid={invalidNumber === 'capture.videoKeepDays'}
+                onChange={(videoKeepDays) =>
+                  edit((current) => ({ ...current, capture: { ...current.capture, videoKeepDays } }))
+                }
+              />
+            </div>
+          </div>
         </SettingsSection>
 
         <SettingsSection title={t('settingsAnalysisTitle')}>

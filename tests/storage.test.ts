@@ -22,7 +22,7 @@ import { dayWindowContaining, formatDayKey } from '../src/day.js';
 import { isDayflowError } from '../src/errors.js';
 import { openJournal } from '../src/journal.js';
 import { shiftDayKey } from '../src/panel-contract.js';
-import { defaultFramesDirectory } from '../src/paths.js';
+import { defaultFramesDirectory, defaultVideosDirectory } from '../src/paths.js';
 import { pruneFrameStorage, readFrameStorage } from '../src/storage.js';
 import { recordScreenshotRow, writeCaptureState } from '../src/capture/state.js';
 import { makeRuntime } from './helpers.js';
@@ -48,6 +48,7 @@ const BASE_CAPTURE: ResolvedCaptureConfig = {
 interface StorageCase {
   journalPath: string;
   framesDirectory: string;
+  videosDirectory: string;
   runtime: ReturnType<typeof makeRuntime>;
 }
 
@@ -77,6 +78,7 @@ function freshCase(
   return {
     journalPath,
     framesDirectory: defaultFramesDirectory(journalPath),
+    videosDirectory: defaultVideosDirectory(journalPath),
     runtime,
   };
 }
@@ -167,6 +169,46 @@ function rowPointers(journalPath: string): Map<number, RowPointer> {
     }
     return pointers;
   });
+}
+
+/** Write one file under the videos root, creating its day directory. */
+function writeVideoFile(
+  testCase: StorageCase,
+  day: string,
+  name: string,
+  bytes: number,
+  mtime?: Date,
+): string {
+  const directory = join(testCase.videosDirectory, day);
+  mkdirSync(directory, { recursive: true, mode: 0o700 });
+  const filePath = join(directory, name);
+  writeFileSync(filePath, Buffer.alloc(bytes, 3), { mode: 0o600 });
+  if (mtime !== undefined) utimesSync(filePath, mtime, mtime);
+  return filePath;
+}
+
+/** Write one finalized segment named from its startMs/endMs range. */
+function writeSegment(
+  testCase: StorageCase,
+  day: string,
+  startMs: number,
+  endMs: number,
+  bytes: number,
+  mtime?: Date,
+): string {
+  return writeVideoFile(testCase, day, `${String(startMs)}-${String(endMs)}.mp4`, bytes, mtime);
+}
+
+/** Every file under the videos root, recursively. */
+function videoFiles(directory: string): string[] {
+  if (!existsSync(directory)) return [];
+  const found: string[] = [];
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    const path = join(directory, entry.name);
+    if (entry.isDirectory()) found.push(...videoFiles(path));
+    else found.push(path);
+  }
+  return found;
 }
 
 /** Every frame file under a directory, recursively. */
@@ -346,8 +388,9 @@ test('the retention cleanup deletes only old frames, clears their rows, and runs
   const prune = await pruneFrameStorage(testCase.runtime, { mode: 'retention' });
 
   assert.equal(prune.mode, 'retention');
-  assert.deepEqual(prune.removed, { files: 2, bytes: 300 });
-  assert.deepEqual(prune.kept, { files: 1, bytes: 50 });
+  assert.deepEqual(prune.removed, { files: 2, bytes: 300, videos: { files: 0, bytes: 0 } });
+  assert.equal(prune.target, 'frames');
+  assert.deepEqual(prune.kept, { files: 1, bytes: 50, videos: { files: 0, bytes: 0 } });
   assert.deepEqual(prune.removed_days, [oldDay, midDay].sort());
   assert.deepEqual(frameFiles(testCase.framesDirectory), [recentPath]);
   assert.equal(existsSync(join(testCase.framesDirectory, oldDay)), false);
@@ -361,8 +404,8 @@ test('the retention cleanup deletes only old frames, clears their rows, and runs
   assert.deepEqual(pointers.get(recentRow.id), { file_path: recentPath, file_size: 50 });
 
   const second = await pruneFrameStorage(testCase.runtime, { mode: 'retention' });
-  assert.deepEqual(second.removed, { files: 0, bytes: 0 });
-  assert.deepEqual(second.kept, { files: 1, bytes: 50 });
+  assert.deepEqual(second.removed, { files: 0, bytes: 0, videos: { files: 0, bytes: 0 } });
+  assert.deepEqual(second.kept, { files: 1, bytes: 50, videos: { files: 0, bytes: 0 } });
   assert.deepEqual(second.removed_days, []);
 });
 
@@ -379,8 +422,8 @@ test('the retention cleanup floors keepFramesDays at one day', async () => {
 
   const prune = await pruneFrameStorage(testCase.runtime, { mode: 'retention' });
 
-  assert.deepEqual(prune.removed, { files: 1, bytes: 60 });
-  assert.deepEqual(prune.kept, { files: 1, bytes: 30 });
+  assert.deepEqual(prune.removed, { files: 1, bytes: 60, videos: { files: 0, bytes: 0 } });
+  assert.deepEqual(prune.kept, { files: 1, bytes: 30, videos: { files: 0, bytes: 0 } });
   assert.deepEqual(frameFiles(testCase.framesDirectory), [floorPath], 'today’s evidence is never deleted');
 });
 
@@ -408,8 +451,8 @@ test('the all cleanup empties the frames directory, clears every pointer, and ke
   const prune = await pruneFrameStorage(testCase.runtime, { mode: 'all' });
 
   assert.equal(prune.mode, 'all');
-  assert.deepEqual(prune.removed, { files: 2, bytes: 160 });
-  assert.deepEqual(prune.kept, { files: 0, bytes: 0 });
+  assert.deepEqual(prune.removed, { files: 2, bytes: 160, videos: { files: 0, bytes: 0 } });
+  assert.deepEqual(prune.kept, { files: 0, bytes: 0, videos: { files: 0, bytes: 0 } });
   assert.deepEqual(prune.removed_days, [today, yesterday].sort());
   assert.deepEqual(frameFiles(testCase.framesDirectory), [], 'the frames directory is empty but still exists');
   assert.equal(existsSync(testCase.framesDirectory), true);
@@ -422,8 +465,8 @@ test('the all cleanup empties the frames directory, clears every pointer, and ke
   assert.equal(Number(cards.count), 1, 'the cards the journal already had survive');
 
   const second = await pruneFrameStorage(testCase.runtime, { mode: 'all' });
-  assert.deepEqual(second.removed, { files: 0, bytes: 0 });
-  assert.deepEqual(second.kept, { files: 0, bytes: 0 });
+  assert.deepEqual(second.removed, { files: 0, bytes: 0, videos: { files: 0, bytes: 0 } });
+  assert.deepEqual(second.kept, { files: 0, bytes: 0, videos: { files: 0, bytes: 0 } });
   assert.deepEqual(second.removed_days, []);
 });
 
@@ -435,8 +478,8 @@ test('a missing frames directory is a prune no-op that creates nothing and keeps
 
   const prune = await pruneFrameStorage(testCase.runtime, { mode: 'all' });
 
-  assert.deepEqual(prune.removed, { files: 0, bytes: 0 });
-  assert.deepEqual(prune.kept, { files: 0, bytes: 0 });
+  assert.deepEqual(prune.removed, { files: 0, bytes: 0, videos: { files: 0, bytes: 0 } });
+  assert.deepEqual(prune.kept, { files: 0, bytes: 0, videos: { files: 0, bytes: 0 } });
   assert.deepEqual(prune.removed_days, []);
   assert.equal(existsSync(testCase.framesDirectory), false, 'the prune never creates the frames directory');
   // A stale pointer to a frame that is already gone is cleared, not an error.
@@ -448,8 +491,8 @@ test('a prune with no journal and no frames directory is a complete no-op', asyn
 
   const prune = await pruneFrameStorage(testCase.runtime, { mode: 'all' });
 
-  assert.deepEqual(prune.removed, { files: 0, bytes: 0 });
-  assert.deepEqual(prune.kept, { files: 0, bytes: 0 });
+  assert.deepEqual(prune.removed, { files: 0, bytes: 0, videos: { files: 0, bytes: 0 } });
+  assert.deepEqual(prune.kept, { files: 0, bytes: 0, videos: { files: 0, bytes: 0 } });
   assert.deepEqual(prune.removed_days, []);
   assert.equal(existsSync(testCase.framesDirectory), false);
   assert.equal(existsSync(testCase.journalPath), false, 'the prune never creates the journal');
@@ -476,7 +519,7 @@ test('the cleanup never follows a symlink and never deletes outside the frames d
 
   const prune = await pruneFrameStorage(testCase.runtime, { mode: 'all' });
 
-  assert.deepEqual(prune.removed, { files: 1, bytes: 20 });
+  assert.deepEqual(prune.removed, { files: 1, bytes: 20, videos: { files: 0, bytes: 0 } });
   assert.equal(existsSync(secretPath), true, 'nothing outside the frames directory is ever deleted');
   assert.deepEqual(rowPointers(testCase.journalPath).get(row.id), { file_path: null, file_size: null });
   // The day directory still holds the symlink, so it is not reported as removed.
@@ -516,11 +559,194 @@ test('a Dayflow-profile cleanup still clears the owned journal pointers', async 
 
   const prune = await pruneFrameStorage(testCase.runtime, { mode: 'all' });
 
-  assert.deepEqual(prune.removed, { files: 1, bytes: 11 });
+  assert.deepEqual(prune.removed, { files: 1, bytes: 11, videos: { files: 0, bytes: 0 } });
   // The frames are the plugin's whatever backend reads the timeline, so their
   // rows lose the pointer; the app's own database is never opened.
   assert.deepEqual(rowPointers(testCase.journalPath).get(row.id), { file_path: null, file_size: null });
   assert.equal(existsSync('/nonexistent/dayflow/chunks.sqlite'), false);
+});
+
+// ---------------------------------------------------------------------------
+// Native video: the videos read and the additive prune target
+// ---------------------------------------------------------------------------
+
+test('the read reports the native video segments, their times, and the video retention', async () => {
+  const testCase = freshCase();
+  const now = Date.now();
+  const oldStart = now - 3 * 86_400_000;
+  const newStart = now - 2 * 3_600_000;
+  const oldPath = writeSegment(testCase, '2026-11-20', oldStart, oldStart + 60_000, 100);
+  const newPath = writeSegment(testCase, '2026-11-21', newStart, newStart + 60_000, 200);
+  // Neither a hidden in-progress segment nor a non-segment file is video storage.
+  writeVideoFile(testCase, '2026-11-21', '.segment-1700000000000-temp.mp4', 50);
+  writeVideoFile(testCase, '2026-11-21', 'notes.txt', 10);
+
+  const storage = await readFrameStorage(testCase.runtime);
+
+  assert.equal(storage.videos_directory, testCase.videosDirectory);
+  assert.equal(storage.videos_exists, true);
+  assert.deepEqual(storage.videos, {
+    files: 2,
+    bytes: 300,
+    day_directories: 2,
+    oldest_captured_at: new Date(oldStart).toISOString(),
+    newest_captured_at: new Date(newStart).toISOString(),
+  });
+  assert.equal(storage.retention.video_keep_days, 7, 'the config default is the plan window');
+  assert.ok(oldPath && newPath);
+  // The frame side is independent and still reports zeros here.
+  assert.deepEqual(storage.frames, { files: 0, bytes: 0, day_directories: 0 });
+
+  // A configured window and a missing videos root read as configured/zeros, and
+  // the read never creates the directory.
+  const configured = freshCase({ videoKeepDays: 0 });
+  const empty = await readFrameStorage(configured.runtime);
+  assert.equal(empty.videos_exists, false);
+  assert.equal(empty.videos_directory, configured.videosDirectory);
+  assert.deepEqual(empty.videos, { files: 0, bytes: 0, day_directories: 0 });
+  assert.equal(empty.retention.video_keep_days, 0);
+  assert.equal(existsSync(configured.videosDirectory), false, 'the read creates nothing');
+});
+
+test('the videos retention cleanup deletes only expired finalized segments', async () => {
+  const testCase = freshCase({ videoKeepDays: 3 });
+  const today = todayKey();
+  const oldDay = shiftDayKey(today, -5);
+  const now = Date.now();
+  const oldStart = now - 5 * 86_400_000;
+  const freshStart = now - 3_600_000;
+  const oldPath = writeSegment(testCase, oldDay, oldStart, oldStart + 60_000, 60);
+  const freshPath = writeSegment(testCase, today, freshStart, freshStart + 60_000, 40);
+  // A crashed temporary segment is not a finalized candidate; a frame must not
+  // be touched by a videos target at all.
+  const temporaryPath = writeVideoFile(testCase, today, '.segment-1700000000000-crash.mp4', 30, new Date(now - 2 * 3_600_000));
+  const framePath = writeFrame(testCase, today, 'frame.jpg', 10, new Date(now));
+
+  const prune = await pruneFrameStorage(testCase.runtime, { mode: 'retention', target: 'videos' });
+
+  assert.equal(prune.mode, 'retention');
+  assert.equal(prune.target, 'videos');
+  assert.deepEqual(prune.removed, { files: 0, bytes: 0, videos: { files: 1, bytes: 60 } });
+  assert.deepEqual(prune.kept, { files: 1, bytes: 10, videos: { files: 1, bytes: 40 } });
+  assert.deepEqual(prune.removed_days, []);
+  assert.deepEqual(prune.removed_video_days, [oldDay]);
+  assert.equal(existsSync(oldPath), false, 'a five-day-old segment is deleted');
+  assert.equal(existsSync(freshPath), true, 'a one-hour-old segment is kept');
+  assert.equal(existsSync(temporaryPath), true, 'a crashed temporary is not a finalized candidate');
+  assert.equal(existsSync(framePath), true, 'a videos cleanup never touches frames');
+});
+
+test('the video cutoff floors the window at one day and honours videoKeepDays 0', async () => {
+  const testCase = freshCase({ videoKeepDays: 0 });
+  const today = todayKey();
+  const now = Date.now();
+  // A two-day-old segment and one from today: the manual cleanup still uses the
+  // engine's one-day floor, so the old one goes and today's stays.
+  const oldStart = now - 2 * 86_400_000;
+  const todayStart = now - 60_000;
+  const oldPath = writeSegment(testCase, shiftDayKey(today, -2), oldStart, oldStart + 60_000, 20);
+  const todayPath = writeSegment(testCase, today, todayStart, todayStart + 60_000, 10);
+
+  const prune = await pruneFrameStorage(testCase.runtime, { mode: 'retention', target: 'videos' });
+
+  assert.deepEqual(prune.removed.videos, { files: 1, bytes: 20 });
+  assert.deepEqual(prune.kept.videos, { files: 1, bytes: 10 });
+  assert.equal(existsSync(oldPath), false);
+  assert.equal(existsSync(todayPath), true, 'videoKeepDays: 0 never lets a manual cleanup delete today');
+});
+
+test('an all-videos cleanup empties only the videos root and leaves frames, rows, and the app recordings alone', async () => {
+  const testCase = freshCase();
+  const today = todayKey();
+  const now = Date.now();
+  const framePath = writeFrame(testCase, today, 'frame.jpg', 25, new Date(now));
+  const row = seedRow(testCase, { key: 'frame', capturedAt: now, day: today, filePath: framePath, bytes: 25 });
+  const segmentPath = writeSegment(testCase, today, now - 60_000, now, 55);
+
+  // Nothing outside the videos root is reachable: a symlinked day directory and a
+  // symlinked segment file pointing at the app's recordings are both skipped.
+  const outside = join(root, `app-recordings-${caseCount}`);
+  mkdirSync(outside, { recursive: true });
+  const secret = join(outside, 'app-clip.mp4');
+  writeFileSync(secret, Buffer.alloc(9, 4));
+  const linkedName = `${String(now + 60_000)}-${String(now + 120_000)}.mp4`;
+  symlinkSync(outside, join(testCase.videosDirectory, shiftDayKey(today, -1)));
+  symlinkSync(secret, join(testCase.videosDirectory, today, linkedName));
+
+  const prune = await pruneFrameStorage(testCase.runtime, { mode: 'all', target: 'videos' });
+
+  assert.equal(prune.target, 'videos');
+  assert.deepEqual(prune.removed, { files: 0, bytes: 0, videos: { files: 1, bytes: 55 } });
+  assert.deepEqual(prune.kept.videos, { files: 0, bytes: 0 });
+  assert.deepEqual(prune.removed_days, [], 'the frame tree was not targeted');
+  assert.equal(existsSync(segmentPath), false);
+  assert.equal(existsSync(framePath), true, 'the frames root is untouched');
+  assert.deepEqual(rowPointers(testCase.journalPath).get(row.id), {
+    file_path: framePath,
+    file_size: 25,
+  });
+  assert.equal(existsSync(secret), true, 'the app recording is never touched');
+  assert.equal(
+    existsSync(join(testCase.videosDirectory, today, linkedName)),
+    true,
+    'a symlinked segment is left in place, not followed',
+  );
+});
+
+test('the prune target defaults to frames, so the shipped callers are unchanged', async () => {
+  const testCase = freshCase();
+  const today = todayKey();
+  const now = Date.now();
+  const framePath = writeFrame(testCase, today, 'frame.jpg', 30, new Date(now));
+  const segmentPath = writeSegment(testCase, today, now - 60_000, now, 70);
+
+  const prune = await pruneFrameStorage(testCase.runtime, { mode: 'all' });
+
+  assert.equal(prune.target, 'frames');
+  assert.deepEqual(prune.removed, { files: 1, bytes: 30, videos: { files: 0, bytes: 0 } });
+  assert.deepEqual(prune.kept, { files: 0, bytes: 0, videos: { files: 1, bytes: 70 } });
+  assert.equal(existsSync(framePath), false);
+  assert.equal(existsSync(segmentPath), true, 'a frames target never deletes a recording');
+});
+
+test('a videos prune with a missing root is a no-op that creates nothing', async () => {
+  const testCase = freshCase();
+  const prune = await pruneFrameStorage(testCase.runtime, { mode: 'all', target: 'videos' });
+
+  assert.deepEqual(prune.removed, { files: 0, bytes: 0, videos: { files: 0, bytes: 0 } });
+  assert.deepEqual(prune.kept.videos, { files: 0, bytes: 0 });
+  assert.equal(existsSync(testCase.videosDirectory), false, 'the cleanup creates nothing');
+  assert.equal(existsSync(testCase.framesDirectory), false);
+});
+
+test('an all target runs both cleanups in one request', async () => {
+  const testCase = freshCase();
+  const today = todayKey();
+  const oldDay = shiftDayKey(today, -6);
+  const now = Date.now();
+  const framePath = writeFrame(testCase, today, 'frame.jpg', 40, new Date(now));
+  const segmentPath = writeSegment(testCase, oldDay, now - 6 * 86_400_000, now - 6 * 86_400_000 + 60_000, 80);
+
+  const prune = await pruneFrameStorage(testCase.runtime, { mode: 'all', target: 'all' });
+
+  assert.equal(prune.target, 'all');
+  assert.deepEqual(prune.removed, { files: 1, bytes: 40, videos: { files: 1, bytes: 80 } });
+  assert.deepEqual(prune.removed_days, [today]);
+  assert.deepEqual(prune.removed_video_days, [oldDay]);
+  assert.equal(existsSync(framePath), false);
+  assert.equal(existsSync(segmentPath), false);
+});
+
+test('an unknown prune target is invalid input and deletes nothing', async () => {
+  const testCase = freshCase();
+  const now = Date.now();
+  const segmentPath = writeSegment(testCase, todayKey(), now - 60_000, now, 12);
+
+  await assert.rejects(
+    pruneFrameStorage(testCase.runtime, { mode: 'all', target: 'recordings' as never }),
+    (error: unknown) => isDayflowError(error) && error.code === 'invalid_input',
+  );
+  assert.equal(existsSync(segmentPath), true);
 });
 
 // A helper so the day labels in this file cannot drift from the 04:00 boundary.

@@ -3489,16 +3489,18 @@ export const PANEL_CSS = `
 
 
 /* The Storage block under the three status lines: a collapsible card that
- * reports the plugin's own frames directory and carries its one destructive
- * action. The head is a real button — chevron, title, and, while open, the
- * frame and size summary — so the block costs one quiet row while closed; its
- * body lists the read's numbers as a compact label/value grid and keeps the
- * frames directory path in the host's code font, selectable, because that is
- * the one value worth copying. Cleanup reuses the review queue's
- * inline-confirmation pattern: the two danger choices swap into one confirm
- * box, never a browser dialog, and the result line stays outside that box so
- * it remains readable after the last frame is gone. Colour comes only from
- * host tokens, so both themes adapt on their own. */
+ * reports the plugin's own media roots — the frames directory and, when the
+ * host answers it, the native video recordings directory — and carries its one
+ * destructive action. The head is a real button — chevron, title, and, while
+ * open, the media summary — so the block costs one quiet row while closed; its
+ * body lists the read's numbers as a compact label/value grid, groups the
+ * recordings rows under their own small heading, and keeps each directory path
+ * in the host's code font, selectable, because that is the one value worth
+ * copying. Cleanup reuses the review queue's inline-confirmation pattern: each
+ * target's two danger choices swap into one confirm box, never a browser
+ * dialog, and the result line stays outside that box so it remains readable
+ * after the last file is gone. Colour comes only from host tokens, so both
+ * themes adapt on their own. */
 
 .dfp-storage {
   flex: none;
@@ -3643,6 +3645,22 @@ export const PANEL_CSS = `
   overflow-wrap: anywhere;
 }
 
+/* The recordings read-out under its own small heading: the second media root
+ * keeps its own rows and its own quiet empty state, so a profile that records
+ * video reads as one block with two halves rather than a longer frame list. */
+.dfp-storage-group {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.dfp-storage-group-title {
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 10.5px;
+  line-height: 15px;
+  font-weight: 600;
+}
+
 .dfp-storage-hint {
   margin: 0;
   color: var(--dsw-alias-label-tertiary);
@@ -3672,6 +3690,27 @@ export const PANEL_CSS = `
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+/* One clean-up target (frames, recordings, or both), each with its two modes:
+ * a tiny title above the pair keeps three targets readable in a 280px dock. */
+.dfp-storage-targets {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.dfp-storage-target {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.dfp-storage-target-title {
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 10.5px;
+  line-height: 15px;
+  font-weight: 600;
 }
 
 .dfp-storage-notice {
@@ -3791,6 +3830,27 @@ export const PANEL_CSS = `
   flex-direction: column;
   gap: 9px;
   margin-top: 8px;
+}
+
+/* One named sub-group inside a section: the recorder's four fields sit under
+ * the capture block's shared switches, separated by a hairline so the video
+ * keys read as their own set without becoming a second section. */
+.dfp-settings-subgroup {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  margin-top: 1px;
+  padding-top: 9px;
+  border-top: 0.5px solid var(--dsw-alias-border-l1);
+}
+
+.dfp-settings-subgroup-title {
+  margin: 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11.5px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
 }
 
 .dfp-settings-field {

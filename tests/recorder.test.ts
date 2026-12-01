@@ -26,6 +26,7 @@ import type {
 } from '../src/capture/provider.js';
 import { CaptureError } from '../src/capture/provider.js';
 import { createRecorderCaptureProvider } from '../src/capture/recorder.js';
+import { RECORDER_SOURCE } from '../src/capture/recorder-source.js';
 import type { RecorderCaptureProviderOptions, RecorderProcess } from '../src/capture/recorder.js';
 
 const root = mkdtempSync(join(tmpdir(), 'dsh-dayflow-recorder-test-'));
@@ -122,6 +123,9 @@ class FakeRecorderProcess extends EventEmitter implements RecorderProcess {
 
   kill(signal?: NodeJS.Signals): boolean {
     this.signals.push(signal);
+    // SIGUSR1/SIGUSR2 are the user-pause channel: the real helper handles them
+    // and keeps running, so the fake must not report an exit for them.
+    if (signal === 'SIGUSR1' || signal === 'SIGUSR2') return true;
     setImmediate(() => {
       if (this.exited) return;
       this.exited = true;
@@ -629,4 +633,108 @@ test('dispose stops the helper with SIGTERM and removes the transient frame queu
   assert.equal(compile.calls.length, 1);
   assert.equal(process.signals.filter((signal) => signal === 'SIGTERM').length, 1);
   assert.equal(await provider.recorderAvailable(), false);
+});
+
+// ---------------------------------------------------------------------------
+// Pause and resume: the user's switch reaches the helper as a signal
+// ---------------------------------------------------------------------------
+
+test('pause signals the helper, drops queued frames, and capture answers no_frame', async () => {
+  const directories = freshDirectories();
+  const compile = compileRunner();
+  const spawn = spawnFactory();
+  let nativeCaptures = 0;
+  const native = fakeNative({
+    async capture() {
+      nativeCaptures += 1;
+      return { jpeg: JPEG, width: 5, height: 4, capturedAt: 9 };
+    },
+  });
+  const { provider } = makeProvider(directories, compile, spawn, { nativeProvider: native, frameTimeoutMs: 40 });
+  assert.equal(await provider.recorderAvailable(), true);
+  await waitFor(() => spawn.calls.length === 1, 'the helper to spawn');
+  const process = spawn.calls[0]?.process;
+  assert.ok(process);
+  // The first stdout line is what proves the helper's signal handlers are live,
+  // so wait for a state field only that line can set before pausing.
+  process.emitEvent({ event: 'state', locked: false, displayAsleep: false, idleSeconds: 3 });
+  await until(async () => (await provider.state()).idleSeconds === 3, 'the state line to arrive');
+
+  const queued = writeFrameFile(directories, '1000-3333333333333333.jpg');
+  process.emitEvent(frameEvent(queued));
+  await settle();
+
+  provider.pause();
+  assert.ok(process.signals.includes('SIGUSR1'), 'the helper is told to finalize and stop');
+  await until(() => !existsSync(queued), 'the queued hand-off frame to be dropped');
+
+  // While paused, no frame is taken and no fallback screenshot is taken: the
+  // paused span must never reach the engine.
+  await assert.rejects(
+    provider.capture(),
+    (error: unknown) => error instanceof CaptureError && error.code === 'no_frame',
+  );
+  assert.equal(nativeCaptures, 0, 'a paused recorder never falls back to a screenshot');
+
+  // A resume reopens the helper's writer; the next frame is captured normally.
+  provider.resume();
+  assert.ok(process.signals.includes('SIGUSR2'), 'the helper is told to record again');
+  const freshPath = writeFrameFile(directories, '2000-4444444444444444.jpg');
+  process.emitEvent(frameEvent(freshPath, { capturedAt: 2_000, hash: '4444444444444444' }));
+  const frame = await provider.capture();
+  assert.equal(frame.capturedAt, 2_000);
+});
+
+test('a pause requested before the helper output is delivered on its first line', async () => {
+  const directories = freshDirectories();
+  const compile = compileRunner();
+  const spawn = spawnFactory();
+  const { provider } = makeProvider(directories, compile, spawn);
+  const pending = provider.recorderAvailable();
+  await waitFor(() => spawn.calls.length === 1, 'the helper to spawn');
+  const process = spawn.calls[0]?.process;
+  assert.ok(process);
+
+  // No stdout line yet: a signal could still hit the default terminate action,
+  // so the request waits for proof the helper is ready.
+  provider.pause();
+  assert.equal(process.signals.length, 0, 'nothing is signalled before the helper reports readiness');
+
+  process.emitEvent({ event: 'state', locked: false, displayAsleep: false });
+  await until(() => process.signals.includes('SIGUSR1'), 'the pending pause to be delivered');
+  assert.equal(await pending, true);
+  // The helper is paused: no frame is served even if one was queued before.
+  await assert.rejects(provider.capture(), (error: unknown) => error instanceof CaptureError && error.code === 'no_frame');
+  provider.resume();
+  assert.ok(process.signals.includes('SIGUSR2'));
+});
+
+test('a pause and resume before the first line leave the newly started helper running', async () => {
+  const directories = freshDirectories();
+  const compile = compileRunner();
+  const spawn = spawnFactory();
+  const { provider } = makeProvider(directories, compile, spawn);
+  assert.equal(await provider.recorderAvailable(), true);
+  await waitFor(() => spawn.calls.length === 1, 'the helper to spawn');
+  const process = spawn.calls[0]?.process;
+  assert.ok(process);
+
+  provider.pause();
+  provider.resume();
+  process.emitEvent({ event: 'state', locked: false, displayAsleep: false });
+  await settle();
+  assert.deepEqual(
+    process.signals.filter((signal) => signal === 'SIGUSR1' || signal === 'SIGUSR2'),
+    [],
+    'the helper starts unpaused, so a reconciled pause-then-resume sends nothing',
+  );
+});
+
+test('the embedded helper source handles the pause signals the provider sends', () => {
+  // The Node provider sends SIGUSR1/SIGUSR2; the Swift text is the only place
+  // that can install those handlers, so the contract is pinned here.
+  assert.match(RECORDER_SOURCE, /SIGUSR1/);
+  assert.match(RECORDER_SOURCE, /SIGUSR2/);
+  assert.match(RECORDER_SOURCE, /setUserPaused/);
+  assert.match(RECORDER_SOURCE, /userPaused/);
 });

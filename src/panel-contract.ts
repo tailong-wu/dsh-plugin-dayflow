@@ -48,6 +48,12 @@ export interface PanelCardMediaSegment {
   captured_at?: string;
   /** The file's size in bytes; absent when it could not be read. */
   file_size?: number;
+  /**
+   * Which recording the segment came from: the plugin's own native video
+   * (`native`) or the imported Dayflow app's clips (`dayflow`). Additive, so an
+   * older client that ignores it still plays the URL.
+   */
+  source?: 'native' | 'dayflow';
 }
 
 /** The card a quick-look media answer describes, in raw storage units. */
@@ -64,12 +70,16 @@ export interface PanelCardMediaCard {
 /**
  * One card's quick-look media: the clips or frames recorded inside the card.
  *
- * The route classifies every screenshot row overlapping the card's time range:
- * an mp4 recording under the Dayflow app's recordings directory becomes a
- * video segment, and an image under the plugin's own frames directory becomes
- * a frame segment; anything else is skipped. `kind` names which class won —
- * video first, then frames — and `segments` carries only that class, in capture
- * order. A read-only answer: it never writes, moves, or deletes a file.
+ * The route classifies the plugin's own native video segments and every
+ * screenshot row overlapping the card's time range: a finalized
+ * `<journal dir>/videos/<day>/<startMs>-<endMs>.mp4` segment becomes a native
+ * video segment, an mp4 recording under the Dayflow app's recordings directory
+ * becomes an imported video segment, and an image under the plugin's own frames
+ * directory becomes a frame segment; anything else is skipped. `kind` names
+ * which class won — video first (the plugin's own recording before the app's on
+ * an owned profile, the app's before the plugin's on a Dayflow profile), then
+ * frames — and `segments` carries only that class, in capture order. A read-only
+ * answer: it never writes, moves, or deletes a file.
  */
 export interface PanelCardMedia {
   card: PanelCardMediaCard;
@@ -691,6 +701,22 @@ export interface PanelCaptureSettings {
   keepFramesDays: number;
   pauseApps: string[];
   displays: PanelSettingsDisplays;
+  /**
+   * Record native video beside the frames (`capture.videoEnabled`).
+   *
+   * The four video fields join the shipped capture group with the panel's
+   * snake_case wire names; the profile keeps its camelCase raw keys and the
+   * settings merge maps between the two. They are optional on the type so a
+   * payload or fixture written before the video line still type-checks; the
+   * route always answers all four.
+   */
+  video_enabled?: boolean;
+  /** Seconds per recorded video segment (10-600). */
+  video_segment_seconds?: number;
+  /** Frames per second the recorder captures (1-15). */
+  video_fps?: number;
+  /** Days a recorded segment is kept (0-90); 0 disables automatic deletion. */
+  video_keep_days?: number;
 }
 
 /** The frame analysis group of the settings view. */
@@ -750,6 +776,14 @@ export interface PanelCaptureSettingsPatch {
   keepFramesDays?: number;
   pauseApps?: string[];
   displays?: PanelSettingsDisplays;
+  /** `capture.videoEnabled`; the merge writes the profile's raw `videoEnabled`. */
+  video_enabled?: boolean;
+  /** `capture.videoSegmentSeconds` (10-600). */
+  video_segment_seconds?: number;
+  /** `capture.videoFps` (1-15). */
+  video_fps?: number;
+  /** `capture.videoKeepDays` (0-90). */
+  video_keep_days?: number;
 }
 
 /** A partial analysis group: only the fields the user changed are present. */
@@ -826,21 +860,28 @@ export interface PanelError {
 }
 
 /**
- * What the plugin's own frame storage is using, as the panel's Storage block
- * reads it.
+ * What the plugin's own storage is using, as the panel's Storage block reads it.
  *
- * The read describes two sides that must not be confused: the files on disk
- * under the plugin's frames directory, and the native screenshot rows in the
- * owned journal that point at them. Imported Dayflow screenshot rows are not
- * the plugin's storage and are never counted. A missing directory or journal
- * reads as zeros rather than an error, and a read never creates either.
+ * The read describes the plugin's two media roots beside the journal: the frame
+ * files under `<journal dir>/frames`, the native video segments under
+ * `<journal dir>/videos`, and the native screenshot rows in the owned journal
+ * that point at frames. Imported Dayflow screenshot rows are not the plugin's
+ * storage and are never counted. A missing directory or journal reads as zeros
+ * rather than an error, and a read never creates either.
  */
 export interface PanelStorage {
   /** Absolute path of the frames directory (`<journal dir>/frames`). */
   directory: string;
   /** Whether the frames directory exists; a missing one reads as zeros. */
   exists: boolean;
-  /** The files on disk and what they use. */
+  /**
+   * Absolute path of the native videos directory (`<journal dir>/videos`).
+   * Additive: absent on a payload written before the video line.
+   */
+  videos_directory?: string;
+  /** Whether the videos directory exists; absent when {@link videos_directory} is. */
+  videos_exists?: boolean;
+  /** The frame files on disk and what they use. */
   frames: {
     /** Number of frame files under the directory. */
     files: number;
@@ -848,6 +889,26 @@ export interface PanelStorage {
     bytes: number;
     /** Number of per-day directories the engine wrote directly under it. */
     day_directories: number;
+  };
+  /**
+   * The native video segments on disk and what they use.
+   *
+   * Only finalized segments (`<day>/<startMs>-<endMs>.mp4`) are counted; an
+   * in-progress or crashed hidden temporary file is never served or counted.
+   * There are no journal rows for video, so this block is disk truth only.
+   * Additive: absent on a payload written before the video line.
+   */
+  videos?: {
+    /** Number of finalized video segments under the directory. */
+    files: number;
+    /** Total size of those segments in bytes. */
+    bytes: number;
+    /** Number of per-day directories under the videos directory. */
+    day_directories: number;
+    /** Start instant of the oldest segment, ISO 8601; absent when none. */
+    oldest_captured_at?: string;
+    /** Start instant of the newest segment, ISO 8601; absent when none. */
+    newest_captured_at?: string;
   };
   /** Capture instant of the oldest frame on disk, ISO 8601; absent when none. */
   oldest_captured_at?: string;
@@ -864,6 +925,8 @@ export interface PanelStorage {
   retention: {
     /** `capture.keepFramesDays`; the engine's cleanup floor is at least one day. */
     keep_frames_days: number;
+    /** `capture.videoKeepDays`; 0 disables automatic video deletion. Additive. */
+    video_keep_days?: number;
     /** `capture.retentionCheckMinutes`; how often the engine sweeps. */
     retention_check_minutes: number;
     /** When the engine last swept, ISO 8601; absent when it never has. */
@@ -873,48 +936,81 @@ export interface PanelStorage {
   frames_today: number;
 }
 
-/** Answer to a storage read: the plugin's own frame storage, as it is now. */
+/** Answer to a storage read: the plugin's own storage, as it is now. */
 export interface PanelStorageResponse {
   storage: PanelStorage;
 }
 
-/** Which frame cleanup the prune route runs. */
+/** Which cleanup the prune route runs: keep the retention window, or delete all. */
 export type PanelStoragePruneMode = 'retention' | 'all';
 
 /**
- * Body the panel sends to delete stored frames.
+ * Which root a cleanup targets.
+ *
+ * `frames` is the shipped default, so a request written before the videos block
+ * existed keeps its exact meaning; `videos` deletes only finalized native video
+ * segments; `all` runs both cleanups in one request.
+ */
+export type PanelStoragePruneTarget = 'frames' | 'videos' | 'all';
+
+/**
+ * Body the panel sends to delete stored media.
  *
  * Cleanup is the one irreversible act in the panel, so the click has to carry
- * the user's explicit `confirm: true`; a missing or false flag, or an unknown
- * mode, answers `400` and deletes nothing.
+ * the user's explicit `confirm: true`; a missing or false flag, an unknown
+ * mode, or an unknown target answers `400` and deletes nothing.
  */
 export interface PanelStoragePruneRequest {
-  /** `retention` deletes frames older than the retention window, `all` every frame. */
+  /** `retention` deletes files older than the retention window, `all` every file. */
   mode: PanelStoragePruneMode;
+  /**
+   * Which root to clean. Defaults to `frames`, the shipped behavior, so an
+   * older caller that sends only `mode` and `confirm` is unchanged.
+   */
+  target?: PanelStoragePruneTarget;
   /** The user's explicit agreement; a cleanup without it deletes nothing. */
   confirm: true;
 }
 
-/** What one frame cleanup removed, kept, and emptied. */
+/** One file class's count and bytes. */
+export interface PanelStoragePruneCount {
+  /** Number of files. */
+  files: number;
+  /** Total size in bytes. */
+  bytes: number;
+}
+
+/** What one cleanup removed, kept, and emptied. */
 export interface PanelStoragePrune {
-  /** The cleanup that ran. */
+  /** The cleanup mode that ran. */
   mode: PanelStoragePruneMode;
-  /** What the cleanup deleted. */
+  /** The root the cleanup targeted (`frames` when a request named none). Additive. */
+  target?: PanelStoragePruneTarget;
+  /**
+   * What the cleanup deleted. `files`/`bytes` stay the shipped frame counts;
+   * `videos` reports the native video segments this same request deleted.
+   */
   removed: {
     /** Number of frame files deleted. */
     files: number;
-    /** Total bytes deleted. */
+    /** Total frame bytes deleted. */
     bytes: number;
+    /** Native video segments deleted by this request. Additive. */
+    videos?: PanelStoragePruneCount;
   };
-  /** What the cleanup left on disk, inside the frames directory. */
+  /** What the cleanup left on disk, in both roots after the request. */
   kept: {
     /** Number of frame files still on disk. */
     files: number;
-    /** Total bytes still on disk. */
+    /** Total frame bytes still on disk. */
     bytes: number;
+    /** Native video segments still on disk. Additive. */
+    videos?: PanelStoragePruneCount;
   };
-  /** Day directories the cleanup emptied and removed, oldest name first. */
+  /** Frame day directories the cleanup emptied and removed, name-sorted. */
   removed_days: string[];
+  /** Video day directories the cleanup emptied and removed, name-sorted. Additive. */
+  removed_video_days?: string[];
 }
 
 /**
@@ -923,6 +1019,7 @@ export interface PanelStoragePrune {
  *
  * The journal rows themselves stay: their `file_path`/`file_size` are cleared,
  * so the day and month counts and the analysis skip bookkeeping keep working.
+ * Video has no journal rows, so a video cleanup touches no row.
  */
 export interface PanelStoragePruneResponse extends PanelStorageResponse {
   prune: PanelStoragePrune;

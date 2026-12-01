@@ -20,6 +20,7 @@ import {
   SETTINGS_ERROR_MAX_LENGTH,
   SETTINGS_NUMBER_RANGES,
   SETTINGS_SOURCES,
+  SETTINGS_VIDEO_DEFAULTS,
   SETTINGS_WEEKDAYS,
   settingsErrorMessage,
   settingsFieldLabelKey,
@@ -54,6 +55,10 @@ function settingsModel(fields: {
       keepFramesDays: 0,
       pauseApps: ['com.apple.Safari'],
       displays: 'main',
+      video_enabled: true,
+      video_segment_seconds: 60,
+      video_fps: 2,
+      video_keep_days: 7,
       ...fields.capture,
     },
     analysis: {
@@ -131,6 +136,10 @@ test('the form seeds from the resolved model without changing a value', () => {
       keepFramesDays: '0',
       pauseApps: 'com.apple.Safari',
       displays: 'main',
+      videoEnabled: true,
+      videoSegmentSeconds: '60',
+      videoFps: '2',
+      videoKeepDays: '7',
     },
     analysis: {
       enabled: true,
@@ -173,6 +182,148 @@ test('the form seeds from the resolved model without changing a value', () => {
     settingsModel({ analysis: { models: [{ id: 'slow', provider: 'acme', model: 'acme-slow' }] } }),
   );
   assert.deepEqual(unlabelled.analysis.models, [{ id: 'slow', provider: 'acme', model: 'acme-slow', label: '' }]);
+});
+
+test('the video fields seed from the model and fall back to the profile defaults', () => {
+  const explicit = settingsFormValues(
+    settingsModel({
+      capture: { video_enabled: false, video_segment_seconds: 120, video_fps: 5, video_keep_days: 30 },
+    }),
+  );
+  assert.equal(explicit.capture.videoEnabled, false);
+  assert.equal(explicit.capture.videoSegmentSeconds, '120');
+  assert.equal(explicit.capture.videoFps, '5');
+  assert.equal(explicit.capture.videoKeepDays, '30');
+
+  // A payload written before the video line has none of the four fields; the
+  // form opens on the values src/config.ts resolves rather than blanks.
+  const bare = settingsModel();
+  delete bare.capture.video_enabled;
+  delete bare.capture.video_segment_seconds;
+  delete bare.capture.video_fps;
+  delete bare.capture.video_keep_days;
+  const seeded = settingsFormValues(bare);
+  assert.equal(seeded.capture.videoEnabled, SETTINGS_VIDEO_DEFAULTS.videoEnabled);
+  assert.equal(seeded.capture.videoSegmentSeconds, String(SETTINGS_VIDEO_DEFAULTS.videoSegmentSeconds));
+  assert.equal(seeded.capture.videoFps, String(SETTINGS_VIDEO_DEFAULTS.videoFps));
+  assert.equal(seeded.capture.videoKeepDays, String(SETTINGS_VIDEO_DEFAULTS.videoKeepDays));
+  // The defaults are the values the plan and src/config.ts name.
+  assert.deepEqual(SETTINGS_VIDEO_DEFAULTS, {
+    videoEnabled: true,
+    videoSegmentSeconds: 60,
+    videoFps: 2,
+    videoKeepDays: 7,
+  });
+});
+
+test('the video fields travel as snake_case capture keys, only when changed', () => {
+  const initial = baseForm();
+
+  // Whitespace is normalisation, not a change.
+  const unchanged = cloneForm(initial);
+  unchanged.capture.videoSegmentSeconds = ' 60 ';
+  unchanged.capture.videoFps = '2';
+  unchanged.capture.videoKeepDays = '7';
+  assert.deepEqual(buildSettingsPatch(unchanged, initial), { ok: true, patch: {} });
+
+  const disabled = cloneForm(initial);
+  disabled.capture.videoEnabled = false;
+  assert.deepEqual(buildSettingsPatch(disabled, initial), {
+    ok: true,
+    patch: { capture: { video_enabled: false } },
+  });
+
+  const numbers = cloneForm(initial);
+  numbers.capture.videoSegmentSeconds = '120';
+  numbers.capture.videoFps = '5';
+  numbers.capture.videoKeepDays = '30';
+  const numbersResult = buildSettingsPatch(numbers, initial);
+  assert.ok(numbersResult.ok);
+  assert.deepEqual(numbersResult.patch, {
+    capture: { video_segment_seconds: 120, video_fps: 5, video_keep_days: 30 },
+  });
+  // The panel never sends a raw profile key; the host maps the wire names onto
+  // `capture.videoEnabled` and the other camelCase profile keys.
+  const sent = numbersResult.patch.capture ?? {};
+  assert.equal('videoSegmentSeconds' in sent, false);
+  assert.equal('videoFps' in sent, false);
+  assert.equal('videoKeepDays' in sent, false);
+  assert.equal('videoEnabled' in sent, false);
+
+  const allFour = cloneForm(initial);
+  allFour.capture.videoEnabled = false;
+  allFour.capture.videoSegmentSeconds = '30';
+  allFour.capture.videoFps = '1';
+  allFour.capture.videoKeepDays = '0';
+  const allResult = buildSettingsPatch(allFour, initial);
+  assert.ok(allResult.ok);
+  assert.deepEqual(allResult.patch, {
+    capture: {
+      video_enabled: false,
+      video_segment_seconds: 30,
+      video_fps: 1,
+      video_keep_days: 0,
+    },
+  });
+});
+
+test('the video ranges match the profile and are named in both languages', () => {
+  assert.deepEqual(SETTINGS_NUMBER_RANGES['capture.videoSegmentSeconds'], { min: 10, max: 600 });
+  assert.deepEqual(SETTINGS_NUMBER_RANGES['capture.videoFps'], { min: 1, max: 15 });
+  assert.deepEqual(SETTINGS_NUMBER_RANGES['capture.videoKeepDays'], { min: 0, max: 90 });
+  assert.equal(settingsFieldLabelKey('capture.videoSegmentSeconds'), 'settingsVideoSegmentSeconds');
+  assert.equal(settingsFieldLabelKey('capture.videoFps'), 'settingsVideoFps');
+  assert.equal(settingsFieldLabelKey('capture.videoKeepDays'), 'settingsVideoKeepDays');
+
+  const initial = baseForm();
+  const invalid: readonly [SettingsNumberField, readonly string[]][] = [
+    ['capture.videoSegmentSeconds', ['9', '601', '60.5']],
+    ['capture.videoFps', ['0', '16', '-1']],
+    ['capture.videoKeepDays', ['-1', '91', '']],
+  ];
+  for (const [field, raws] of invalid) {
+    for (const raw of raws) {
+      const values = cloneForm(initial);
+      if (field === 'capture.videoSegmentSeconds') values.capture.videoSegmentSeconds = raw;
+      else if (field === 'capture.videoFps') values.capture.videoFps = raw;
+      else values.capture.videoKeepDays = raw;
+      const result = buildSettingsPatch(values, initial);
+      assert.equal(result.ok, false, `${field} accepted ${JSON.stringify(raw)}`);
+      if (result.ok) continue;
+      assert.deepEqual(result.error, {
+        kind: 'number',
+        field,
+        min: SETTINGS_NUMBER_RANGES[field].min,
+        max: SETTINGS_NUMBER_RANGES[field].max,
+      });
+    }
+  }
+
+  // The boundary values are valid, including video_keep_days = 0.
+  const lower = cloneForm(initial);
+  lower.capture.videoSegmentSeconds = '10';
+  lower.capture.videoFps = '1';
+  lower.capture.videoKeepDays = '0';
+  assert.ok(buildSettingsPatch(lower, initial).ok);
+  const upper = cloneForm(initial);
+  upper.capture.videoSegmentSeconds = '600';
+  upper.capture.videoFps = '15';
+  upper.capture.videoKeepDays = '90';
+  assert.ok(buildSettingsPatch(upper, initial).ok);
+
+  // Each new field's label exists in both dictionaries, so the range error can
+  // name it instead of printing a key.
+  for (const field of ['capture.videoSegmentSeconds', 'capture.videoFps', 'capture.videoKeepDays'] as const) {
+    const key = settingsFieldLabelKey(field);
+    assert.ok((EN[key] ?? '').length > 0, `English copy for ${key} is not empty`);
+    assert.ok((ZH[key] ?? '').length > 0, `Chinese copy for ${key} is not empty`);
+    assert.doesNotMatch(EN[key] ?? '', /\{\w+\}/);
+    assert.doesNotMatch(ZH[key] ?? '', /\{\w+\}/);
+  }
+  assert.equal(
+    settingsErrorMessage({ kind: 'number', field: 'capture.videoFps', min: 1, max: 15 }, enT),
+    'Video frames per second must be a whole number from 1 to 15.',
+  );
 });
 
 test('the comma-separated fields clean like the host normalises them', () => {
@@ -350,6 +501,15 @@ test('every number field rejects a value outside the profile range', () => {
       case 'capture.keepFramesDays':
         values.capture.keepFramesDays = raw;
         return;
+      case 'capture.videoSegmentSeconds':
+        values.capture.videoSegmentSeconds = raw;
+        return;
+      case 'capture.videoFps':
+        values.capture.videoFps = raw;
+        return;
+      case 'capture.videoKeepDays':
+        values.capture.videoKeepDays = raw;
+        return;
       case 'analysis.windowMinutes':
         values.analysis.windowMinutes = raw;
         return;
@@ -373,6 +533,9 @@ test('every number field rejects a value outside the profile range', () => {
     { field: 'capture.idleSeconds', raws: ['-1', '3601'] },
     { field: 'capture.maxFramesPerDay', raws: ['0', '10001'] },
     { field: 'capture.keepFramesDays', raws: ['-1', '31'] },
+    { field: 'capture.videoSegmentSeconds', raws: ['9', '601'] },
+    { field: 'capture.videoFps', raws: ['0', '16'] },
+    { field: 'capture.videoKeepDays', raws: ['-1', '91'] },
     { field: 'analysis.windowMinutes', raws: ['0', '61'] },
     { field: 'analysis.framesPerWindow', raws: ['0', '6'] },
     { field: 'analysis.maxCallsPerDay', raws: ['0', '1001'] },
@@ -402,6 +565,9 @@ test('every number field rejects a value outside the profile range', () => {
   bounds.capture.idleSeconds = '0';
   bounds.capture.maxFramesPerDay = '10000';
   bounds.capture.keepFramesDays = '30';
+  bounds.capture.videoSegmentSeconds = '600';
+  bounds.capture.videoFps = '15';
+  bounds.capture.videoKeepDays = '90';
   bounds.analysis.windowMinutes = '1';
   bounds.analysis.framesPerWindow = '5';
   bounds.analysis.maxCallsPerDay = '1';

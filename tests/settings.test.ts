@@ -141,6 +141,10 @@ test('the settings model projects the resolved defaults', () => {
       keepFramesDays: 0,
       pauseApps: [],
       displays: 'main',
+      video_enabled: true,
+      video_segment_seconds: 60,
+      video_fps: 2,
+      video_keep_days: 7,
     },
     analysis: {
       enabled: true,
@@ -218,6 +222,12 @@ test('the settings model projects every configured value, named model included',
     keepFramesDays: 7,
     pauseApps: ['Slack'],
     displays: 'all',
+    // The video keys resolve from the profile defaults when the profile does
+    // not name them, so the form always shows a usable value.
+    video_enabled: true,
+    video_segment_seconds: 60,
+    video_fps: 2,
+    video_keep_days: 7,
   });
   assert.deepEqual(model.analysis, {
     enabled: true,
@@ -270,6 +280,10 @@ test('a valid patch is normalized the way the profile resolver normalizes it', (
       keepFramesDays: 7,
       pauseApps: [' Slack ', 'Slack', '', 'Xcode'],
       displays: 'all',
+      video_enabled: false,
+      video_segment_seconds: 15,
+      video_fps: 5,
+      video_keep_days: 30,
     },
     analysis: {
       enabled: false,
@@ -302,6 +316,10 @@ test('a valid patch is normalized the way the profile resolver normalizes it', (
       keepFramesDays: 7,
       pauseApps: ['Slack', 'Xcode'],
       displays: 'all',
+      video_enabled: false,
+      video_segment_seconds: 15,
+      video_fps: 5,
+      video_keep_days: 30,
     },
     analysis: {
       enabled: false,
@@ -385,6 +403,13 @@ test('a wrong type or an out-of-range number is invalid input', () => {
   rejectsInvalid({ capture: { idleSeconds: -1 } }, /whole number from 0 to 3600/);
   rejectsInvalid({ capture: { maxFramesPerDay: 10_001 } }, /whole number from 1 to 10000/);
   rejectsInvalid({ capture: { keepFramesDays: 31 } }, /whole number from 0 to 30/);
+  rejectsInvalid({ capture: { video_enabled: 'yes' } }, /"capture\.video_enabled" must be a boolean/);
+  rejectsInvalid({ capture: { video_segment_seconds: 9 } }, /"capture\.video_segment_seconds" must be a whole number from 10 to 600/);
+  rejectsInvalid({ capture: { video_segment_seconds: 601 } }, /"capture\.video_segment_seconds" must be a whole number from 10 to 600/);
+  rejectsInvalid({ capture: { video_fps: 0 } }, /"capture\.video_fps" must be a whole number from 1 to 15/);
+  rejectsInvalid({ capture: { video_fps: 16 } }, /"capture\.video_fps" must be a whole number from 1 to 15/);
+  rejectsInvalid({ capture: { video_keep_days: -1 } }, /"capture\.video_keep_days" must be a whole number from 0 to 90/);
+  rejectsInvalid({ capture: { video_keep_days: 91 } }, /"capture\.video_keep_days" must be a whole number from 0 to 90/);
   rejectsInvalid({ analysis: { windowMinutes: 10.5 } }, /whole number from 1 to 60/);
   rejectsInvalid({ analysis: { framesPerWindow: 6 } }, /whole number from 1 to 5/);
   rejectsInvalid({ analysis: { maxCallsPerDay: 0 } }, /whole number from 1 to 1000/);
@@ -447,7 +472,14 @@ test('the merge keeps every raw key the patch does not name', () => {
     current,
     parsePanelSettingsPatch({
       source: 'owned',
-      capture: { enabled: true, pauseApps: [' Xcode ', 'Xcode'] },
+      capture: {
+        enabled: true,
+        pauseApps: [' Xcode ', 'Xcode'],
+        video_enabled: false,
+        video_segment_seconds: 120,
+        video_fps: 1,
+        video_keep_days: 0,
+      },
       analysis: { consent: 'local', models: [] },
       panel: { icons: false, edits: false },
     }),
@@ -461,7 +493,18 @@ test('the merge keeps every raw key the patch does not name', () => {
     // cannot disagree after the restart.
     source: 'owned',
     dayflow: false,
-    capture: { intervalSeconds: 45, dedupeDistance: 7, pauseApps: ['Xcode'], enabled: true },
+    // The four video wire names map onto the profile's raw camelCase keys, and
+    // the untouched raw capture keys survive.
+    capture: {
+      intervalSeconds: 45,
+      dedupeDistance: 7,
+      pauseApps: ['Xcode'],
+      enabled: true,
+      videoEnabled: false,
+      videoSegmentSeconds: 120,
+      videoFps: 1,
+      videoKeepDays: 0,
+    },
     // The named list replaces as a whole, which is how a legacy pair is restored.
     analysis: { windowMinutes: 15, localProviders: ['ollama'], models: [], consent: 'local' },
     automation: { dailyAt: '04:00' },
@@ -572,7 +615,10 @@ test('the settings route saves one normalized patch through the bridge', async (
   });
 
   const response = await postSettings(routes, {
-    patch: { capture: { enabled: true, pauseApps: [' Slack ', 'Slack'] }, panel: { icons: false } },
+    patch: {
+      capture: { enabled: true, pauseApps: [' Slack ', 'Slack'], video_fps: 3, video_keep_days: 14 },
+      panel: { icons: false },
+    },
   });
   assert.equal(response.status, 200);
   assert.equal(response.headers.get('content-type'), 'application/json; charset=utf-8');
@@ -580,7 +626,12 @@ test('the settings route saves one normalized patch through the bridge', async (
     saved: true,
     restart: true,
   });
-  assert.deepEqual(written, [{ capture: { enabled: true, pauseApps: ['Slack'] }, panel: { icons: false } }]);
+  assert.deepEqual(written, [
+    {
+      capture: { enabled: true, pauseApps: ['Slack'], video_fps: 3, video_keep_days: 14 },
+      panel: { icons: false },
+    },
+  ]);
 });
 
 test('the settings route rejects an unknown key or an invalid value before the bridge', async () => {

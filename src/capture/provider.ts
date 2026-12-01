@@ -79,6 +79,21 @@ export interface CaptureProvider {
   capture(): Promise<CaptureFrame>;
   /** Current lock and display state, when the provider can report it cheaply. */
   state?(): Promise<CaptureProviderState>;
+  /**
+   * Tell a long-lived provider to stop taking screen content now.
+   *
+   * The shipped screenshot provider has nothing to pause (each tick is its own
+   * process), so this is optional; the recorder forwards it to its Swift helper
+   * as SIGUSR1, which finalizes the open video segment and stops the keyframe
+   * writer. The journaled pause flag stays the source of truth; this is the
+   * immediate delivery so a pause does not wait for the next engine tick.
+   */
+  pause?(): void | Promise<void>;
+  /**
+   * Tell a paused provider it may record again; the recorder forwards this to
+   * its helper as SIGUSR2, which opens a new segment on the next sample.
+   */
+  resume?(): void | Promise<void>;
   dispose?(): void | Promise<void>;
 }
 

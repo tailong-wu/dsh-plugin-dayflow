@@ -14,7 +14,7 @@ import { after, test } from 'node:test';
 import { recordScreenshotRow } from '../src/capture/state.js';
 import { formatDayKey, dayWindowContaining } from '../src/day.js';
 import { importDayflowDatabase, openJournal } from '../src/journal.js';
-import { defaultFramesDirectory } from '../src/paths.js';
+import { defaultFramesDirectory, defaultVideosDirectory } from '../src/paths.js';
 import { addMemoryClaim, supersedeMemoryClaim } from '../src/memory.js';
 import {
   PANEL_ACTIVITIES_PATH,
@@ -1964,6 +1964,23 @@ function writePanelFrame(
   return filePath;
 }
 
+/** Write one finalized native video segment under a day directory and force its mtime. */
+function writePanelSegment(
+  videosDirectory: string,
+  day: string,
+  startMs: number,
+  endMs: number,
+  bytes: number,
+  mtime?: Date,
+): string {
+  const directory = join(videosDirectory, day);
+  mkdirSync(directory, { recursive: true, mode: 0o700 });
+  const filePath = join(directory, `${String(startMs)}-${String(endMs)}.mp4`);
+  writeFileSync(filePath, Buffer.alloc(bytes, 5), { mode: 0o600 });
+  if (mtime !== undefined) utimesSync(filePath, mtime, mtime);
+  return filePath;
+}
+
 /** Seed one native screenshot row the way the capture engine writes it. */
 function seedStorageRow(
   journalPath: string,
@@ -2045,8 +2062,12 @@ test('the storage route reads a missing directory as zeros and creates nothing',
   assert.equal(payload.storage.frames_today, 0);
   assert.equal(payload.storage.oldest_captured_at, undefined);
   assert.equal(payload.storage.newest_captured_at, undefined);
+  assert.equal(payload.storage.videos_exists, false);
+  assert.deepEqual(payload.storage.videos, { files: 0, bytes: 0, day_directories: 0 });
+  assert.equal(payload.storage.retention.video_keep_days, 7);
   assert.equal(existsSync(journalPath), false, 'the read never creates the journal');
   assert.equal(existsSync(framesDirectory), false, 'the read never creates the frames directory');
+  assert.equal(existsSync(defaultVideosDirectory(journalPath)), false, 'nor the videos directory');
 });
 
 test('the prune route deletes every frame after confirm and answers the fresh read', async () => {
@@ -2072,8 +2093,8 @@ test('the prune route deletes every frame after confirm and answers the fresh re
   assert.equal(response.headers.get('content-type'), 'application/json; charset=utf-8');
   const payload = (await response.json()) as PanelStoragePruneResponse;
   assert.equal(payload.prune.mode, 'all');
-  assert.deepEqual(payload.prune.removed, { files: 2, bytes: 100 });
-  assert.deepEqual(payload.prune.kept, { files: 0, bytes: 0 });
+  assert.deepEqual(payload.prune.removed, { files: 2, bytes: 100, videos: { files: 0, bytes: 0 } });
+  assert.deepEqual(payload.prune.kept, { files: 0, bytes: 0, videos: { files: 0, bytes: 0 } });
   assert.deepEqual(payload.prune.removed_days, [today, yesterday].sort());
   // The answer carries the fresh read, so the panel re-renders in one round trip.
   assert.deepEqual(payload.storage.frames, { files: 0, bytes: 0, day_directories: 0 });
@@ -2089,7 +2110,7 @@ test('the prune route deletes every frame after confirm and answers the fresh re
   const second = await postJson(routes, PANEL_STORAGE_PRUNE_PATH, { mode: 'all', confirm: true });
   assert.equal(second.status, 200);
   const secondPayload = (await second.json()) as PanelStoragePruneResponse;
-  assert.deepEqual(secondPayload.prune.removed, { files: 0, bytes: 0 });
+  assert.deepEqual(secondPayload.prune.removed, { files: 0, bytes: 0, videos: { files: 0, bytes: 0 } });
   assert.deepEqual(secondPayload.prune.removed_days, []);
 });
 
@@ -2110,8 +2131,8 @@ test('the prune route deletes only frames older than the retention window', asyn
 
   assert.equal(response.status, 200);
   const payload = (await response.json()) as PanelStoragePruneResponse;
-  assert.deepEqual(payload.prune.removed, { files: 1, bytes: 60 });
-  assert.deepEqual(payload.prune.kept, { files: 1, bytes: 40 });
+  assert.deepEqual(payload.prune.removed, { files: 1, bytes: 60, videos: { files: 0, bytes: 0 } });
+  assert.deepEqual(payload.prune.kept, { files: 1, bytes: 40, videos: { files: 0, bytes: 0 } });
   assert.deepEqual(payload.prune.removed_days, [oldDay]);
   assert.deepEqual(payload.storage.frames, { files: 1, bytes: 40, day_directories: 1 });
   assert.equal(existsSync(recentPath), true);
@@ -2129,6 +2150,7 @@ test('the prune route refuses a missing confirmation or an unknown mode and dele
     JSON.stringify({ mode: 'all' }),
     JSON.stringify({ mode: 'all', confirm: false }),
     JSON.stringify({ mode: 'nonsense', confirm: true }),
+    JSON.stringify({ mode: 'all', target: 'recordings', confirm: true }),
   ]) {
     const response = await postJson(routes, PANEL_STORAGE_PRUNE_PATH, body);
     assert.equal(response.status, 400, `${body} is invalid input`);
@@ -2139,6 +2161,108 @@ test('the prune route refuses a missing confirmation or an unknown mode and dele
 
   assert.equal(existsSync(path), true, 'a refused cleanup deletes nothing');
   assert.equal(storageRowPointers(journalPath)[0]?.file_path, path);
+});
+
+test('the storage route reports the native video block beside the frames block', async () => {
+  const { journalPath, framesDirectory } = storageCase('storage-videos');
+  const videosDirectory = defaultVideosDirectory(journalPath);
+  const today = dayWindowContaining(new Date()).dayKey;
+  const now = Date.now();
+  const firstStart = now - 2 * 3_600_000;
+  writePanelFrame(framesDirectory, today, 'frame.jpg', 10);
+  writePanelSegment(videosDirectory, today, firstStart, firstStart + 60_000, 120);
+  writePanelSegment(videosDirectory, today, firstStart + 60_000, firstStart + 120_000, 30);
+  // A hidden in-progress segment is never counted as video storage.
+  mkdirSync(join(videosDirectory, today), { recursive: true });
+  writeFileSync(join(videosDirectory, today, '.segment-1700000000000-part.mp4'), Buffer.alloc(9, 1));
+
+  const response = await fetchStorage(fakeHost(storageRuntime(journalPath)));
+  assert.equal(response.status, 200);
+  const payload = (await response.json()) as PanelStorageResponse;
+
+  assert.equal(payload.storage.videos_directory, videosDirectory);
+  assert.equal(payload.storage.videos_exists, true);
+  assert.deepEqual(payload.storage.frames, { files: 1, bytes: 10, day_directories: 1 });
+  assert.deepEqual(payload.storage.videos, {
+    files: 2,
+    bytes: 150,
+    day_directories: 1,
+    oldest_captured_at: new Date(firstStart).toISOString(),
+    newest_captured_at: new Date(firstStart + 60_000).toISOString(),
+  });
+  assert.equal(payload.storage.retention.video_keep_days, 7);
+});
+
+test('the prune route deletes only the targeted root and reports both roots', async () => {
+  const { journalPath, framesDirectory } = storageCase('storage-prune-videos');
+  const videosDirectory = defaultVideosDirectory(journalPath);
+  const today = dayWindowContaining(new Date()).dayKey;
+  const now = Date.now();
+  const framePath = writePanelFrame(framesDirectory, today, 'keep.jpg', 25);
+  seedStorageRow(journalPath, { key: 'keep', day: today, filePath: framePath, bytes: 25, capturedAt: now });
+  const segmentPath = writePanelSegment(videosDirectory, today, now - 60_000, now, 75);
+
+  const routes = fakeHost(storageRuntime(journalPath));
+  // A missing confirmation is refused before the target is even read.
+  const unconfirmed = await postJson(routes, PANEL_STORAGE_PRUNE_PATH, {
+    mode: 'all',
+    target: 'videos',
+  });
+  assert.equal(unconfirmed.status, 400);
+  assert.equal(existsSync(segmentPath), true);
+
+  const response = await postJson(routes, PANEL_STORAGE_PRUNE_PATH, {
+    mode: 'all',
+    target: 'videos',
+    confirm: true,
+  });
+  assert.equal(response.status, 200);
+  const payload = (await response.json()) as PanelStoragePruneResponse;
+  assert.equal(payload.prune.target, 'videos');
+  assert.deepEqual(payload.prune.removed, { files: 0, bytes: 0, videos: { files: 1, bytes: 75 } });
+  assert.deepEqual(payload.prune.kept, { files: 1, bytes: 25, videos: { files: 0, bytes: 0 } });
+  assert.deepEqual(payload.prune.removed_video_days, [today]);
+  assert.equal(existsSync(segmentPath), false);
+  assert.equal(existsSync(framePath), true, 'a videos target leaves the frames and their rows');
+  assert.deepEqual(storageRowPointers(journalPath)[0]?.file_path, framePath);
+  // The fresh read in the same answer reports the emptied video block.
+  assert.deepEqual(payload.storage.videos, { files: 0, bytes: 0, day_directories: 0 });
+});
+
+test('the capture pause route delivers the switch to the captured engine hook', async () => {
+  const { journalPath } = storageCase('capture-pause-hook');
+  const runtime = makeRuntime('/nonexistent/dayflow/chunks.sqlite', {
+    journalPath,
+    source: 'owned',
+    dayflow: false,
+    capture: {
+      enabled: true,
+      intervalSeconds: 45,
+      idleSeconds: 120,
+      maxFramesPerDay: 1200,
+      keepFramesDays: 0,
+      retentionCheckMinutes: 15,
+      pauseApps: [],
+      displays: 'main',
+    },
+  });
+  const delivered: boolean[] = [];
+  const routes = fakeHost(runtime, {
+    capturePause: (paused) => {
+      delivered.push(paused);
+    },
+  });
+
+  const paused = await postJson(routes, PANEL_CAPTURE_PAUSE_PATH, { paused: true });
+  assert.equal(paused.status, 200);
+  const resumed = await postJson(routes, PANEL_CAPTURE_PAUSE_PATH, { paused: false });
+  assert.equal(resumed.status, 200);
+  assert.deepEqual(delivered, [true, false], 'the journal write is followed by the engine delivery');
+
+  // A rejected body never reaches the hook, so a bad pause cannot stop a recorder.
+  const invalid = await postJson(routes, PANEL_CAPTURE_PAUSE_PATH, { paused: 'yes' });
+  assert.equal(invalid.status, 400);
+  assert.deepEqual(delivered, [true, false]);
 });
 
 test('the prune route answers 503 when the frames path cannot be walked', async () => {

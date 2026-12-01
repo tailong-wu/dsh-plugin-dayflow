@@ -1,9 +1,11 @@
 /**
  * Read-only media serving for the panel's card quick look.
  *
- * Two kinds share the one route: `video` reads the Dayflow Mac app's recordings
- * directory (`~/Library/Application Support/Dayflow/recordings`, read-only),
- * and `frame` reads the plugin's own frames directory. Both are contained by
+ * Three kinds share the one route: `video` reads the Dayflow Mac app's
+ * recordings directory (`~/Library/Application Support/Dayflow/recordings`,
+ * read-only), `frame` reads the plugin's own frames directory, and
+ * `native_video` reads the plugin's own recorded video segments
+ * (`<journal dir>/videos`, the recorder's output). All three are contained by
  * real path, so a relative-looking path, a `..`, a symlink, or an absolute path
  * can never reach a file outside its own directory. A Range request answers
  * `206` with a `Content-Range`, so an mp4 seeks without a full download; a
@@ -22,8 +24,11 @@ import { extname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { DayflowError, isDayflowError } from './errors.js';
 import { PANEL_MEDIA_PATH } from './panel-contract.js';
 
-/** One media class: the Dayflow app's screen clips, or the plugin's still frames. */
-export type MediaKind = 'video' | 'frame';
+/**
+ * One media class: the Dayflow app's screen clips, the plugin's still frames, or
+ * the plugin's own recorded video segments.
+ */
+export type MediaKind = 'video' | 'frame' | 'native_video';
 
 /**
  * The two directories a media read may touch.
@@ -37,6 +42,12 @@ export interface MediaDirectories {
   recordingsDirectory: string;
   /** The plugin's own frames directory (`<journal dir>/frames`). */
   framesDirectory: string;
+  /**
+   * The plugin's own videos directory (`<journal dir>/videos`), the recorder's
+   * segmented output. A missing one reads as "nothing to serve", like the other
+   * two roots.
+   */
+  videosDirectory: string;
 }
 
 /** One media file that resolved to a servable path inside its directory. */
@@ -150,18 +161,24 @@ export function mediaKindForPath(filePath: string): MediaKind | undefined {
  */
 export function mediaContentType(kind: MediaKind, filePath: string): string | undefined {
   const extension = extensionOf(filePath);
-  if (kind === 'video') return extension === VIDEO_EXTENSION ? VIDEO_CONTENT_TYPE : undefined;
+  if (kind === 'video' || kind === 'native_video') {
+    return extension === VIDEO_EXTENSION ? VIDEO_CONTENT_TYPE : undefined;
+  }
   return FRAME_CONTENT_TYPES.get(extension);
 }
 
 /** The directory one kind is contained to. */
 function rootFor(kind: MediaKind, directories: MediaDirectories): string {
-  return kind === 'video' ? directories.recordingsDirectory : directories.framesDirectory;
+  if (kind === 'video') return directories.recordingsDirectory;
+  if (kind === 'native_video') return directories.videosDirectory;
+  return directories.framesDirectory;
 }
 
 /** The human name of a kind's directory, for error text. */
 function rootLabel(kind: MediaKind): string {
-  return kind === 'video' ? 'recordings' : 'frames';
+  if (kind === 'video') return 'recordings';
+  if (kind === 'native_video') return 'videos';
+  return 'frames';
 }
 
 /**
@@ -252,8 +269,11 @@ export function mediaUrlFor(kind: MediaKind, relativePath: string): string {
  * @throws `invalid_input` for any other value.
  */
 export function parseMediaKind(value: string | null): MediaKind {
-  if (value === 'video' || value === 'frame') return value;
-  throw new DayflowError('A media request needs kind=video or kind=frame.', 'invalid_input');
+  if (value === 'video' || value === 'frame' || value === 'native_video') return value;
+  throw new DayflowError(
+    'A media request needs kind=video, kind=frame, or kind=native_video.',
+    'invalid_input',
+  );
 }
 
 /**
@@ -265,7 +285,7 @@ export function parseMediaKind(value: string | null): MediaKind {
  * of the directory). A missing root or file is `not_found`; an escape is a
  * {@link MediaForbiddenError}; a file whose extension does not belong to the
  * kind is `not_found`, because it is not a media file this route serves.
- * @param kind - `video` or `frame`.
+ * @param kind - `video`, `frame`, or `native_video`.
  * @param relativePath - the `path` query value.
  * @param directories - the two media roots.
  * @returns the resolved file, its size, and its media type.

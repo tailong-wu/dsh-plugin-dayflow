@@ -441,6 +441,7 @@ test('capture, analysis, and automation default to safe values', () => {
     videoEnabled: true,
     videoSegmentSeconds: 60,
     videoFps: 2,
+    videoKeepDays: 7,
   });
   assert.deepEqual(resolved.analysis, {
     enabled: true,

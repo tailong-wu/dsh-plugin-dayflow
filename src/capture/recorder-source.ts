@@ -21,7 +21,11 @@
  * The privacy gate runs in the helper, once a second: no frames and no video
  * are written while the screen is locked, the display is asleep, input has been
  * idle for `--idle-seconds`, or the frontmost app matches a `--pause-apps`
- * pattern. The stream keeps running, so a resume costs no re-permission.
+ * pattern. The user's own pause switch arrives out of band as a signal — SIGUSR1
+ * pauses, SIGUSR2 resumes — and pauses the same gate immediately: the open
+ * segment is finalized, no frames or video are written for the paused span, and
+ * a resume opens a new segment. The stream keeps running, so a resume costs no
+ * re-permission.
  *
  * Layout: video segments are written as
  * `<videos-dir>/<day>/<startMs>-<endMs>.mp4`, frames as
@@ -34,8 +38,8 @@
  * Arguments: `--frames-dir`, `--videos-dir`, `--segment-seconds`,
  * `--frame-interval` (seconds between JPEGs), `--fps` (stream frame rate),
  * `--idle-seconds` (0 disables the idle gate), `--pause-apps` (comma-separated
- * bundle ids or display-name substrings). SIGTERM finishes the open segment and
- * exits 0.
+ * bundle ids or display-name substrings). SIGTERM/SIGINT finish the open segment
+ * and exit 0; SIGUSR1 pauses (finishing the open segment) and SIGUSR2 resumes.
  * @module dsh-plugin-dayflow/capture/recorder-source
  */
 
@@ -261,7 +265,7 @@ func currentGateState(_ options: Options) -> GateState {
     )
 }
 
-func emitState(_ gate: GateState, recording: Bool) {
+func emitState(_ gate: GateState, recording: Bool, userPaused: Bool) {
     var parts: [String] = []
     parts.append("\"event\":\"state\"")
     parts.append("\"locked\":\(gate.locked)")
@@ -279,8 +283,11 @@ func emitState(_ gate: GateState, recording: Bool) {
     }
     parts.append("\"app\":{" + appParts.joined(separator: ",") + "}")
     parts.append("\"recording\":\(recording)")
+    parts.append("\"userPaused\":\(userPaused)")
     if let reason = gate.reason {
         parts.append("\"reason\":" + jsonString(reason))
+    } else if userPaused {
+        parts.append("\"reason\":\"user-pause\"")
     }
     emitJSON(parts.joined(separator: ","))
 }
@@ -496,6 +503,8 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
     private var streamHeight = 0
     private var segment: Segment?
     private var paused = true
+    /// The user's own pause switch, delivered as SIGUSR1/SIGUSR2.
+    private var userPaused = false
     private var gate = GateState(locked: false, displayAsleep: false, idleSeconds: 0, app: AppInfo(), windowTitle: nil, reason: nil)
     private var recording = false
     private var terminating = false
@@ -622,10 +631,10 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
         let state = currentGateState(options)
         let active = sampleQueue.sync { () -> Bool in
             self.gate = state
-            if state.reason != nil {
-                if !self.paused {
-                    self.paused = true
-                }
+            // The user's pause is a gate of its own: it stops exactly like an
+            // idle/locked/paused-app moment, finalizing the open segment.
+            if state.reason != nil || self.userPaused {
+                self.paused = true
                 self.finishSegment()
                 self.recording = false
             } else {
@@ -634,7 +643,29 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
             }
             return self.recording
         }
-        emitState(state, recording: active)
+        emitState(state, recording: active, userPaused: userPaused)
+    }
+
+    /// Apply the user's pause switch immediately (from the SIGUSR1/SIGUSR2 source).
+    ///
+    /// The sample queue owns the segment, so the switch and the current segment
+    /// are handled on it; the next gate tick emits the state line and, after a
+    /// resume, reopens a segment on the next sample.
+    func setUserPaused(_ value: Bool) {
+        stateLock.lock()
+        let terminatingNow = terminating
+        stateLock.unlock()
+        if terminatingNow { return }
+        sampleQueue.sync {
+            if self.userPaused == value { return }
+            self.userPaused = value
+            if value {
+                self.paused = true
+                self.finishSegment()
+                self.recording = false
+            }
+        }
+        gateQueue.async { [weak self] in self?.gateTick() }
     }
 
     /// Finish the open segment on the sample queue; safe to call when none is open.
@@ -666,7 +697,7 @@ final class Recorder: NSObject, SCStreamOutput, SCStreamDelegate {
             paused = true
             recording = false
         }
-        emitState(gate, recording: false)
+        emitState(gate, recording: false, userPaused: userPaused)
         exit(0)
     }
 
@@ -739,6 +770,8 @@ let recorder = Recorder(options: options)
 
 signal(SIGTERM, SIG_IGN)
 signal(SIGINT, SIG_IGN)
+signal(SIGUSR1, SIG_IGN)
+signal(SIGUSR2, SIG_IGN)
 let signalQueue = DispatchQueue(label: "dayflow.recorder.signals")
 let termSource = DispatchSource.makeSignalSource(signal: SIGTERM, queue: signalQueue)
 termSource.setEventHandler { recorder.shutdown() }
@@ -746,6 +779,16 @@ termSource.resume()
 let interruptSource = DispatchSource.makeSignalSource(signal: SIGINT, queue: signalQueue)
 interruptSource.setEventHandler { recorder.shutdown() }
 interruptSource.resume()
+// The user's pause switch (delivered by the Node provider): SIGUSR1 pauses and
+// finalizes the open segment, SIGUSR2 resumes and opens a new one on the next
+// sample. The handlers are installed before any output is written, so the
+// provider can trust its first stdout line as proof they are live.
+let pauseSource = DispatchSource.makeSignalSource(signal: SIGUSR1, queue: signalQueue)
+pauseSource.setEventHandler { recorder.setUserPaused(true) }
+pauseSource.resume()
+let resumeSource = DispatchSource.makeSignalSource(signal: SIGUSR2, queue: signalQueue)
+resumeSource.setEventHandler { recorder.setUserPaused(false) }
+resumeSource.resume()
 
 recorder.run()
 `;

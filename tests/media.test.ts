@@ -27,7 +27,7 @@ import {
 import type { MediaDirectories } from '../src/media.js';
 import { PANEL_MEDIA_PATH } from '../src/panel-contract.js';
 
-/** The shared disposable root; each case gets its own recordings/frames pair. */
+/** The shared disposable root; each case gets its own media roots. */
 const casesDirectory = mkdtempSync(join(tmpdir(), 'dsh-dayflow-media-'));
 after(() => {
   rmSync(casesDirectory, { recursive: true, force: true });
@@ -35,7 +35,7 @@ after(() => {
 
 let caseCounter = 0;
 
-/** One media case: the two roots, plus the directories for direct file writes. */
+/** One media case: the three roots, plus the directories for direct file writes. */
 interface MediaCase {
   /** The case's own temporary directory. */
   readonly root: string;
@@ -45,17 +45,27 @@ interface MediaCase {
   readonly recordings: string;
   /** The frames directory the `frame` kind reads. */
   readonly frames: string;
+  /** The plugin's own videos directory the `native_video` kind reads. */
+  readonly videos: string;
 }
 
-/** A fresh recordings/frames pair, so no case can see another's files. */
+/** A fresh recordings/frames/videos trio, so no case can see another's files. */
 function mediaCase(label: string): MediaCase {
   caseCounter += 1;
   const root = join(casesDirectory, `${label}-${String(caseCounter)}`);
   const recordings = join(root, 'recordings');
   const frames = join(root, 'frames');
+  const videos = join(root, 'videos');
   mkdirSync(recordings, { recursive: true });
   mkdirSync(frames, { recursive: true });
-  return { root, directories: { recordingsDirectory: recordings, framesDirectory: frames }, recordings, frames };
+  mkdirSync(videos, { recursive: true });
+  return {
+    root,
+    directories: { recordingsDirectory: recordings, framesDirectory: frames, videosDirectory: videos },
+    recordings,
+    frames,
+    videos,
+  };
 }
 
 /** Write one file (creating parent directories) and return its path. */
@@ -106,6 +116,8 @@ test('a media kind comes from the file suffix, never from the row', () => {
 
 test('a content type means something only inside its own kind', () => {
   assert.equal(mediaContentType('video', '/x/clip.mp4'), 'video/mp4');
+  assert.equal(mediaContentType('native_video', '/x/1700000000000-1700000060000.mp4'), 'video/mp4');
+  assert.equal(mediaContentType('native_video', '/x/frame.jpg'), undefined);
   assert.equal(mediaContentType('frame', '/x/frame.jpg'), 'image/jpeg');
   assert.equal(mediaContentType('frame', '/x/frame.jpeg'), 'image/jpeg');
   assert.equal(mediaContentType('frame', '/x/frame.png'), 'image/png');
@@ -119,7 +131,8 @@ test('a content type means something only inside its own kind', () => {
 test('an unknown or missing kind is invalid input, never a silent default', () => {
   assert.equal(parseMediaKind('video'), 'video');
   assert.equal(parseMediaKind('frame'), 'frame');
-  for (const value of [null, '', 'VIDEO', 'frames', 'movie']) {
+  assert.equal(parseMediaKind('native_video'), 'native_video');
+  for (const value of [null, '', 'VIDEO', 'frames', 'movie', 'nativevideo']) {
     assert.throws(
       () => parseMediaKind(value),
       (error: unknown) => hasCode(error, 'invalid_input'),
@@ -137,6 +150,10 @@ test('a media URL round-trips kind and relative path through the query string', 
   const frame = new URL(mediaUrlFor('frame', 'frame-1.jpg'), 'http://127.0.0.1');
   assert.equal(frame.searchParams.get('kind'), 'frame');
   assert.equal(frame.searchParams.get('path'), 'frame-1.jpg');
+
+  const native = new URL(mediaUrlFor('native_video', '2026-12-01/1700000000000-1700000060000.mp4'), 'http://127.0.0.1');
+  assert.equal(native.searchParams.get('kind'), 'native_video');
+  assert.equal(native.searchParams.get('path'), '2026-12-01/1700000000000-1700000060000.mp4');
 });
 
 // ---------------------------------------------------------------------------
@@ -161,6 +178,24 @@ test('classification keeps a clip in recordings and a frame in frames', async ()
   assert.equal(still.relativePath, 'frame-1.jpg');
   assert.equal(still.size, 3);
   assert.equal(still.contentType, 'image/jpeg');
+});
+
+test('a native segment is served only through its own kind, never as an imported clip', async () => {
+  const media = mediaCase('classify-native');
+  const segment = writeFile(join(media.videos, '2026-12-01', '1700000000000-1700000060000.mp4'), [1, 2, 3]);
+
+  // The row classifier reads the app's recordings and the plugin's frames; a
+  // path under the videos root is neither, so a row pointing at a segment is
+  // skipped (the native class is listed from the videos root, not from rows).
+  assert.equal(await classifyMediaFile(segment, media.directories), undefined);
+  // The route serves it as the native kind, with the real path contained there.
+  const resolved = await resolveMediaFile(
+    'native_video',
+    '2026-12-01/1700000000000-1700000060000.mp4',
+    media.directories,
+  );
+  assert.equal(resolved.size, 3);
+  assert.equal(resolved.contentType, 'video/mp4');
 });
 
 test('classification skips a file of the other kind, an outside file, and a missing one', async () => {
@@ -242,6 +277,7 @@ test('resolution reports a missing root, a missing file, and a wrong suffix as n
   const emptyRoots: MediaDirectories = {
     recordingsDirectory: join(media.root, 'no-recordings'),
     framesDirectory: join(media.root, 'no-frames'),
+    videosDirectory: join(media.root, 'no-videos'),
   };
 
   await assert.rejects(
@@ -375,7 +411,7 @@ test('the media route refuses an unknown kind, a missing path, an escape, and a 
 
   const unknownKind = await serveMediaFile(media.directories, { kind: 'movie', path: 'clip.mp4' });
   assert.equal(unknownKind.status, 400);
-  assert.match(await errorOf(unknownKind), /kind=video or kind=frame/);
+  assert.match(await errorOf(unknownKind), /kind=video, kind=frame, or kind=native_video/);
 
   const missingKind = await serveMediaFile(media.directories, { kind: null, path: 'clip.mp4' });
   assert.equal(missingKind.status, 400);
@@ -396,6 +432,47 @@ test('the media route refuses an unknown kind, a missing path, an escape, and a 
 
   const wrongSuffix = await serveMediaFile(media.directories, { kind: 'frame', path: 'clip.mp4' });
   assert.equal(wrongSuffix.status, 404);
+});
+
+test('the native video kind serves a segment from the videos root, with 200 and 206', async () => {
+  const media = mediaCase('serve-native');
+  const bytes = [9, 8, 7, 6, 5];
+  writeFile(join(media.videos, '2026-12-01', '1700000000000-1700000060000.mp4'), bytes);
+  // The same name in another root must not be reachable as the native kind.
+  writeFile(join(media.recordings, '2026-12-01', '1700000000000-1700000060000.mp4'), [1]);
+
+  const full = await serveMediaFile(media.directories, {
+    kind: 'native_video',
+    path: '2026-12-01/1700000000000-1700000060000.mp4',
+  });
+  assert.equal(full.status, 200);
+  assert.equal(full.headers.get('content-type'), 'video/mp4');
+  assert.equal(full.headers.get('cache-control'), 'private, max-age=0, no-store');
+  assert.deepEqual([...(await bodyOf(full))], bytes);
+
+  const ranged = await serveMediaFile(media.directories, {
+    kind: 'native_video',
+    path: '2026-12-01/1700000000000-1700000060000.mp4',
+    range: 'bytes=1-3',
+  });
+  assert.equal(ranged.status, 206);
+  assert.equal(ranged.headers.get('content-range'), 'bytes 1-3/5');
+  assert.deepEqual([...(await bodyOf(ranged))], [8, 7, 6]);
+
+  // A path outside the videos root is a refusal, whatever the requested kind.
+  const escape = await serveMediaFile(media.directories, {
+    kind: 'native_video',
+    path: '../../secret.mp4',
+  });
+  assert.equal(escape.status, 403);
+
+  // The recordings file of the same name is not served as native video: the
+  // native kind resolves inside the videos root only.
+  const missing = await serveMediaFile(media.directories, {
+    kind: 'native_video',
+    path: '2026-12-01/missing.mp4',
+  });
+  assert.equal(missing.status, 404);
 });
 
 test('an empty media file reads as 200 with zero bytes and no Range can satisfy it', async () => {

@@ -439,6 +439,14 @@ export function apply(ctx: Context, config: DayflowConfig = {}): void {
   // provider falls back to the native provider by itself when the recorder
   // cannot be compiled, spawned, or kept running.
   let recorderProvider: RecorderCaptureProvider | undefined;
+  /**
+   * The mounted capture engine, when capture is on.
+   *
+   * The panel's pause route reaches it through the `capturePause` hook below so
+   * the recorder's Swift helper hears SIGUSR1/SIGUSR2 immediately instead of at
+   * the next engine tick; the journal write stays the source of truth.
+   */
+  let captureEngine: CaptureEngine | undefined;
   const engineProvider = (): CaptureProvider => {
     if (resolved.capture.videoEnabled === false) return captureProvider();
     recorderProvider ??= createRecorderCaptureProvider({
@@ -467,6 +475,14 @@ export function apply(ctx: Context, config: DayflowConfig = {}): void {
     };
     registerPanelRoutes(ctx, runtime, {
       capturePermission,
+      // Deliver the panel's pause/resume to the mounted engine so a recorder
+      // finalizes its open segment within about a second instead of at the next
+      // tick. The journaled flag is written by the route first and stays the
+      // source of truth; without a mounted engine this is a no-op.
+      capturePause: async (paused) => {
+        if (paused) await captureEngine?.pause();
+        else await captureEngine?.resume();
+      },
       // The status line reads the worker's state through this hook; it answers
       // "stopped" until the analysis worker has been mounted.
       analysisWorker: () => analysisWorker?.status() ?? { running: false },
@@ -539,9 +555,11 @@ export function apply(ctx: Context, config: DayflowConfig = {}): void {
         provider: engineProvider(),
         config: resolved,
       });
+      captureEngine = engine;
       engine.start();
       return () => {
         engine.stop();
+        if (captureEngine === engine) captureEngine = undefined;
         // The recorder is a child process: a reload must not leave a second
         // one writing the same video directory.
         void recorderProvider?.dispose();

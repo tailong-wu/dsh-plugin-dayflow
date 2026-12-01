@@ -48,7 +48,7 @@ import type { LongTaskPayload, TaskHistoryDayInput } from './tasks.js';
 import { dayWindowContaining, dayWindowForKey, formatDayKey, timeZoneName, weekWindowContaining } from './day.js';
 import type { DayWindow } from './day.js';
 import { DayflowError, isDayflowError } from './errors.js';
-import { defaultFramesDirectory, defaultRecordingsDirectory } from './paths.js';
+import { defaultFramesDirectory, defaultRecordingsDirectory, defaultVideosDirectory } from './paths.js';
 import {
   PANEL_ACTIVITIES_PATH,
   PANEL_ANALYSIS_SETUP_PATH,
@@ -623,6 +623,8 @@ function panelMediaDirectories(runtime: ToolRuntime, options: PanelRouteOptions)
   return {
     recordingsDirectory: options.mediaDirectories?.recordingsDirectory ?? defaultRecordingsDirectory(),
     framesDirectory: options.mediaDirectories?.framesDirectory ?? defaultFramesDirectory(runtime.config.journalPath),
+    videosDirectory:
+      options.mediaDirectories?.videosDirectory ?? defaultVideosDirectory(runtime.config.journalPath),
   };
 }
 
@@ -1043,7 +1045,18 @@ export interface PanelRouteOptions {
     recordingsDirectory?: string;
     /** Defaults to the frames directory beside the configured journal. */
     framesDirectory?: string;
+    /** Defaults to the videos directory beside the configured journal. */
+    videosDirectory?: string;
   };
+  /**
+   * Notifies the mounted capture engine that the user's pause switch changed.
+   *
+   * The journal write is the source of truth; this hook exists so the recorder's
+   * Swift helper hears about the pause immediately (SIGUSR1/SIGUSR2) instead of
+   * at the engine's next tick, which is what stops the open video segment within
+   * ~1–2 s. Without the hook the journaled pause still applies, one tick later.
+   */
+  capturePause?: (paused: boolean) => Promise<void> | void;
 }
 
 /**
@@ -1407,6 +1420,9 @@ export function registerPanelRoutes(ctx: Context, runtime: ToolRuntime, options:
             throw new DayflowError('A capture pause needs a boolean "paused" field.', 'invalid_input');
           }
           withJournalWrite(runtime.config.journalPath, (db) => writeCaptureState(db, { paused }));
+          // The journal is the source of truth; the hook delivers the pause to
+          // the recorder so its open segment finalizes now, not at the next tick.
+          await options.capturePause?.(paused);
           return jsonResponse({
             capture: await buildCaptureStatus(runtime, capturePermission),
           } satisfies PanelCaptureStatusResponse);
@@ -1890,14 +1906,21 @@ export function registerPanelRoutes(ctx: Context, runtime: ToolRuntime, options:
           const mode = body.mode;
           if (mode !== 'retention' && mode !== 'all') {
             throw new DayflowError(
-              "A frame cleanup needs a mode of 'retention' or 'all'. Nothing was deleted.",
+              "A media cleanup needs a mode of 'retention' or 'all'. Nothing was deleted.",
+              'invalid_input',
+            );
+          }
+          const target = body.target ?? 'frames';
+          if (target !== 'frames' && target !== 'videos' && target !== 'all') {
+            throw new DayflowError(
+              "A media cleanup needs a target of 'frames', 'videos', or 'all'. Nothing was deleted.",
               'invalid_input',
             );
           }
           // Cleanup is the panel's one irreversible act: the body must carry the
           // user's explicit confirmation before a single file is touched.
-          panelConfirm(body, 'frame cleanup');
-          const prune = await pruneFrameStorage(runtime, { mode });
+          panelConfirm(body, 'media cleanup');
+          const prune = await pruneFrameStorage(runtime, { mode, target });
           return jsonResponse({
             prune,
             storage: await readFrameStorage(runtime),

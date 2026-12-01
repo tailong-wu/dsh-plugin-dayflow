@@ -24,18 +24,31 @@
  * frames as soon as the analysis pipeline has analysed it; this sweep is the
  * fallback for frames no job ever took, so zero still keeps a frame for a day
  * here instead of deleting it at once.
+ *
+ * Since 0.14.0 the same sweep also walks the recorder's `<journal dir>/videos`
+ * tree and deletes finalized segments older than `capture.videoKeepDays` days
+ * (0 disables that deletion) plus hidden in-progress segments a crash left older
+ * than an hour. Video is never analysed and has no journal row, so this is its
+ * only clock, and it is independent of the frame rule: a profile that deletes
+ * frames after analysis still keeps its recordings for the video window.
+ *
+ * The user's pause switch reaches a long-lived provider through `pause()` and
+ * `resume()`, which forward to `provider.pause()`/`provider.resume()`: the
+ * journal is still the source of truth (read every tick), and these methods are
+ * the immediate delivery the panel's route uses, so a recorder finalizes its
+ * open segment now instead of at the next tick.
  * @module dsh-plugin-dayflow/capture/engine
  */
 
 import { createHash } from 'node:crypto';
 import { mkdir, readdir, rm, rmdir, stat, unlink, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 
 import type { ResolvedConfig } from '../config.js';
 import { dayWindowContaining } from '../day.js';
 import { withJournal, withJournalWrite } from '../journal.js';
-import { defaultFramesDirectory } from '../paths.js';
+import { defaultFramesDirectory, defaultVideosDirectory } from '../paths.js';
 import { CaptureError } from './provider.js';
 import type { CaptureAppInfo, CaptureFrame, CaptureProvider, CaptureProviderState } from './provider.js';
 import {
@@ -91,6 +104,8 @@ export interface CaptureEngineOptions {
   config: ResolvedConfig;
   /** Where frame files live; defaults to `frames` beside the journal. */
   framesDirectory?: string;
+  /** Where native video segments live; defaults to `videos` beside the journal. */
+  videosDirectory?: string;
   /** Injectable clock, so a test can place a tick at a fixed instant. */
   now?: () => Date;
   /** Injectable timers, so a test can step the loop. */
@@ -125,6 +140,21 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * analysis pipeline, which clears its `screenshots.file_path` with it.
  */
 const MIN_RETENTION_DAYS = 1;
+
+/** The `capture.videoKeepDays` default, matching `config.ts`. */
+const DEFAULT_VIDEO_KEEP_DAYS = 7;
+
+/** The video sweep's own floor: a segment is kept at least a day, never today's. */
+const MIN_VIDEO_RETENTION_DAYS = 1;
+
+/** A finalized segment's name, the recorder's `<startMs>-<endMs>.mp4` layout. */
+const FINALIZED_SEGMENT_NAME = /^(\d{13})-(\d{13})\.mp4$/;
+
+/** The prefix the recorder gives an in-progress segment before it is renamed. */
+const TEMPORARY_SEGMENT_PREFIX = '.segment-';
+
+/** A crashed temporary segment is removed after an hour; it is never served. */
+const TEMPORARY_SEGMENT_MAX_AGE_MS = 60 * 60 * 1000;
 
 /** A dHash is 64 bits written as 16 lowercase hex characters. */
 const DHASH_PATTERN = /^[0-9a-f]{16}$/;
@@ -245,6 +275,7 @@ export class CaptureEngine {
   private readonly provider: CaptureProvider;
   private readonly config: ResolvedConfig;
   private readonly framesDirectory: string;
+  private readonly videosDirectory: string;
   private readonly now: () => Date;
   private readonly timers: CaptureEngineTimers;
   private readonly logger: (event: string, detail?: Record<string, unknown>) => void;
@@ -263,6 +294,8 @@ export class CaptureEngine {
   private lastHash: string | undefined;
   private lastSha256: string | undefined;
   private pausedFromState = false;
+  /** Whether the provider itself was told to pause, so stop can release it. */
+  private providerPaused = false;
   private framesToday = 0;
 
   /** The most recent tick's outcome, failure, and skip reason. */
@@ -275,6 +308,7 @@ export class CaptureEngine {
     this.provider = options.provider;
     this.config = options.config;
     this.framesDirectory = options.framesDirectory ?? defaultFramesDirectory(options.journalPath);
+    this.videosDirectory = options.videosDirectory ?? defaultVideosDirectory(options.journalPath);
     this.now = options.now ?? (() => new Date());
     this.timers = options.timers ?? DEFAULT_TIMERS;
     this.logger = options.logger ?? (() => undefined);
@@ -305,11 +339,44 @@ export class CaptureEngine {
     if (!this.running) {
       // A stopped engine has no pending wait; clear one anyway to be forgiving.
       this.clearWait();
+      this.releaseProviderPause();
       return;
     }
     this.running = false;
     this.generation += 1;
     this.clearWait();
+    // A provider left paused by this engine must not stay gated after the loop
+    // is gone; the composition disposes a recorder right after, but an embedder
+    // that keeps the provider must get an unpaused one back.
+    this.releaseProviderPause();
+  }
+
+  /**
+   * Deliver the user's pause switch to the provider immediately.
+   *
+   * The journal remains the source of truth and is read every tick; this method
+   * is the out-of-band delivery the panel's pause route calls so a recorder
+   * finalizes its open segment now rather than at the next tick. A journal pause
+   * written by another process is picked up by the next tick and delivered the
+   * same way.
+   */
+  async pause(): Promise<void> {
+    this.pausedFromState = true;
+    await this.applyProviderPause(true);
+  }
+
+  /** Deliver the user's resume switch to the provider immediately. */
+  async resume(): Promise<void> {
+    this.pausedFromState = false;
+    await this.applyProviderPause(false);
+  }
+
+  /** Release a pause this engine delivered, when it stops. */
+  private releaseProviderPause(): void {
+    if (!this.providerPaused) return;
+    // applyProviderPause owns the transition flag, so let it see the pause and
+    // flip it as it calls resume.
+    void this.applyProviderPause(false);
   }
 
   /** Read the loop's public state; never throws, even with an unreadable journal. */
@@ -376,7 +443,13 @@ export class CaptureEngine {
     // 1. The user's pause switch lives in the journal.
     const runtime = this.readRuntimeState();
     this.adoptRuntimeState(runtime);
-    if (runtime.paused) return this.skip('paused', 'capture is paused by the user');
+    if (runtime.paused) {
+      // Reconcile a journal pause written elsewhere with the provider's own
+      // gate; a recorder that already got SIGUSR1 makes this a no-op.
+      await this.applyProviderPause(true);
+      return this.skip('paused', 'capture is paused by the user');
+    }
+    await this.applyProviderPause(false);
 
     // 2. A locked or sleeping screen has nothing to record.
     const providerState = await this.readProviderState();
@@ -560,6 +633,28 @@ export class CaptureEngine {
     return Math.max(1, Math.round(this.config.capture.intervalSeconds * 1000));
   }
 
+  /**
+   * Send the provider one pause or resume, once per transition.
+   *
+   * A provider without the optional hooks (the shipped screenshot provider) is
+   * untouched: its per-tick capture is already gated by the engine. A failure is
+   * logged and remembered so every tick does not retry a broken provider, and it
+   * never fails the tick: the journaled gate still governs capture.
+   */
+  private async applyProviderPause(paused: boolean): Promise<void> {
+    if (this.providerPaused === paused) return;
+    this.providerPaused = paused;
+    const hook = paused ? this.provider.pause : this.provider.resume;
+    if (typeof hook !== 'function') return;
+    try {
+      await hook.call(this.provider);
+    } catch (error) {
+      this.logger(paused ? 'capture.pause_failed' : 'capture.resume_failed', {
+        error: errorMessage(error),
+      });
+    }
+  }
+
   /** Read the runtime state; an unreadable journal reads as unpaused. */
   private readRuntimeState(): EngineRuntimeState {
     try {
@@ -624,6 +719,15 @@ export class CaptureEngine {
     if (this.lastSweepAt !== undefined && now - this.lastSweepAt < intervalMs) return;
 
     const removed = await this.sweep(now);
+    // Video retention is independent of the frame rule and of the frame sweep's
+    // result: a failing videos walk is logged and does not undo the frames pass
+    // or stop the sweep clock.
+    let removedVideos = 0;
+    try {
+      removedVideos = await this.sweepVideos(now);
+    } catch (error) {
+      this.logger('retention.videos_failed', { error: errorMessage(error) });
+    }
     this.lastSweepAt = now;
     try {
       withJournalWrite(this.journalPath, (db) => {
@@ -633,7 +737,9 @@ export class CaptureEngine {
       // The files were still swept; only the "when" is unknown next start.
       this.logger('retention.state_failed', { error: errorMessage(error) });
     }
-    if (removed > 0) this.logger('retention.swept', { removed, at: now });
+    if (removed > 0 || removedVideos > 0) {
+      this.logger('retention.swept', { removed, removedVideos, at: now });
+    }
   }
 
   /**
@@ -696,6 +802,105 @@ export class CaptureEngine {
     try {
       const info = await stat(path);
       if (info.mtimeMs >= cutoff) return 0;
+      await unlink(path);
+      return 1;
+    } catch {
+      return 0;
+    }
+  }
+
+  /**
+   * Delete recorded video segments older than `capture.videoKeepDays` days and
+   * hidden in-progress segments a crash left older than an hour.
+   *
+   * A segment's age is the start instant in its own `<startMs>-<endMs>.mp4`
+   * name — the file name is the only time source, there is no journal row — and
+   * anything else (a crashed temporary, a stray file) falls back to its mtime.
+   * The retention floor is one day, so a cleanup can never delete today's
+   * recording, and `videoKeepDays: 0` disables the deletion entirely. A missing
+   * videos directory is a no-op that creates nothing; emptied day directories
+   * are removed. Frames are never touched here.
+   * @param now - the sweep instant in epoch milliseconds.
+   * @returns how many files were removed.
+   */
+  private async sweepVideos(now: number): Promise<number> {
+    const keepDays = this.config.capture.videoKeepDays ?? DEFAULT_VIDEO_KEEP_DAYS;
+    if (keepDays <= 0) return 0;
+    const floorDays = Math.max(keepDays, MIN_VIDEO_RETENTION_DAYS);
+    const cutoff = now - floorDays * DAY_MS;
+    const temporaryCutoff = now - TEMPORARY_SEGMENT_MAX_AGE_MS;
+    let entries;
+    try {
+      entries = await readdir(this.videosDirectory, { withFileTypes: true });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return 0;
+      throw error;
+    }
+
+    let removed = 0;
+    for (const entry of entries) {
+      const path = join(this.videosDirectory, entry.name);
+      if (entry.isDirectory()) {
+        removed += await this.sweepVideoDirectory(path, cutoff, temporaryCutoff);
+      } else if (entry.isFile()) {
+        removed += await this.removeExpiredVideo(path, cutoff, temporaryCutoff);
+      }
+    }
+    return removed;
+  }
+
+  /** Sweep one videos day directory, then remove it when the sweep emptied it. */
+  private async sweepVideoDirectory(
+    directory: string,
+    cutoff: number,
+    temporaryCutoff: number,
+  ): Promise<number> {
+    let entries;
+    try {
+      entries = await readdir(directory, { withFileTypes: true });
+    } catch {
+      return 0;
+    }
+
+    let removed = 0;
+    for (const entry of entries) {
+      const path = join(directory, entry.name);
+      if (entry.isDirectory()) {
+        removed += await this.sweepVideoDirectory(path, cutoff, temporaryCutoff);
+      } else if (entry.isFile()) {
+        removed += await this.removeExpiredVideo(path, cutoff, temporaryCutoff);
+      }
+    }
+    // Only an empty directory is removed; a concurrent recorder keeps it.
+    await rmdir(directory).catch(() => undefined);
+    return removed;
+  }
+
+  /**
+   * Delete one video file when its own age predates its cutoff.
+   *
+   * A finalized segment is aged by the start in its name; a hidden temporary
+   * segment by its mtime against the one-hour crash deadline; any other file by
+   * its mtime against the retention cutoff. A failed stat or unlink is not a
+   * sweep failure: the file is simply kept.
+   */
+  private async removeExpiredVideo(
+    path: string,
+    cutoff: number,
+    temporaryCutoff: number,
+  ): Promise<number> {
+    const name = basename(path);
+    const finalized = FINALIZED_SEGMENT_NAME.exec(name);
+    try {
+      let expired: boolean;
+      if (finalized !== null) {
+        expired = Number(finalized[1]) < cutoff;
+      } else {
+        const info = await stat(path);
+        const deadline = name.startsWith(TEMPORARY_SEGMENT_PREFIX) ? temporaryCutoff : cutoff;
+        expired = info.mtimeMs < deadline;
+      }
+      if (!expired) return 0;
       await unlink(path);
       return 1;
     } catch {
