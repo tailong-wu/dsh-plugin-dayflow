@@ -28,7 +28,10 @@ cloud analysis.
 > backend and first-run state; and the first-run card can enable native capture,
 > enable cloud analysis with the host's default model, or — when a Dayflow
 > database exists — import its history and switch to the owned journal, all from
-> the same card. **26 unique host Fetch routes** (27 method entries), text-only, with capture and consent
+> the same card. The working tree also carries the unreleased **0.13.0 Quick
+> look** overlay: the play button on any day card replays the clips Dayflow
+> recorded for it, or the plugin's own native frames, read-only from this Mac.
+> **28 unique host Fetch routes** (29 method entries), text-only, with capture and consent
 > still off until the user clicks. Image admission (D11) remains open; the
 > real-week validation and `1.0.0` follow.
 > Install from a checkout; see [CHANGELOG.md](CHANGELOG.md) and
@@ -58,9 +61,11 @@ stayed. That is the whole dataset.
 - **An optional Web panel**: month segmented rings, week swim lanes, a day view, a **Journal insights**
   view, and a fourth **Settings** view that edits the plugin's own source, capture, analysis, automation, and
   panel switches in place — no profile edit, and no new header button or tab. One header button, one tab,
-  and 26 host Fetch routes (27 method entries). The day view also reviews its cards in place: an inline
+  and 28 host Fetch routes (29 method entries). The day view also reviews its cards in place: an inline
   title/category edit and an inline-confirmed delete, native on the owned journal and bridged with the
-  app's **Allow edits** gate on a Dayflow profile. The month and week views also mark the user's
+  app's **Allow edits** gate on a Dayflow profile. Every card also carries a **Quick look** play button that
+  replays the card's imported recording clips or its native captured frames, read-only and loaded only when
+  opened. The month and week views also mark the user's
   own day goal and review ratings, read-only and drawn from the same records the day view shows, with no
   extra request or route. Review items are decided and task sessions linked or unlinked in the panel, with no
   agent turn. A lazy **Storage** block in the insights view reports the plugin's own frames on disk and
@@ -181,16 +186,23 @@ switch its entry point off entirely.
 
 - Open it from the **Dayflow** button in the conversation header; it collapses to an icon
   when the header runs out of room. Everything is views inside one panel tab.
-- **26 host Fetch routes** back the views: month, week, day, insights, the enablement
+- **28 host Fetch routes** back the views: month, week, day, insights, the enablement
   probe, icons, and the settings read/save, plus the three inline adds, the history scan and
   link, the review decision and task-session attach/detach, capture status, pause and the
   first-run enable, the day-goal write, the card update/delete write, the lazy storage read
-  and its confirmed frame cleanup, and the analysis and automation status lines. The panel
+  and its confirmed frame cleanup, the analysis and automation status lines, and the card
+  media read and its byte route. The panel
   never touches the database itself; `/api/dayflow/settings` is the one path carrying both a
-  `GET` and a `POST`, so the set is 26 unique paths and 27 method entries.
+  `GET` and a `POST`, so the set is 28 unique paths and 29 method entries.
 - **A day's state is never faked.** A day with no captures draws a faint dotted track, a
   captured day with nothing to show draws a plain track, queued analysis pulses amber, and
   a recorded day draws its arcs; missing data is not zero activity.
+- **Quick look** replays a single card without leaving the day: the play button on every
+  card opens a dialog that walks the clips Dayflow recorded for that card's time range (in
+  order, with previous/next and a `1 / 3` caption) or steps a one-second slideshow through
+  the plugin's own captured frames. The media is read only when the dialog opens, served
+  from this Mac, and never written, moved, or uploaded; a card with no servable media says
+  so instead of guessing. Escape, the close button, or a backdrop press closes it.
 - **Journal insights** is the third view: active long tasks with progress and stalled
   marks, the open review queue, recent dated memory claims, stored reflections, and three
   compact status lines (capture, analysis, and the scheduled close). The tasks, memory,
@@ -199,7 +211,7 @@ switch its entry point off entirely.
   and week **briefs** — collapsed rows you expand, with the weekly brief's memory-health
   digest inside the body — and the recent **close history** of the scheduled day close,
   week close, and weekly lint, each with its status, attempts, and error: all read-only,
-  and still one tab, one header button, and 26 host Fetch routes.
+  and still one tab, one header button, and 28 host Fetch routes.
 - **Settings** is the fourth view, next to the other three in the same switch. It edits the
   plugin's own configuration — the source, the capture block, analysis (consent, the
   provider/model pair or the named `analysis.models` list, the window and daily budgets),
@@ -367,6 +379,9 @@ route and credential setup is in [docs/PROVIDERS.md](docs/PROVIDERS.md).
   (directory `0700`, file `0600`) with retention enforced; analysis only ticks while capture and
   analysis are both enabled, and no frame is sent away without the `cloud` consent plus a configured
   provider and model (the legacy pair, or the `analysis.models` entry that is active).
+- The panel's **Quick look** media stays local: it streams the Dayflow app's recording clips
+  and the plugin's own frames from this Mac's disk to the panel, serves them read-only, and
+  never uploads a video or puts media bytes in a model call.
 - The panel's favicon fetch is the only outbound request: one `favicon.ico` per domain, no
   cookies or referrer, loopback and bare-IP names refused, and `icons: false` stops it.
 
@@ -375,7 +390,7 @@ route and credential setup is in [docs/PROVIDERS.md](docs/PROVIDERS.md).
 ```sh
 npm install
 npm run build                # TypeScript → lib/, plus the client bundle
-npm test                     # build, type-check, and run the 757-test suite
+npm test                     # build, type-check, and run the 799-test suite
 npm run typecheck            # type-check sources and tests together
 npm run smoke                # read this Mac's real Dayflow database
 npm run native:smoke         # capture provider only; writes nothing

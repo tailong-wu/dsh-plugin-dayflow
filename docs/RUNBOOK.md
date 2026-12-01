@@ -6,7 +6,7 @@ Operator manual for a **checkout install** of `dsh-plugin-dayflow` at `v0.12.0`:
 
 ## 1. What is installed
 
-A default profile registers **23 tools** (17 with `edits: false`; 12 read tools, `journal_import`, `journal_review`, `journal_task`, `journal_memory`, `journal_reflection`, six editing tools — [TOOLS.md](TOOLS.md)), **8 skills** (`dayflow`, `onboarding`, `standup`, `weekly-review`, `review-queue`, `long-task`, `memory`, `reflection`), **5 slash commands** (`/dayflow-task`, `/dayflow-remember`, `/dayflow-reflect`, `/dayflow-analyze`, `/dayflow-run-close` — [QUICK_CAPTURE.md](QUICK_CAPTURE.md)), and the optional Web panel: one header button, one right-Sidebar tab, month/week/day views plus Journal insights, and the fourth **Settings** view that edits the plugin's own configuration in place (no profile edit needed — [CONFIGURATION.md](CONFIGURATION.md)), whose day view also edits a card's title/category and deletes a card with an inline confirmation (native on the owned journal, bridged behind the app's **Allow edits** switch on a Dayflow profile), and whose insights view carries a lazy **Storage** block that reports the plugin's own frames directory and — behind an inline confirmation — deletes frames older than retention or all frames without touching the journal's cards or the app's recordings; **26 host Fetch routes** over 27 method entries (eleven `GET`, sixteen `POST` — [PANEL.md](PANEL.md)). The default backend is `source: dayflow`, a read-only read of `~/Library/Application Support/Dayflow/chunks.sqlite` plus the app's socket for edits; the optional owned journal (`$DSH_HOME/dayflow/journal.sqlite`, schema **v10**) is not the default ([ARCHITECTURE.md](ARCHITECTURE.md#owned-journal)). Native capture is off by default and every shipped release is text-only (no attachment peer, no image bytes). Zero dependencies beyond the host (`node:sqlite` supplies SQLite). The host is DSH **0.2.2-rc.5**; `package.json` declares DSH `0.2.0-rc.2`, `0.2.1-rc.2`, and `0.2.2-rc.5` compatible (`dsh.compatibility.dshReleases`) and pins the DSH development dependencies to `0.2.2-rc.5` (the seven SDK packages plus three client host peers as devDependencies; `cordis` `4.1.0`). Node ≥ 22.5.
+A default profile registers **23 tools** (17 with `edits: false`; 12 read tools, `journal_import`, `journal_review`, `journal_task`, `journal_memory`, `journal_reflection`, six editing tools — [TOOLS.md](TOOLS.md)), **8 skills** (`dayflow`, `onboarding`, `standup`, `weekly-review`, `review-queue`, `long-task`, `memory`, `reflection`), **5 slash commands** (`/dayflow-task`, `/dayflow-remember`, `/dayflow-reflect`, `/dayflow-analyze`, `/dayflow-run-close` — [QUICK_CAPTURE.md](QUICK_CAPTURE.md)), and the optional Web panel: one header button, one right-Sidebar tab, month/week/day views plus Journal insights, and the fourth **Settings** view that edits the plugin's own configuration in place (no profile edit needed — [CONFIGURATION.md](CONFIGURATION.md)), whose day view also edits a card's title/category and deletes a card with an inline confirmation (native on the owned journal, bridged behind the app's **Allow edits** switch on a Dayflow profile), whose cards each carry a read-only **Quick look** play entry that replays the card's imported recording clips or the plugin's native frames, and whose insights view carries a lazy **Storage** block that reports the plugin's own frames directory and — behind an inline confirmation — deletes frames older than retention or all frames without touching the journal's cards or the app's recordings; **28 host Fetch routes** over 29 method entries (thirteen `GET`, sixteen `POST` — [PANEL.md](PANEL.md)). The default backend is `source: dayflow`, a read-only read of `~/Library/Application Support/Dayflow/chunks.sqlite` plus the app's socket for edits; the optional owned journal (`$DSH_HOME/dayflow/journal.sqlite`, schema **v10**) is not the default ([ARCHITECTURE.md](ARCHITECTURE.md#owned-journal)). Native capture is off by default and every shipped release is text-only (no attachment peer, no image bytes). Zero dependencies beyond the host (`node:sqlite` supplies SQLite). The host is DSH **0.2.2-rc.5**; `package.json` declares DSH `0.2.0-rc.2`, `0.2.1-rc.2`, and `0.2.2-rc.5` compatible (`dsh.compatibility.dshReleases`) and pins the DSH development dependencies to `0.2.2-rc.5` (the seven SDK packages plus three client host peers as devDependencies; `cordis` `4.1.0`). Node ≥ 22.5.
 
 ### Health checks
 
@@ -17,10 +17,10 @@ node -p "require('./package.json').version"   # 0.12.0
 node -p "require('./package.json').dsh.compatibility.dshReleases['0.2.2-rc.5']"  # compatible
 git describe --tags                           # v0.12.0 (tag) / v0.12.0-N-g<sha> after later docs commits
 git tag --list | wc -l                        # 26
-npm test                                      # tests 757 · pass 757 · fail 0 (builds first; 557 at the v0.9.2 tag)
+npm test                                      # tests 799 · pass 799 · fail 0 (builds first; 757 at the v0.12.0 tag, 557 at v0.9.2)
 npm run typecheck                             # exit 0, no output
 npm run rehearsal                             # REHEARSAL PASS: 20/20 checks passed
-npm run check:package                         # check-package: ok · 165 files · 2.79 MB packed · 4.84 MB unpacked (the count grows as docs land)
+npm run check:package                         # check-package: ok · 170 files · 2.84 MB packed · 4.99 MB unpacked (the count grows as docs land)
 J="${DSH_HOME:-$HOME/.dsh}/dayflow/journal.sqlite"; test -f "$J" && sqlite3 "$J" 'SELECT version FROM schema_version;'  # 10 once it exists
 ```
 
@@ -29,6 +29,7 @@ J="${DSH_HOME:-$HOME/.dsh}/dayflow/journal.sqlite"; test -f "$J" && sqlite3 "$J"
 - `npm view dsh-plugin-dayflow version` answers **E404**, not a version: nothing is published (owner decision D7), so `dsh plugin add` and `npm install` of the package name are not install or upgrade paths here — use a checkout.
 - Release trail: **26 tags / 26 GitHub Releases**, `v0.12.0` Latest; the tag is annotated. With an authenticated `gh`: `gh release list -R tailong-wu/dsh-plugin-dayflow --limit 30 | wc -l` → `26`. A tag without a Release is a trail gap only (§7).
 - In the app, the second health check is the panel's Journal insights view: its capture, analysis, and close-state lines must agree with the profile, the header **Dayflow** button must open the tab, and the fourth **Settings** view must show the profile's resolved values (read-only when this profile cannot write them).
+- The day view's per-card play entry opens the read-only **Quick look** overlay: an imported Dayflow card replays the clips the app recorded for that card's time range from `~/Library/Application Support/Dayflow/recordings` (read-only, previous/next between clips), and a native card steps a one-second slideshow of the plugin's own JPEG frames. The media is read lazily and is never written, moved, deleted, or uploaded; a card with no servable media shows its empty state ([PANEL.md § Quick look](PANEL.md#quick-look)).
 
 ## 2. First run
 
@@ -197,17 +198,17 @@ Apply it in the profile's patch and reload; Dayflow's own app data is untouched.
 
 | Check | Command (repo root) | Expected on the current line |
 | --- | --- | --- |
-| Suite | `npm test` | `757 pass / 0 fail` (557 at the `v0.9.2` tag) |
+| Suite | `npm test` | `799 pass / 0 fail` in the working tree (757 at the `v0.12.0` tag; 557 at `v0.9.2`) |
 | Types | `npm run typecheck` | exit 0, no output |
 | Fixture rehearsal | `npm run rehearsal` | `REHEARSAL PASS: 20/20 checks passed` |
 | Package shape | `npm run check:package` | `check-package: ok`, exactly one package, no `src/`, `tests/`, `scripts/`, sourcemaps |
 | Tag trail | `git tag --list \| wc -l` | `26` |
 | Release trail | `gh release list -R tailong-wu/dsh-plugin-dayflow --limit 30 \| wc -l` | `26`, `v0.12.0` Latest |
 | npm | `npm view dsh-plugin-dayflow version` | `E404` (expected; D7) |
-| Defaults untouched | `git diff v0.12.0 -- src/config.ts cordis.patch.yml package.json` | empty (the tree is at the tag; the commits after it are docs-only) |
+| Defaults untouched | `git diff v0.12.0 -- src/config.ts cordis.patch.yml package.json` | empty (the 0.13.0 working tree changes no default, bundle patch, or package version) |
 | Schema | `J="${DSH_HOME:-$HOME/.dsh}/dayflow/journal.sqlite"; test -f "$J" && sqlite3 "$J" 'SELECT version FROM schema_version;'` | `10` |
 | Docs links | open the changed pages; no repository script checks links | every relative link resolves |
-| Shipped counts | README/ROADMAP/ARCHITECTURE: 757 tests in the current tree (557 at the `v0.9.2` tag), 26 paths / 27 method entries, 5 commands, 23 tools, 8 skills, schema v10 | unchanged |
+| Shipped counts | README/ROADMAP/ARCHITECTURE: 799 tests in the current tree (757 at `v0.12.0`, 557 at `v0.9.2`), 28 paths / 29 method entries, 5 commands, 23 tools, 8 skills, schema v10 | unchanged |
 
 Record **date, commit (`git rev-parse --short HEAD`), tag, Node version, macOS version, and each result**, including deviations. A green run is the expected state; against a tagged record any change in a shipped count or default is a finding to explain, not a routine bump. A tag without a GitHub Release is a release-trail gap only — fix it by hand (the `v0.6.0` gap was backfilled that way) and record it; it does not affect the plugin's runtime or this runbook's upgrade path.
 
@@ -235,7 +236,7 @@ Deeper routes: [PANEL.md](PANEL.md), [NATIVE_PORT.md](NATIVE_PORT.md) for the ca
 
 ## 9. Maintenance notes
 
-**Revision checked.** This runbook was revised on **2026-11-30** for the current `v0.12.0` tree: package version **0.12.0**, release commit **`446fcf5`**, DSH host **0.2.2-rc.5** (declared compatible and pinned in the development dependencies, with `cordis` `4.1.0`), Node **v25.8.1**, macOS **15.1** (arm64). The §1 release-gate numbers for this tree: 757/757 tests (557 at the `v0.9.2` tag), typecheck clean, rehearsal 20/20, package shape OK, npm 404, **26 tags and 26 GitHub Releases with `v0.12.0` Latest**; re-run §1 before trusting them. The runbook is **written, not exercised**: no first-run or rollback has been walked through on a real cutover profile, because that is the owner's real week on this tree — D10 is answered, D11 stays open.
+**Revision checked.** This runbook was revised on **2026-11-30** for the `v0.12.0` tree and updated on **2026-12-01** for the working tree's unreleased **0.13.0 Quick look**: package version **0.12.0**, last release commit **`446fcf5`** (docs HEAD `3c18f7e`), DSH host **0.2.2-rc.5** (declared compatible and pinned in the development dependencies, with `cordis` `4.1.0`), Node **v25.8.1**, macOS **15.1** (arm64). The §1 release-gate numbers for the working tree: **799/799 tests**, **28 paths / 29 method entries** (thirteen `GET`, sixteen `POST`) and a 170-file package at the 0.13.0 gate (the `v0.12.0` tag itself is 757/757 over 26 paths / 27 method entries), typecheck clean, rehearsal 20/20, package shape OK, npm 404, **26 tags and 26 GitHub Releases with `v0.12.0` Latest**; re-run §1 before trusting them. The runbook is **written, not exercised**: no first-run or rollback has been walked through on a real cutover profile, because that is the owner's real week on this tree — D10 is answered, D11 stays open.
 
 **Host cohort.** DSH `0.2.0-rc.2`, `0.2.1-rc.2`, and `0.2.2-rc.5` are declared compatible in `dsh.compatibility.dshReleases`; this Mac runs **0.2.2-rc.5**, and the DSH development dependencies are pinned to it (`cordis` `4.1.0`). The `0.9.2` tag was a compatibility patch only: no behaviour, default, schema, route, command, tool, skill, peer-range, or runtime-dependency change, and it changed no owner decision. The 2026-11-27 pause it belonged to is over: D1, D7, and D10 are answered, D2 is partially answered, D11 stays open, and npm remains **404** (D7).
 

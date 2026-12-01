@@ -134,6 +134,33 @@ dsh  ──tools──▶  dsh-plugin-dayflow  ──read──▶  chunks.sqlit
   lazy `GET /api/dayflow/storage` (never a mount-time probe) and
   `POST /api/dayflow/storage/prune` (`mode: 'retention' | 'all'` plus
   `confirm: true`).
+- **Card quick look (0.13.0).** `src/card-media.ts` builds one day card's
+  quick-look answer and `src/media.ts` serves the bytes; both are reads. The
+  builder opens the active backend read-only (the Dayflow database or the owned
+  journal), reads one `timeline_cards` row by record ID and the distinct
+  `screenshots` files whose `captured_at` falls inside its `[start_ts, end_ts]`,
+  and classifies each file by the directory it resolves into:
+  `defaultRecordingsDirectory()` (`src/paths.ts`) — the Dayflow app's
+  `~/Library/Application Support/Dayflow/recordings` — accepts `.mp4` as a
+  **video** segment, and the plugin's `defaultFramesDirectory(journalPath)`
+  accepts `.jpg`/`.jpeg`/`.png` as a **frame** segment. A media directory that
+  is missing, a file that no longer exists, a non-media suffix, and a real path
+  outside its directory are skipped, so one stale row cannot fail the card.
+  Video wins when any clip overlaps the card, otherwise frames, otherwise the
+  answer is `kind: 'none'`; only the winning class is returned, in capture
+  order. `GET /api/dayflow/card/media?record_id=N` exposes that answer. The
+  bytes route, `GET /api/dayflow/media?kind=video|frame&path=<relative>`, is
+  contained twice — lexically and by resolved real path, so a `..`, an absolute
+  path, or a symlink pointing out of the directory is refused — and streams one
+  file: `200` with the media type for a plain read, `206` with `Content-Range`
+  for a `Range` request, and a `no-store` cache policy on every answer (a file
+  answer is also `private`).
+  The client half is `src/client/quick-look.tsx`, a lazily fetched overlay that
+  plays the card's clips in order or steps a one-second frame slideshow; it
+  contributes no write, database open, or model call, and adds no schema change,
+  configuration key, or entry point. The Dayflow app's recordings are read-only
+  here: the plugin never moves, manages, or deletes one, and no media is
+  uploaded for analysis.
 - **Categories** live in the app's preferences
   (`teleportlabs.com.Dayflow`, key `colorCategories`), not in SQLite. They are
   read with `defaults export` and parsed from the plist.
@@ -235,9 +262,11 @@ src/
   icons.ts        favicon fetch, cache, and the icon route's data
   setup.ts        read-only detection of the Dayflow install
   errors.ts       the stable failure codes
-  paths.ts        Dayflow's database/socket, the plugin's own paths, and the shared frames directory
+  paths.ts        Dayflow's database/socket, the app's read-only recordings directory, the plugin's own paths, and the shared frames directory
+  card-media.ts   one card's quick-look read: card row + screenshot rows → video/frame segments, read-only
+  media.ts        read-only media serving: directory containment, Range 206, media types, no-store
   activities.ts   card review/edit native store: update in place, soft delete with import markers
-  panel.ts        the host Fetch routes behind the Web panel (reads, adds, decisions, card review, settings, status lines)
+  panel.ts        the host Fetch routes behind the Web panel (reads, adds, decisions, card review, settings, media, status lines)
   panel-contract.ts  the wire payloads shared by host and browser
   settings.ts     the Settings view's host half: resolved snapshot, patch validation, one configEditor merge
   storage.ts      the panel's frame-storage read model and its guarded prune: owned frames only, containment checks, rows kept
@@ -250,7 +279,7 @@ src/
   tools/reflection.ts the journal_reflection tool
   tools/write.ts  the six editing tools
   client/         the browser half: month calendar, week swim lanes, day
-                  detail, card edit form, insights tab, settings form, rings, styles
+                  detail, card edit form, quick-look overlay, insights tab, settings form, rings, styles
 skills/           SKILL.md per skill, shipped in the npm package
 tests/            node:test suite with a fixture database and a fake socket
 scripts/smoke.mjs real-data smoke test
@@ -308,15 +337,19 @@ dependency. The later lines are recorded in [ROADMAP.md](ROADMAP.md) and
 `v0.11.0` (never tagged on its own), the install-and-replace line ran `v0.11.0`
 (23rd), `v0.11.1` (24th), and `v0.11.2` (25th), and the panel-entry line closed
 at **`v0.12.0`** (the 26th tag and Latest, cut 2026-11-30); the owner's real week
-on that tree precedes `1.0.0`, planned as the 27th tag.
+on that tree precedes `1.0.0`, planned as the 27th tag. The working tree on top
+of `v0.12.0` carries the unreleased **0.13.0 card Quick look** described above;
+no tag has been cut for it yet.
 
 At the `v0.9.2` tag the tree ran **557** tests, served **18** host Fetch routes
 (nine `GET` and nine `POST`), registered **5** slash commands and **23** tools
 (17 with `edits: false`), shipped **8** skills, and kept owned schema **v10**.
-The current `v0.12.0` tree runs **757** tests, serves **26** unique host Fetch
-paths over **27** method entries (eleven `GET` and sixteen `POST`), and keeps the
-same **5** commands / **23** tools / **8** skills and schema **v10**. Nothing is
-on the npm registry: the line is tagged in the repository and the registry
+The `v0.12.0` tag runs **757** tests over **26** unique host Fetch paths and
+**27** method entries (eleven `GET` and sixteen `POST`); the current working
+tree carries the unreleased 0.13.0 Quick look and runs **799** tests over **28**
+unique paths and **29** method entries (thirteen `GET` and sixteen `POST`), with
+the same **5** commands / **23** tools / **8** skills and schema **v10**. Nothing
+is on the npm registry: the line is tagged in the repository and the registry
 answers 404 (no publish authorization, owner decision D7).
 
 ## Development
@@ -324,7 +357,7 @@ answers 404 (no publish authorization, owner decision D7).
 ```sh
 npm install
 npm run build       # TypeScript → lib/, with .d.ts files
-npm test            # 757 tests (557 at the v0.9.2 tag): boundaries, SQL, adapters, import, review queue, long tasks, memory, reflections, context injection, panel, card review, settings view, frame storage and prune, history scan, native capture, cutover rehearsal, bundle
+npm test            # 799 tests (757 at the v0.12.0 tag, 557 at v0.9.2): boundaries, SQL, adapters, import, review queue, long tasks, memory, reflections, context injection, panel, card review, settings view, frame storage and prune, card media and quick look, history scan, native capture, cutover rehearsal, bundle
 npm run typecheck   # type-check sources and tests together
 npm run smoke       # read this Mac's real Dayflow database (needs real data)
 npm run check:package  # assert the tarball ships lib/ and skills/ and no src/, tests/, or sourcemaps

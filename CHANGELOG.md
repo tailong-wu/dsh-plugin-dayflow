@@ -4,6 +4,53 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+The next line adds the day card's **Quick look**: a read-only replay of the
+media behind one card, without leaving the panel and without adding a tab, a
+view, or an entry point. Everything it reads stays local; capture and analysis
+consent stay off until the user acts, the npm registry still answers `404`, and
+there is no schema or privacy-default change.
+
+### Added
+
+- **Card Quick look (0.13.0).** Every card in the day view gains a small
+  **Quick look** play button. It opens a dialog that reads the card's media
+  lazily (opening a day never scans media) and plays one of two things: an
+  **imported Dayflow card** replays the clips the app recorded inside the
+  card's time range from
+  `~/Library/Application Support/Dayflow/recordings/*.mp4` — read-only, several
+  clips in order, a finished clip advancing to the next and stopping on the
+  last, **‹**/**›** with wrap-around, and a `1 / 3` plus capture-time caption —
+  and a **native card** steps a one-second slideshow of the plugin's own JPEG
+  frames (**Play/Pause**, previous/next with wrap-around), with `Frame 2 of 7`
+  alt text. A card with no servable file shows a **No media to look back at**
+  empty state that explains the imported recording may not be on this Mac and
+  native capture stored no frames for it, and a failed read (or a clip that
+  fails to load) is explained in place with a **Retry**. The close button,
+  Escape, and a backdrop press dismiss the overlay, focus returns to the card's
+  play entry, and the entry exists regardless of `edits_enabled` because the
+  overlay is a read.
+  Two read routes back it: `GET /api/dayflow/card/media?record_id=N` answers
+  `{media: {card, kind: 'video' | 'frames' | 'none', segments: [{url,
+  captured_at?, file_size?}], total_bytes, summary_url?}}` — video when any
+  clip overlaps the card, otherwise frames, otherwise `none` — with `404` for a
+  missing card or backend and `400` for a malformed `record_id`; and
+  `GET /api/dayflow/media?kind=video|frame&path=<relative>` streams one file
+  with `200`/`206` (`Range`, `Content-Range`) and a media type, `403` for a
+  path that escapes its media directory by spelling or by symlink, `404` for a
+  missing file or non-media suffix, and `400` for an unknown kind or a missing
+  path, with a `no-store` cache policy on every answer (file answers are also
+  `private`). The route set moves **27 → 29 method
+  entries** (13 `GET` + 16 `POST`) over **28 unique paths**; the plugin still
+  has one entry, one header button, one tab, and four views.
+  It is read-only throughout: it writes neither the owned journal nor the
+  Dayflow app's database, never moves, manages, or deletes a recording, never
+  uploads a video for analysis, and adds **no schema change, no new
+  configuration key, and no privacy-default change** — capture and analysis
+  consent stay off until the user clicks. The suite measures **799/799** in the
+  current tree; typecheck, build, and `check:package` are green (170 files).
+
 ## [0.12.0] - 2026-11-30
 
 The panel-entry completion release. Without the Dayflow app, an owned profile can

@@ -46,7 +46,7 @@ What is copied, and what is deliberately not:
 | Source table(s) | Imported? | What it carries |
 | --- | --- | --- |
 | `timeline_cards`, `observations` | yes | the day's cards: title, summary, category, apps, start/end, evidence |
-| `analysis_batches`, `screenshots` | yes | the analysis/capture bookkeeping the day view and status line read. Screenshot **rows** (capture timestamps, file paths, capture state) are imported; the **JPEG pixels are not copied**, and the panel never renders them |
+| `analysis_batches`, `screenshots` | yes | the analysis/capture bookkeeping the day view and status line read. Screenshot **rows** (capture timestamps, file paths, capture state) are imported; the **files they point at are not copied**. The panel's **Quick look** reads a row's file in place and read-only: an imported row still points into the Dayflow app's `recordings` directory (so imported cards replay only while those files stay there), while a native row points into the plugin's own frames directory |
 | `daily_standup_entries` | yes | standup rows |
 | `day_goals`, `day_goal_categories` | yes | the user's focus goals and category lists |
 | `journal_entries`, `timeline_review_ratings` | yes | the user's own journal notes and focused/neutral/distracted marks |
@@ -230,13 +230,27 @@ Then restart/reload. The owned-journal location and every other key are in
 - **Verify the history.** The month calendar now paints the imported days and the
   day view opens their cards. If the panel was reading Dayflow a moment ago, a
   reload is what makes `source: owned` the active backend.
+- **Quick look keeps reading the app's recordings for imported cards.** The day
+  view's play button on an imported card replays the clips the app recorded for
+  that card by reading the files its imported `screenshots` rows point at — the
+  app's own `~/Library/Application Support/Dayflow/recordings/*.mp4`. The
+  migration copies the rows, never the video files: those are opened read-only,
+  are not uploaded for analysis, and are never managed (moved or deleted) by
+  this plugin. So imported cards keep their replay only while the app's
+  recordings stay where the app wrote them; if the app or you delete or move
+  them, the card opens its empty Quick look state (**No media to look back at**)
+  instead of failing the day. Cards captured natively after the switch replay
+  the plugin's own JPEG frames, which live under its frames directory
+  (`$DSH_HOME/dayflow/frames`) and follow the plugin's own retention.
 - **The Dayflow app is now optional.** Once you are satisfied, you can quit — or
   remove — the app; the plugin no longer reads its database after the switch.
   Keep the app's `chunks.sqlite` (and the app's recordings) if you want the
-  originals: the imported copy holds the rows, not the frame images. If the app
-  keeps recording and you later want those days too, run `journal_import({})`
-  again while `databasePath` still points at it; the import is additive and
-  idempotent, and the owned backend picks the new rows up without another switch.
+  originals: the imported copy holds the rows, not the frame images. Keeping the
+  recordings is also what keeps imported cards' Quick look replay working (see
+  above). If the app keeps recording and you later want those days too, run
+  `journal_import({})` again while `databasePath` still points at it; the import
+  is additive and idempotent, and the owned backend picks the new rows up without
+  another switch.
 - **App edits are a Dayflow-only tool.** The editing tools and the panel's edit
   affordances are rejected on the owned backend ("Editing the owned journal is
   not part of this release"); use `source: dayflow` for those app edits. The
@@ -294,9 +308,12 @@ Then restart/reload. The owned-journal location and every other key are in
   `source`.
 - **Privacy.** The import copies local rows between two local files and makes no
   network call. Titles, summaries, apps, goals, and journal entries stay on this
-  Mac. Only if you later enable cloud **analysis** does window metadata (frontmost
-  app, window title, frame hash — never the image) go to the configured model;
-  see [`PROVIDERS.md`](PROVIDERS.md) and the panel's analysis line.
+  Mac. **Quick look is local too**: it streams a recording clip or a frame from
+  this Mac's disk to the panel, never uploads a video, and makes no analysis
+  call. Only if you later enable cloud **analysis** does window metadata
+  (frontmost app, window title, frame hash — never the image) go to the
+  configured model; see [`PROVIDERS.md`](PROVIDERS.md) and the panel's analysis
+  line.
 
 ## 6. Troubleshooting
 

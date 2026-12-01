@@ -23,7 +23,9 @@
 > `analysis.models` 列表，D2 的 A 基线）折叠进 cutover 机制，`v0.11.1`/`v0.11.2` 增加 first-run
 > 两键设置、权限感知提示与现有 Dayflow 用户的一键迁移（导入历史、切换 owned、开启 capture）。
 > capture 已启用且没有 Dayflow 数据库时 source 自动为 `owned`；面板显示 backend 与 first-run
-> 状态；迁移与分析动作均可一键完成——26 条 host Fetch 路由（27 个方法条目）、text-only；在你点击前 capture 与
+> 状态；迁移与分析动作均可一键完成。工作树还带着尚未发布的 **0.13.0 Quick look（快速回看）**：
+> 任意日卡片上的播放按钮可以回看 Dayflow 为该时段录下的片段，或插件原生采集的帧，全部只读、
+> 只从本机读取。**28 条 host Fetch 路由**（29 个方法条目）、text-only；在你点击前 capture 与
 > consent 仍关闭。图像 admit（D11）仍 open；真实一周验证与 `1.0.0` 随后。请从源码 checkout
 > 安装；详见 [CHANGELOG.md](CHANGELOG.md) 与 [docs/ROADMAP.md](docs/ROADMAP.md)。
 
@@ -45,9 +47,10 @@ Dayflow 只看屏幕：前台是哪个应用或网站、上面有什么、持续
 - **8 个技能**：`dayflow`、`onboarding`、`standup`、`weekly-review`、`review-queue`、`long-task`、`memory`、`reflection`。
 - **可选 Web 面板**：月历分段圆环、周泳道、日视图、**Journal insights（洞察）** 视图，以及第四个
   **Settings（设置）** 视图——在面板里直接改插件自己的 source、capture、analysis、automation 与 panel
-  开关，不需要手改 profile，也不新增头部按钮或标签页；仍然只有一个头部按钮、一个标签页和 26 条 host Fetch
-  路由（27 个方法条目）。日视图还能就地审阅卡片：内联修改标题/分类、内联确认后删除；owned 日志上是原生写入，
-  Dayflow 后端仍受应用自己的 **Allow edits** 开关限制。
+  开关，不需要手改 profile，也不新增头部按钮或标签页；仍然只有一个头部按钮、一个标签页和 28 条 host Fetch
+  路由（29 个方法条目）。日视图还能就地审阅卡片：内联修改标题/分类、内联确认后删除；owned 日志上是原生写入，
+  Dayflow 后端仍受应用自己的 **Allow edits** 开关限制。每张卡片还带一个 **Quick look（快速回看）** 播放按钮：
+  回看该卡片对应时段的导入录像片段，或插件原生采集的帧；只读，且只在打开时才读取。
   月视图与周泳道也会标出用户自己设置的当日目标（day goal）与回顾标记（review ratings）——只读，与日视图显示的是同一份记录，不新增请求或路由。回顾队列可在面板里直接决定，
   任务 session 可直接关联或解绑，无需 agent turn。洞察视图还提供可折叠的 **Storage（存储）** 块：只读显示插件
   自有帧的占用与保留期，并可在内联确认后删除过期帧或全部帧——不删除日志卡片与观察记录，也不会碰 Dayflow app 的
@@ -149,18 +152,22 @@ profile 也可以把入口整个关掉。
 ![dsh 右侧栏中的 Dayflow 月历](docs/panel.zh.png)
 
 - 从对话头部的 **Dayflow** 按钮打开，头部空间不够时收成图标；所有内容都是同一个面板标签页里的视图。
-- **26 条 host Fetch 路由**支撑这些视图：月、周、日、洞察、启用探测、图标，以及设置的读取/保存，加上三条内联添加、
+- **28 条 host Fetch 路由**支撑这些视图：月、周、日、洞察、启用探测、图标，以及设置的读取/保存，加上三条内联添加、
   历史扫描与关联、回顾决定与任务 session 的 attach/detach、采集状态与暂停、当日目标的写入、卡片修改/删除的
-  写入、存储的读取与清理，以及 analysis 与 automation 状态行。面板自己从不直接访问数据库；
-  `/api/dayflow/settings` 是唯一同时带 `GET` 与 `POST` 的路径，所以集合是 26 条唯一路径、27 个方法条目。
+  写入、存储的读取与清理、analysis 与 automation 状态行，以及卡片媒体的读取与其字节路由。面板自己从不直接访问数据库；
+  `/api/dayflow/settings` 是唯一同时带 `GET` 与 `POST` 的路径，所以集合是 28 条唯一路径、29 个方法条目。
 - **不会把缺失数据画成零活动**：没有录屏的日期画淡点线，有录屏但无活动的日期画浅色轨道，
   分析排队中的日期显示琥珀色脉冲，有记录的日期才画彩色弧段。
+- **Quick look（快速回看）** 无需离开日视图就能回看单张卡片：每张卡片上的播放按钮打开一个对话框，
+  按顺序播放 Dayflow 为该卡片时段录下的片段（可用上一段/下一段，并显示 `1 / 3` 与拍摄时间），
+  或以 1 秒间隔播放插件原生采集的帧。媒体只在对话框打开时读取，从本机提供，绝不写入、移动或上传；
+  没有可回看媒体的卡片会直接说明原因。关闭按钮、Escape 或点击背景都能关闭。
 - **Journal insights（洞察）** 是第三个视图：进行中的长任务（含进度与停滞标记）、待决回顾队列、
   最近的带日期记忆 claim、已保存的反思，以及三条紧凑状态行（采集、analysis 和定时收盘）。任务、记忆和
   反思块都支持内联添加，回顾队列与任务 session 则可在面板内就地决定/解绑，不需要 agent turn。视图还能
   阅读已保存的 day/week **briefs**：折叠行展开就是正文，周 brief 的记忆健康摘要也在正文内；以及最近的
   **收盘记录**（定时日收盘、周收盘和每周检查的状态、尝试次数与错误），全部只读，仍然只有一个标签页、
-  一个头部按钮和 26 条 host Fetch 路由。
+  一个头部按钮和 28 条 host Fetch 路由。
 - **Settings（设置）** 是第四个视图，与其余三个共用同一个切换器。它编辑插件自己的配置——source、
   capture 块、analysis（consent、provider/model 对或具名 `analysis.models` 列表、窗口与每日预算）、
   automation，以及五个 panel 开关——并通过宿主的 config editor 保存，所以常用开关不必再手改 profile。
@@ -305,6 +312,8 @@ capture/analysis/automation 配置块见 [docs/CONFIGURATION.md](docs/CONFIGURAT
 - 原生采集默认关闭，帧只写入 `$DSH_HOME/dayflow/frames/`（目录 `0700`、文件 `0600`），
   有保留清理；只有在采集与分析都开启时分析才会 tick，未设置 `cloud` 授权与显式 provider/model 对
   （旧对，或 `analysis.models` 中选中的条目）前也不会外发。
+- 面板的 **Quick look（快速回看）** 媒体留在本机：从本机磁盘把 Dayflow app 的录像片段和插件自己的帧
+  只读地提供面板播放，绝不上传视频，也不会把媒体字节放进模型调用。
 - 面板的 favicon 抓取是唯一的对外请求：每个域名一次 `favicon.ico`，不带 cookie 与 referrer，
   拒绝 loopback 与裸 IP；设 `icons: false` 可完全关闭。
 
@@ -313,7 +322,7 @@ capture/analysis/automation 配置块见 [docs/CONFIGURATION.md](docs/CONFIGURAT
 ```sh
 npm install
 npm run build                # TypeScript → lib/，以及 client bundle
-npm test                     # 构建、类型检查并运行 757 个测试
+npm test                     # 构建、类型检查并运行 799 个测试
 npm run typecheck            # 同时类型检查源码与测试
 npm run smoke                # 读取本机真实 Dayflow 数据库
 npm run native:smoke         # 只测采集 provider，不写入任何数据

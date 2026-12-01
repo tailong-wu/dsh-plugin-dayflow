@@ -82,10 +82,62 @@ card placed at its time and tinted with its category colour.
 - On touch devices hover is replaced by tap: a tap opens the day, and the back
   control sits in the day header.
 
+### Quick look
+
+- **Every card carries a play entry.** A small **Quick look** button sits in
+  the card's quiet action row, beside **Edit**/**Delete** when the card is
+  editable. It opens a read-only overlay and is never gated by
+  `edits_enabled`, so a Dayflow profile with **Allow edits** off keeps it.
+- **The media is read lazily.** Opening the overlay is the only time the panel
+  sends `GET /api/dayflow/card/media?record_id=N`; opening a day never scans
+  media, and closing the overlay aborts a request still in flight. The answer
+  picks one of three kinds for the card's time range:
+  - **video** — an **imported Dayflow card** (or any card read from the app's
+    own database) plays the clips the app recorded inside that range, served
+    read-only from the app's own
+    `~/Library/Application Support/Dayflow/recordings` directory. The clips
+    play in order in one player; a finished clip advances to the next and
+    stops on the last instead of looping, and **‹**/**›** step
+    previous/next with wrap-around. The caption under the player is `2 / 3`
+    plus that clip's capture time when the app stored one, and the head reads
+    the card's title, its time span, and the segment count and total size
+    (`3 segments · 12.4 MB`).
+  - **frames** — a **native card** plays the plugin's own captured JPEG frames
+    as a one-second slideshow. It starts playing when the overlay opens;
+    **Play/Pause** stops and resumes the timer, and **‹**/**›** step through
+    the frames with wrap-around, while a one-frame card has nothing to advance
+    to. Each frame's alt text is `Frame 2 of 7`, and the same `2 / 3 · 9:12 AM`
+    caption carries its capture time.
+  - **none** — the card exists but no servable media was found: the overlay
+    reports **No media to look back at** and explains that the imported Dayflow
+    recording may not be on this Mac and native capture stored no frames for
+    it.
+- **A read that fails is explained in place.** The overlay is one shell with
+  loading, empty, and error states; a media read that fails shows the host's
+  shortened reason and a **Retry**, and a clip that fails to load keeps its
+  player with a retry that asks for the bytes again. The bytes are
+  served by the same-origin `GET /api/dayflow/media` route (see
+  [Panel routes and icons](#panel-routes-and-icons)), so the overlay hands each
+  segment URL to `<video>`/`<img>` and never builds a path itself.
+- **Closing is always available.** The close button, Escape, and a backdrop
+  press all dismiss the overlay; focus moves to the close button on open and
+  returns to the card's play entry on close. The overlay is a dialog over the
+  day view — not a tab, view, or second entry point — and it adds no header
+  control.
+- **It is read-only throughout.** Quick look writes neither journal nor app
+  data: it opens the active backend read-only, stats the files its
+  `screenshots` rows point at, and serves their bytes. It never moves,
+  deletes, or manages a recording, never writes Dayflow's database, and never
+  uploads a video for analysis — the media is read from this Mac. A card whose
+  imported recording was deleted or moved goes to the empty state instead of
+  failing the day view (see
+  [MIGRATION.md § After the switch](MIGRATION.md#4-after-the-switch)).
+
 ### Card review and edit
 
-- Every card in the day view carries two quiet controls, **Edit** and
-  **Delete**. Edit replaces the card with an inline form — a title input (up to
+- Every card in the day view also carries the two quiet review controls,
+  **Edit** and **Delete**, when `edits_enabled` is true. Edit replaces the card
+  with an inline form — a title input (up to
   200 characters) and a category select drawn from the day's own categories —
   with **Save** and **Cancel**. Delete replaces the card with an inline
   confirmation, **Delete this card? It also removes its observations. This
@@ -623,10 +675,12 @@ card placed at its time and tinted with its category colour.
   `/api/dayflow/settings` with **both** a `GET` and a `POST` (see
   [Settings view](#settings-view)). The Storage block adds the lazy
   `GET /api/dayflow/storage` read and its `POST /api/dayflow/storage/prune`
-  (see [Storage](#storage)). Together with the icon route below, those
-  are the panel's host Fetch routes — **twenty-six unique paths / twenty-seven
-  method entries: eleven `GET` and sixteen `POST`**. `/api/dayflow/settings` is
-  the one path that carries both methods.
+  (see [Storage](#storage)). The day view's **Quick look** adds the two
+  read-only routes `GET /api/dayflow/card/media` and
+  `GET /api/dayflow/media` (see [Quick look](#quick-look)). Together with the
+  icon route below, those are the panel's host Fetch routes — **twenty-eight
+  unique paths / twenty-nine method entries: thirteen `GET` and sixteen
+  `POST`**. `/api/dayflow/settings` is the one path that carries both methods.
 - `/api/dayflow/settings` is the Settings view's one exact route, and the
   panel's only path with two methods. The `GET` answers `{settings, editable}`:
   `settings` is the resolved configuration snapshot the form renders (`source`;
@@ -675,6 +729,41 @@ card placed at its time and tinted with its category colour.
   the analysis bookkeeping keep working. A missing frames directory is a
   successful no-op. Neither route opens the Dayflow app's database or touches
   its recordings.
+- The **Quick look** media read is `GET /api/dayflow/card/media?record_id=N`. It
+  validates the query as a positive integer and answers `{media}`: `card`
+  (`record_id`, `start_ts`/`end_ts` in epoch seconds, `title`), `kind`
+  (`video`, `frames`, or `none`), `segments` (`{url, captured_at?, file_size?}`,
+  in capture order), `total_bytes`, and the additive `summary_url` when the app
+  stored one. It opens the active backend read-only and classifies the files the
+  card's `screenshots` rows point at by their directory: an `.mp4` under the
+  Dayflow app's `recordings` directory is a **video** segment, a
+  `.jpg`/`.jpeg`/`.png` under the plugin's frames directory is a **frame**
+  segment, and a stale pointer, a missing file, a path outside its directory, or
+  a non-media suffix is skipped rather than reported. The winning class is video
+  when any clip overlaps the card, otherwise frames, otherwise `none` with an
+  empty `segments` list, so every URL in one answer is playable the same way. A
+  missing card, a missing backend file, or a card without a usable time range
+  answers `{error: "..."}` with `404` (`not_found`) instead of an empty quick
+  look; a missing, zero, negative, or non-decimal `record_id` answers `400`
+  (`invalid_input`) before the backend is opened. The read creates no database
+  or directory and writes nothing.
+- `GET /api/dayflow/media?kind=video|frame&path=<relative>` serves one
+  segment's bytes and is what every `url` above points at. `kind=video` reads
+  the Dayflow app's recordings directory and `kind=frame` the plugin's frames
+  directory; `path` is resolved inside that directory and contained twice — by
+  spelling (`..` and absolute paths are refused before the filesystem is
+  touched) and by real path (a symlink that points out is refused) — so no
+  request reads a file outside its own media directory. An unknown or missing
+  `kind`, a missing `path`, or an empty one answers `{error: "..."}` with `400`
+  (`invalid_input`), an escape answers `403`, and a missing root, a missing
+  file, a non-file, or a suffix that does not belong to the kind answers `404`
+  (`not_found`). A plain read answers `200` with the file's `content-type` and
+  length; a `Range` read answers `206` with `Content-Range` (and `416` when the
+  range lies past the end) so an mp4 seeks without a full download. A file
+  answer carries `accept-ranges: bytes`, `x-content-type-options: nosniff`, and
+  `cache-control: private, max-age=0, no-store`; an error answer is JSON with
+  `cache-control: no-store`. The route reads one file, never lists a
+  directory, and never writes.
 - The day-goal form adds `POST /api/dayflow/goals`: it takes
   `{date?, focus_minutes, distraction_limit_minutes?, focus_categories?,
   distraction_categories?}`, validates the minutes as whole numbers in 0–1440
