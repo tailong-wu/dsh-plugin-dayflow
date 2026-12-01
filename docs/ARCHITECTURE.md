@@ -386,7 +386,7 @@ is what the modules and tests above describe:
   emitted declaration stays portable. No behaviour, default, schema, route,
   command, tool, skill, peer-range, or runtime-dependency change; the package
   version is the only other `package.json` change.
-- `0.14.0` (in the working tree, **untagged**) — native video recording: the
+- `v0.14.0` (the 28th tag, cut 2026-12-01, **Latest**) — native video recording: the
   ScreenCaptureKit/AVAssetWriter recorder helper and its provider, the JPEG
   frames drawn from the same stream, the Swift-side privacy gate and the
   pause/resume signal channel, the four `capture.video*` keys (on by default
@@ -402,22 +402,23 @@ dependency. The later lines are recorded in [ROADMAP.md](ROADMAP.md),
 [PATCH_PLAN_0.14.md](PATCH_PLAN_0.14.md): the 0.10.0 scope folded into
 `v0.11.0` (never tagged on its own), the install-and-replace line ran `v0.11.0`
 (23rd), `v0.11.1` (24th), and `v0.11.2` (25th), the panel-entry line closed
-at **`v0.12.0`** (26th, cut 2026-11-30), and the Quick look line cut
-**`v0.13.0`** (27th, cut 2026-12-01, Latest). The native-video work is on the
-untagged `0.14.0` tree; the owner's real-capture week runs on it and precedes
-`1.0.0`, planned as the 29th tag (30th if a blocking finding forces
-`v0.14.1`).
+at **`v0.12.0`** (26th, cut 2026-11-30), the Quick look line cut
+**`v0.13.0`** (27th, cut 2026-12-01, previous tag), and the native-video line cut
+**`v0.14.0`** (28th, cut 2026-12-01, **Latest**). The owner's real-capture week
+runs on the tagged `v0.14.0` tree and precedes `1.0.0`, planned as the 29th tag
+(30th if a blocking finding forces `v0.14.1`).
 
 At the `v0.9.2` tag the tree ran **557** tests, served **18** host Fetch routes
 (nine `GET` and nine `POST`), registered **5** slash commands and **23** tools
 (17 with `edits: false`), shipped **8** skills, and kept owned schema **v10**.
 The `v0.12.0` tag ran **757** tests over **26** unique host Fetch paths and
-**27** method entries (eleven `GET` and sixteen `POST`); the **`v0.13.0`** tag
-runs **799** tests over **28** unique paths and **29** method entries (thirteen
-`GET` and sixteen `POST`), with the same **5** commands / **23** tools / **8**
-skills and schema **v10**. The untagged **`0.14.0`** tree runs **853** tests
-over the same **28 / 29** routes and a **175**-file package, and nothing
-is on the npm registry: the line is tagged in the repository and the registry
+**27** method entries (eleven `GET` and sixteen `POST`); the `v0.13.0` tag ran
+**799** tests over **28** unique paths and **29** method entries (thirteen
+`GET` and sixteen `POST`) with the same **5** commands / **23** tools / **8**
+skills and schema **v10**; and the **`v0.14.0`** tag runs **853** tests over the
+same **28 / 29** routes and a **175**-file package. Nothing is on the npm
+registry: every release is a tag and GitHub Release in the repository, the trail
+is **28 tags / 28 GitHub Releases** with `v0.14.0` Latest, and the registry
 answers 404 (no publish authorization, owner decision D7).
 
 ## Development
@@ -425,7 +426,7 @@ answers 404 (no publish authorization, owner decision D7).
 ```sh
 npm install
 npm run build       # TypeScript → lib/, with .d.ts files
-npm test            # 853 tests (799 at the v0.13.0 tag, 757 at the v0.12.0 tag, 557 at v0.9.2): boundaries, SQL, adapters, import, review queue, long tasks, memory, reflections, context injection, panel, card review, settings view, media storage and prune (frames + video), card media and quick look, the recorder and video sweep, history scan, native capture, cutover rehearsal, bundle
+npm test            # 853 tests at v0.14.0 (799 at the v0.13.0 tag, 757 at the v0.12.0 tag, 557 at v0.9.2): boundaries, SQL, adapters, import, review queue, long tasks, memory, reflections, context injection, panel, card review, settings view, media storage and prune (frames + video), card media and quick look, the recorder and video sweep, history scan, native capture, cutover rehearsal, bundle
 npm run typecheck   # type-check sources and tests together
 npm run smoke       # read this Mac's real Dayflow database (needs real data)
 npm run check:package  # assert the tarball ships lib/ and skills/ and no src/, tests/, or sourcemaps

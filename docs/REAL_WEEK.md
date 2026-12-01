@@ -10,13 +10,13 @@
 > **"REAL_WEEK.md completed on v0.14.0 with 7 PASS days"** — is the 1.0.0
 > prerequisite and the 1.0.0 gate
 > ([`ROADMAP.md`](ROADMAP.md) §1.0.x, [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md)
-> §0.12.0's real week). The week is a **manual record**: the fixture rehearsal
+> §3's real-week section). The week is a **manual record**: the fixture rehearsal
 > ([`CUTOVER_REHEARSAL.md`](CUTOVER_REHEARSAL.md), 20/20 checks), the migration
 > smoke ([`MIGRATION.md`](MIGRATION.md) §2), and CI prove the code paths; none of
 > them can prove that an **installed** plugin records a real week, analyses it,
 > closes the days, restarts, and loses nothing. A FAIL day is a blocking finding:
 > it produces `v0.14.1` (the 29th tag) and a re-validated window, and 1.0.0 is
-> not cut (it would then be the 29th tag). With no blocking finding, `1.0.0`
+> not cut (it would then be the 30th tag). With no blocking finding, `1.0.0`
 > follows a PASS as the 29th tag.
 >
 > **What the week proves.** The plugin, installed from the `v0.14.0` tag into a
@@ -45,7 +45,7 @@ the finding the week exists to avoid.
 git fetch --tags
 git checkout v0.14.0
 git describe --tags --exact-match            # v0.14.0
-node -p "require('./package.json').version"  # 0.12.0
+node -p "require('./package.json').version"  # 0.14.0
 npm ci
 npm run build
 npm test                                     # 853 pass / 0 fail on v0.14.0
@@ -478,7 +478,7 @@ rehearsal, or the migration smoke substitutes for it.
 | --- | --- |
 | Week window (Day 1 start 04:00 → Day 7 end 04:00, local) | |
 | Validated tag / commit | `v0.14.0` / |
-| Package version · DSH host · Node · macOS | 0.12.0 · · · |
+| Package version · DSH host · Node · macOS | 0.14.0 · · · |
 | Profile under test (web/desktop) and route (A migration / B fresh first run) | |
 | Days PASS | / 7 |
 | Host restarts performed (mid-day + across display sleep/lock) | / 2 |
@@ -495,7 +495,7 @@ rehearsal, or the migration smoke substitutes for it.
 **GO** moves the line to the 1.0.0 release patch
 ([`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §1.0.0: a release commit and docs, no
 functional diff from `v0.14.0`). **NO-GO** keeps the tree frozen, opens
-`v0.12.1` with the blocking fix, and restarts the week after the fix. A GO with
+`v0.14.1` with the blocking fix, and restarts the week after the fix. A GO with
 deviations is allowed only when every deviation is written down here and in
 [`CUTOVER_REHEARSAL.md`](CUTOVER_REHEARSAL.md)'s deviations paragraph, and none
 of them is a loss.
@@ -531,13 +531,13 @@ of them is a loss.
 - [`RUNBOOK.md`](RUNBOOK.md) — the health checks (§1), the safe switches, the
   data/backup paths and the restore procedure (§4), upgrades, and rollback (§6).
 - [`PANEL.md`](PANEL.md) — the month/week/day/insights views, the three status
-  lines, the first-run/migration card and its exact copy, and the 26 unique routes / 27 method entries.
+  lines, the first-run/migration card and its exact copy, and the 28 unique routes / 29 method entries.
 - [`NATIVE_CAPTURE.md`](NATIVE_CAPTURE.md) — what the engine records, the gates
   that make a tick skip, retention, the analysis ledger, and the closes.
 - [`CUTOVER_REHEARSAL.md`](CUTOVER_REHEARSAL.md) — the fixture chain (20/20) and
   the real-profile row this week fills; its v0.8.4 baseline stays historical.
 - [`ROADMAP.md`](ROADMAP.md) §1.0.x and [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md)
-  §0.12.0's real week — the line this manual gates; 1.0.0's scope and the tag
+  §3's real-week section — the line this manual gates; 1.0.0's scope and the tag
   order.
 - [`OWNER_DECISIONS.md`](OWNER_DECISIONS.md) — D10, the replacement authorisation
   this week validates; D11 (pixels) stays open and off this line.

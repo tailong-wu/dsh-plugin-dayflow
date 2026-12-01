@@ -2,7 +2,7 @@
 
 [← Back to README](../README.md)
 
-Operator manual for a **checkout install** of `dsh-plugin-dayflow` at `v0.13.0` (the latest tag; the working tree carries the unreleased **0.14.0 native-video** line): health checks, first run, safe switches, data and backup, upgrades between tags, rollback, the maintenance checklist, and troubleshooting. Checked against the `v0.13.0` release commit **`994b548`** on 2026-12-01 with DSH host **0.2.2-rc.5**, Node v25.8.1 on macOS 15.1 (arm64); package **0.13.0** at that tag, the `v0.13.0` tag is the 27th and Latest, and npm still answers **404**. D1 (`cloud`), D7 (`yes`), and D10 (the 2026-11-30 replacement goal) are answered; D2 is partially answered (custom models, the A/B/C form open), and D11 (pixels) stays open and off this line ([OWNER_DECISIONS.md](OWNER_DECISIONS.md)). Native video recording (0.14.0) is replacement parity for the app's own clips, not image admission. The owner's real-capture week runs on the `0.14.0` tree before `1.0.0` (the 29th tag). Re-run §1 before trusting numbers.
+Operator manual for a **checkout install** of `dsh-plugin-dayflow` at `v0.14.0` (the latest tag, the 28th; package 0.14.0): health checks, first run, safe switches, data and backup, upgrades between tags, rollback, the maintenance checklist, and troubleshooting. Checked against the `v0.14.0` release commit **`73822cc`** on 2026-12-01 with DSH host **0.2.2-rc.5**, Node v25.8.1 on macOS 15.1 (arm64); package **0.14.0** at the tag, the `v0.14.0` tag is the 28th and Latest, and npm still answers **404**. D1 (`cloud`), D7 (`yes`), and D10 (the 2026-11-30 replacement goal) are answered; D2 is partially answered (custom models, the A/B/C form open), and D11 (pixels) stays open and off this line ([OWNER_DECISIONS.md](OWNER_DECISIONS.md)). Native video recording (0.14.0) is replacement parity for the app's own clips, not image admission. The owner's real-capture week runs on the tagged `v0.14.0` tree before `1.0.0` (the 29th tag). Re-run §1 before trusting numbers.
 
 ## 1. What is installed
 
@@ -13,14 +13,14 @@ A default profile registers **23 tools** (17 with `edits: false`; 12 read tools,
 Run from the repository root:
 
 ```sh
-node -p "require('./package.json').version"   # 0.13.0 in the working tree (0.14.0 is the unreleased native-video cut)
+node -p "require('./package.json').version"   # 0.14.0 at the v0.14.0 tag
 node -p "require('./package.json').dsh.compatibility.dshReleases['0.2.2-rc.5']"  # compatible
-git describe --tags                           # v0.13.0-3-gee75d2e on the 0.14.0 working tree
-git tag --list | wc -l                        # 27
-npm test                                      # tests 853 · pass 853 · fail 0 on the 0.14.0 tree (builds first; 799 at the v0.13.0 tag, 757 at v0.12.0, 557 at v0.9.2)
+git describe --tags                           # v0.14.0-1-g2d596f5 (one docs commit past the tag)
+git tag --list | wc -l                        # 28
+npm test                                      # tests 853 · pass 853 · fail 0 at v0.14.0 (builds first; 799 at v0.13.0, 757 at v0.12.0, 557 at v0.9.2)
 npm run typecheck                             # exit 0, no output
 npm run rehearsal                             # REHEARSAL PASS: 20/20 checks passed
-npm run check:package                         # check-package: ok · 175 files · 2.91 MB packed · 5.24 MB unpacked (the count grows as docs land)
+npm run check:package                         # check-package: ok · 175 files · 2.91 MB packed · 5.24 MB unpacked at v0.14.0 (post-tag docs change only the bytes)
 J="${DSH_HOME:-$HOME/.dsh}/dayflow/journal.sqlite"; test -f "$J" && sqlite3 "$J" 'SELECT version FROM schema_version;'  # 10 once it exists
 V="${DSH_HOME:-$HOME/.dsh}/dayflow/videos"; test -d "$V" && find "$V" -name '*.mp4' | wc -l  # >0 after a capture-enabled 0.14.0 run
 ```
@@ -28,7 +28,7 @@ V="${DSH_HOME:-$HOME/.dsh}/dayflow/videos"; test -d "$V" && find "$V" -name '*.m
 - The host cohort is DSH `0.2.0-rc.2` / `0.2.1-rc.2` / `0.2.2-rc.5`; this runbook was checked against **0.2.2-rc.5**, and the DSH development dependencies are pinned to it (SDK packages plus three client host peers as devDependencies; `cordis` `4.1.0`). The `0.9.2` tag is a compatibility patch only: no behaviour, default, schema, route, command, tool, skill, peer-range, or runtime-dependency change (its one source change is a type-only `Config` annotation for the new typings).
 - `npm run rehearsal` is the fixture-only Phase 4 dry run (no screen, no network); a clean run also prints the restart table 13/13 unchanged, and exit code 2 means `lib/` is missing — build first.
 - `npm view dsh-plugin-dayflow version` answers **E404**, not a version: nothing is published (owner decision D7), so `dsh plugin add` and `npm install` of the package name are not install or upgrade paths here — use a checkout.
-- Release trail: **27 tags / 27 GitHub Releases**, `v0.13.0` Latest; the tag is annotated. With an authenticated `gh`: `gh release list -R tailong-wu/dsh-plugin-dayflow --limit 30 | wc -l` → `27`. A tag without a Release is a trail gap only (§7).
+- Release trail: **28 tags / 28 GitHub Releases**, `v0.14.0` Latest; the tag is annotated. With an authenticated `gh`: `gh release list -R tailong-wu/dsh-plugin-dayflow --limit 30 | wc -l` → `28`. A tag without a Release is a trail gap only (§7).
 - In the app, the second health check is the panel's Journal insights view: its capture, analysis, and close-state lines must agree with the profile, the header **Dayflow** button must open the tab, and the fourth **Settings** view must show the profile's resolved values (read-only when this profile cannot write them). On a 0.14.0 workspace the Settings → Capture → **Video** sub-block must show the four `capture.video*` values (record on, segment seconds, fps, keep days) and the Storage block's **Recordings** group must match the `videos/` directory on disk.
 - The day view's per-card play entry opens the read-only **Quick look** overlay: an owned profile plays the plugin's own native recording segments first (falling back to the app's clips), a Dayflow profile plays the app's clips first, and a card with no video steps a one-second slideshow of the plugin's own JPEG frames. The media is read lazily and is never written, moved, deleted, or uploaded; a card with no servable media shows its empty state ([PANEL.md § Quick look](PANEL.md#quick-look)).
 - Video health check on a 0.14.0 workspace: with capture on, `$DSH_HOME/dayflow/videos/<day>/<startMs>-<endMs>.mp4` files appear (they are `0600` in `0700` directories), the panel's Storage block counts them, and Quick look plays one. A helper that cannot compile or start leaves **no** video but frames keep working (the shipped provider fallback); the recorder's reason is in the host log, and `capture.videoEnabled: false` is the clean frames-only state.
@@ -151,17 +151,17 @@ Nothing is on npm, so an upgrade is a move between tags; a newer tag is not a ne
 cd dsh-plugin-dayflow
 # 1. back up first if the owned journal has data: see §4
 git fetch --tags
-git checkout v0.13.0           # the target tag (the 0.14.0 cut is untagged until released)
+git checkout v0.14.0           # the target tag (upgrade from any older tag)
 npm ci                         # or npm install; the lockfile is committed
 npm run build
-npm test                       # 799 pass at v0.13.0; the 0.14.0 working tree reports 853
+npm test                       # 853 pass at v0.14.0
 ```
 
 Let the host reload (HMR) or restart `dsh web`; quit/reopen the Desktop App if that profile is the linked one. Verify:
 
 ```sh
-git describe --tags --exact-match            # v0.13.0
-node -p "require('./package.json').version"  # 0.13.0
+git describe --tags --exact-match            # v0.14.0
+node -p "require('./package.json').version"  # 0.14.0
 J="${DSH_HOME:-$HOME/.dsh}/dayflow/journal.sqlite"; test -f "$J" && sqlite3 "$J" 'SELECT version FROM schema_version;'
 V="${DSH_HOME:-$HOME/.dsh}/dayflow/videos"; test -d "$V" && find "$V" -name '*.mp4' | wc -l  # after a 0.14.0 capture run
 ```
@@ -169,7 +169,7 @@ V="${DSH_HOME:-$HOME/.dsh}/dayflow/videos"; test -d "$V" && find "$V" -name '*.m
 - CI enforces the tag/version pairing: on a tag push, `release-check` fails unless the tag equals `v$(package.json version)`. A mismatch on your checkout means you are between commits, not that the tag is wrong.
 - **0.14.0 upgrade note: video is on by default for a profile that already captures.** A profile with `capture.enabled: true` starts recording mp4 after the upgrade (under `$DSH_HOME/dayflow/videos/`) unless it sets `capture.videoEnabled: false`; this is the one behavior change to check when upgrading from `v0.13.0` (the defaults themselves do not move — capture is still off, `analysis.consent` still `none`, schema still **v10**, routes still **28 / 29**). The first videos are only recorded while the Screen Recording permission is granted and capture is running; `videoEnabled: false` is the immediate rollback and keeps every already-recorded file on disk.
 - The owned journal migrates forward the first time the new plugin opens it (read or write), so back it up before the first start after an upgrade. Read the target version's section in [CHANGELOG.md](../CHANGELOG.md), the line status in [ROADMAP.md](ROADMAP.md), and — for the native chain — the records in [CUTOVER_REHEARSAL.md](CUTOVER_REHEARSAL.md).
-- The 0.9.x line is closed at `v0.9.2` (557 tests, 18 routes); the 0.11.x install-and-replace line followed, the panel-entry line closed at **`v0.12.0`** (26th, 2026-11-30), and the Quick look line at **`v0.13.0`** (27th tag and Latest, 2026-12-01). The untagged `0.14.0` working tree adds native video and measures **853** tests; it declares DSH `0.2.2-rc.5` and pins the DSH development dependencies to it (`cordis` `4.1.0`), with **no** host peer, runtime dependency, or schema change across the 0.12.x/0.13.x/0.14.x cuts (schema stays **v10**), so the upgrade is a checkout/rebuild, not a data migration. The peer range stays `^0.2.0-rc.2`, so the declared cohort on an older 0.2 host is unchanged. Verify with §1 and the panel status lines: the test count changes per tag (544 on `v0.9.0`, 557 on `v0.9.1`/`v0.9.2`, 610 on `v0.11.0`, 631 on `v0.11.1`, 635 on `v0.11.2`, 757 on `v0.12.0`, 799 on `v0.13.0`, 853 on the 0.14.0 tree), so compare against that tag's record, not this file.
+- The 0.9.x line is closed at `v0.9.2` (557 tests, 18 routes); the 0.11.x install-and-replace line followed, the panel-entry line closed at **`v0.12.0`** (26th, 2026-11-30), the Quick look line at **`v0.13.0`** (27th, 2026-12-01), and the native-video line at **`v0.14.0`** (28th tag and Latest, 2026-12-01). The `v0.14.0` tag adds native video and measures **853** tests; it declares DSH `0.2.2-rc.5` and pins the DSH development dependencies to it (`cordis` `4.1.0`), with **no** host peer, runtime dependency, or schema change across the 0.12.x/0.13.x/0.14.x cuts (schema stays **v10**), so the upgrade is a checkout/rebuild, not a data migration. The peer range stays `^0.2.0-rc.2`, so the declared cohort on an older 0.2 host is unchanged. Verify with §1 and the panel status lines: the test count changes per tag (544 on `v0.9.0`, 557 on `v0.9.1`/`v0.9.2`, 610 on `v0.11.0`, 631 on `v0.11.1`, 635 on `v0.11.2`, 757 on `v0.12.0`, 799 on `v0.13.0`, 853 on `v0.14.0`), so compare against that tag's record, not this file.
 
 ## 6. Rollback
 
@@ -202,21 +202,21 @@ Apply it in the profile's patch and reload; Dayflow's own app data is untouched.
 
 ## 7. Maintenance checklist
 
-**Status:** as of 2026-12-01 the line is active: **`v0.13.0` is cut — the 27th tag and GitHub Release, Latest** — the working tree carries the untagged **0.14.0 native-video** line, and the owner's real-capture week on that tree precedes `1.0.0` (the 29th tag; the 30th if a blocking finding forces `v0.14.1` = 29th). D1 (`cloud`), D7 (`yes`), and D10 (the replacement goal) are answered; D2 is partially answered, and D11 (pixels) stays open and off the line ([OWNER_DECISIONS.md](OWNER_DECISIONS.md)). The 2026-11-27 pause was verification and necessary fixes only and produced the `0.9.2` compatibility patch; it is over. CI runs `npm test` and `check:package` on macOS 15 with Node 22 (with `--experimental-sqlite`) and 24 on every push, and the release check gates a tag against `package.json`.
+**Status:** as of 2026-12-01 the line is active: **`v0.14.0` is cut — the 28th tag and GitHub Release, Latest** — and the owner's real-capture week on the tagged `v0.14.0` tree precedes `1.0.0` (the 29th tag; the 30th if a blocking finding forces `v0.14.1` = 29th). D1 (`cloud`), D7 (`yes`), and D10 (the replacement goal) are answered; D2 is partially answered, and D11 (pixels) stays open and off the line ([OWNER_DECISIONS.md](OWNER_DECISIONS.md)). The 2026-11-27 pause was verification and necessary fixes only and produced the `0.9.2` compatibility patch; it is over. CI runs `npm test` and `check:package` on macOS 15 with Node 22 (with `--experimental-sqlite`) and 24 on every push, and the release check gates a tag against `package.json`.
 
 | Check | Command (repo root) | Expected on the current line |
 | --- | --- | --- |
-| Suite | `npm test` | `853 pass / 0 fail` in the 0.14.0 working tree (799 at the `v0.13.0` tag; 757 at `v0.12.0`; 557 at `v0.9.2`) |
+| Suite | `npm test` | `853 pass / 0 fail` at `v0.14.0` (799 at the `v0.13.0` tag; 757 at `v0.12.0`; 557 at `v0.9.2`) |
 | Types | `npm run typecheck` | exit 0, no output |
 | Fixture rehearsal | `npm run rehearsal` | `REHEARSAL PASS: 20/20 checks passed` |
-| Package shape | `npm run check:package` | `check-package: ok`, exactly one package, no `src/`, `tests/`, `scripts/`, sourcemaps (175 files on the 0.14.0 tree) |
-| Tag trail | `git tag --list \| wc -l` | `27` |
-| Release trail | `gh release list -R tailong-wu/dsh-plugin-dayflow --limit 30 \| wc -l` | `27`, `v0.13.0` Latest |
+| Package shape | `npm run check:package` | `check-package: ok`, exactly one package, no `src/`, `tests/`, `scripts/`, sourcemaps (175 files at `v0.14.0`) |
+| Tag trail | `git tag --list \| wc -l` | `28` |
+| Release trail | `gh release list -R tailong-wu/dsh-plugin-dayflow --limit 30 \| wc -l` | `28`, `v0.14.0` Latest |
 | npm | `npm view dsh-plugin-dayflow version` | `E404` (expected; D7) |
-| Defaults untouched | `git diff v0.13.0 -- cordis.patch.yml package.json` | empty on the untagged 0.14.0 tree (no bundle-patch change; `package.json` still `0.13.0` until the release round). `git diff v0.13.0 -- src/config.ts` shows only the four additive `capture.video*` keys — no existing default changes |
+| Defaults untouched | `git diff v0.13.0 -- cordis.patch.yml package.json` | `cordis.patch.yml` is empty and `package.json` differs only in the `0.14.0` version line (no bundle-patch change). `git diff v0.13.0 -- src/config.ts` shows only the four additive `capture.video*` keys — no existing default changes |
 | Schema | `J="${DSH_HOME:-$HOME/.dsh}/dayflow/journal.sqlite"; test -f "$J" && sqlite3 "$J" 'SELECT version FROM schema_version;'` | `10` (0.14.0 adds no migration) |
 | Docs links | open the changed pages; no repository script checks links | every relative link resolves |
-| Shipped counts | README/ROADMAP/ARCHITECTURE: 853 tests in the 0.14.0 tree (799 at `v0.13.0`), 28 paths / 29 method entries, 5 commands, 23 tools, 8 skills, schema v10 | unchanged |
+| Shipped counts | README/ROADMAP/ARCHITECTURE: 853 tests at `v0.14.0` (799 at `v0.13.0`), 28 paths / 29 method entries, 5 commands, 23 tools, 8 skills, schema v10 | unchanged |
 
 Record **date, commit (`git rev-parse --short HEAD`), tag, Node version, macOS version, and each result**, including deviations. A green run is the expected state; against a tagged record any change in a shipped count or default is a finding to explain, not a routine bump. A tag without a GitHub Release is a release-trail gap only — fix it by hand (the `v0.6.0` gap was backfilled that way) and record it; it does not affect the plugin's runtime or this runbook's upgrade path.
 
@@ -246,7 +246,7 @@ Deeper routes: [PANEL.md](PANEL.md), [NATIVE_PORT.md](NATIVE_PORT.md) for the ca
 
 ## 9. Maintenance notes
 
-**Revision checked.** This runbook was revised on **2026-11-30** for the `v0.12.0` tree, updated on **2026-12-01** for the unreleased **0.13.0 Quick look**, and updated again on **2026-12-01** for the working tree's unreleased **0.14.0 native video**: latest tag **`v0.13.0`** (27th, release commit **`994b548`**), package **0.13.0** in the tree (the 0.14.0 bump is the release round's), DSH host **0.2.2-rc.5** (declared compatible and pinned in the development dependencies, with `cordis` `4.1.0`), Node **v25.8.1**, macOS **15.1** (arm64). The §1 release-gate numbers for the working tree: **853/853 tests**, **28 paths / 29 method entries** (thirteen `GET`, sixteen `POST`) and a **175-file** package on the 0.14.0 tree (the `v0.13.0` tag itself is 799/799 over 28 paths / 29 method entries, and `v0.12.0` was 757/757 over 26 / 27), typecheck clean, rehearsal 20/20, package shape OK, npm 404, **27 tags and 27 GitHub Releases with `v0.13.0` Latest**; re-run §1 before trusting them. The runbook is **written, not exercised**: no first-run or rollback has been walked through on a real cutover profile, and the 0.14.0 recorder's real-capture behavior (video files, gated spans, disk growth) is waiting on the owner's real week — D10 is answered, D11 stays open.
+**Revision checked.** This runbook was revised on **2026-11-30** for the `v0.12.0` tree, updated on **2026-12-01** for the **0.13.0 Quick look**, and updated again on **2026-12-01** for the tagged **0.14.0 native video**: latest tag **`v0.14.0`** (28th, release commit **`73822cc`**, tag object **`e27694e`**), package **0.14.0**, DSH host **0.2.2-rc.5** (declared compatible and pinned in the development dependencies, with `cordis` `4.1.0`), Node **v25.8.1**, macOS **15.1** (arm64). The §1 release-gate numbers for the tag: **853/853 tests**, **28 paths / 29 method entries** (thirteen `GET`, sixteen `POST`) and a **175-file** package (the previous `v0.13.0` tag is 799/799 over 28 paths / 29 method entries, and `v0.12.0` was 757/757 over 26 / 27), typecheck clean, rehearsal 20/20, package shape OK, npm 404, **28 tags and 28 GitHub Releases with `v0.14.0` Latest**; re-run §1 before trusting them. The runbook is **written, not exercised**: no first-run or rollback has been walked through on a real cutover profile, and the 0.14.0 recorder's real-capture behavior (video files, gated spans, disk growth) is waiting on the owner's real week — D10 is answered, D11 stays open.
 
 **Host cohort.** DSH `0.2.0-rc.2`, `0.2.1-rc.2`, and `0.2.2-rc.5` are declared compatible in `dsh.compatibility.dshReleases`; this Mac runs **0.2.2-rc.5**, and the DSH development dependencies are pinned to it (`cordis` `4.1.0`). The `0.9.2` tag was a compatibility patch only: no behaviour, default, schema, route, command, tool, skill, peer-range, or runtime-dependency change, and it changed no owner decision. The 2026-11-27 pause it belonged to is over: D1, D7, and D10 are answered, D2 is partially answered, D11 stays open, and npm remains **404** (D7).
 

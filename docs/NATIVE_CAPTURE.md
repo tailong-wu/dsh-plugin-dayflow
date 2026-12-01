@@ -3,8 +3,8 @@
 [← Back to README](../README.md)
 
 > **Status:** native capture has been the plugin's own recording path since the
-> `0.7.x`–`0.8.x` lines; the working tree (unreleased **0.14.0**, `v0.13.0` is
-> the latest tag) turns it into a **recorder**. A long-lived ScreenCaptureKit +
+> `0.7.x`–`0.8.x` lines; the **0.14.0** line (`v0.14.0`, the 28th tag and
+> Latest, cut 2026-12-01) turns it into a **recorder**. A long-lived ScreenCaptureKit +
 > AVAssetWriter Swift helper records the **main display** into segmented H.264
 > mp4 clips and, from that same stream, supplies the JPEG frames the capture
 > engine stores. Capture and analysis stay off/inert by default:
@@ -20,7 +20,9 @@
 > its three compact status lines (capture, analysis, close state), gains a
 > **Quick look** that plays the plugin's own recording first, and its lazy
 > **Storage** block now counts and cleans native recordings beside the frames.
-> This page covers the capture provider and engine (including the recorder),
+> The tagged tree measures **853/853** tests over the same **28 / 29** host routes
+> (thirteen `GET`, sixteen `POST`) and a **175**-file package. This page covers
+> the capture provider and engine (including the recorder),
 > the text-only analysis pipeline and its worker, the scheduled day/week closes
 > and insights pass, the weekly memory lint, the analysis-ledger gates, the
 > stored-briefs reading view, and the native video line. The full plan and its
@@ -38,7 +40,7 @@ closes the day and week on a scheduler, and `0.7.5` adds the weekly memory lint.
 call, transiently blocked windows are re-queued, and a 04:00 tail covers the day
 just ended. `0.8.1` makes the stored day/week briefs readable in the insights
 view, and `0.8.4` is the release close (documentation and release-trail work
-only). `0.14.0` (in the working tree, untagged) adds the **native video
+only). `0.14.0` (cut as `v0.14.0`, the 28th tag and Latest) adds the **native video
 recorder**: one stream records segmented mp4 and feeds the frames the engine
 stores, with the privacy gate running inside the helper — see
 [Native video recording](#native-video-recording-0140). Every model call is
@@ -156,7 +158,7 @@ The capture block, shown with the 0.14.0 video additions:
 
 ### Native video recording (0.14.0)
 
-`0.14.0` (in the working tree, untagged) gives the plugin its own screen
+`0.14.0` (cut as `v0.14.0`, the 28th tag and Latest) gives the plugin its own screen
 recording — the job the Dayflow app does — without changing the capture or
 analysis contract. With `capture.enabled` and `capture.videoEnabled` (default
 `true`) on, the composition mounts a **recorder** provider instead of the
