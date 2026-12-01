@@ -17,8 +17,8 @@
 
 ![dsh Web GUI 中的 Dayflow 面板：月历圆环、带悬停卡片的周泳道，以及展开的一天](docs/demo.zh.gif)
 
-> **状态：** `v0.12.0` 已在仓库打 tag，是当前最新的 GitHub Release；npm registry 仍然返回 `404`，
-> 即尚未发布——D7 已授权发布，但它是 tag 之后单独执行、需 owner 确认版本的一步。`v0.12.0` 在
+> **状态：** `v0.13.0` 已在仓库打 tag，是当前最新的 GitHub Release；npm registry 仍然返回 `404`，
+> 即尚未发布——D7 已授权发布，但它是 tag 之后单独执行、需 owner 确认版本的一步。`v0.13.0` 在
 > install-ready 的 `v0.11.2` 之上补全面板入口：目标设定、**Settings** 设置视图（直接改 profile）、逐卡片审核/编辑/删除、以及延迟加载的帧存储管理与确认清理；这些在 owned 后端全部原生工作，Dayflow app 可选。`v0.11.0` 把 0.10.0 的 cloud analysis（可选具名
 > `analysis.models` 列表，D2 的 A 基线）折叠进 cutover 机制，`v0.11.1`/`v0.11.2` 增加 first-run
 > 两键设置、权限感知提示与现有 Dayflow 用户的一键迁移（导入历史、切换 owned、开启 capture）。

@@ -4,9 +4,9 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.13.0] - 2026-12-01
 
-The next line adds the day card's **Quick look**: a read-only replay of the
+The quick-look release adds the day card's **Quick look**: a read-only replay of the
 media behind one card, without leaving the panel and without adding a tab, a
 view, or an entry point. Everything it reads stays local; capture and analysis
 consent stay off until the user acts, the npm registry still answers `404`, and
@@ -1092,7 +1092,8 @@ default change; the npm registry still answers `404`.
   panel payload and routes, panel formatting, and the built client bundle's
   registration contract (67 tests).
 
-[Unreleased]: https://github.com/tailong-wu/dsh-plugin-dayflow/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/tailong-wu/dsh-plugin-dayflow/compare/v0.13.0...HEAD
+[0.13.0]: https://github.com/tailong-wu/dsh-plugin-dayflow/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/tailong-wu/dsh-plugin-dayflow/compare/v0.11.2...v0.12.0
 [0.11.2]: https://github.com/tailong-wu/dsh-plugin-dayflow/compare/v0.11.1...v0.11.2
 [0.11.1]: https://github.com/tailong-wu/dsh-plugin-dayflow/compare/v0.11.0...v0.11.1

@@ -17,10 +17,10 @@ cloud analysis.
 
 ![The Dayflow panel in the dsh Web GUI: a month calendar of segmented rings, the week's swim lanes, and one day in full](docs/demo.en.gif)
 
-> **Status:** `v0.12.0` is tagged in this repository and is the latest GitHub
+> **Status:** `v0.13.0` is tagged in this repository and is the latest GitHub
 > Release; the npm registry still answers `404`, so nothing is published — D7
 > authorises a publish, but it is a separate, owner-confirmed step after a tag.
-> The release is the **panel-entry completion cut**: on top of the install-ready `v0.11.2` (permission-aware first-run card and the [`MIGRATION.md`](docs/MIGRATION.md) path), `v0.12.0` adds day-goal editing, a **Settings** view that edits the profile in place, per-card review/edit/delete, and lazy frame storage management with a confirmed cleanup — all native on the owned journal, with the Dayflow app optional. `v0.11.0` folded the 0.10.0 cloud analysis
+> The release is the **quick-look cut**: on top of `v0.12.0`'s panel entries (day-goal editing, the **Settings** view, per-card review/edit/delete, and lazy frame storage management), `v0.13.0` adds **Quick look** — the play button on a day card replays that card's local media (an imported Dayflow card's recorded clips, or a native card's captured frames) in a panel dialog, read-only and without adding a tab or a view. `v0.11.2` remains the install-ready migration/permission baseline. `v0.11.0` folded the 0.10.0 cloud analysis
 > work (the optional named `analysis.models` list, D2's A baseline) into the
 > cutover mechanics, and `v0.11.1` adds the two first-run fixes and the
 > existing-Dayflow **migration onboarding**. A capture-enabled profile with no
@@ -122,7 +122,7 @@ which would need that attachment service, stays deferred while D11 is open.
 ## Install
 
 Nothing is on the npm registry yet — the package name answers `404` — though the line is tagged in
-this repository through `v0.12.0` (`v0.8.0`, `v0.8.1`, `v0.8.4`, `v0.9.0`, `v0.9.1`, `v0.9.2`, `v0.11.0`, `v0.11.1`, `v0.11.2`, `v0.12.0`; the full
+this repository through `v0.13.0` (`v0.8.0`, `v0.8.1`, `v0.8.4`, `v0.9.0`, `v0.9.1`, `v0.9.2`, `v0.11.0`, `v0.11.1`, `v0.11.2`, `v0.12.0`, `v0.13.0`; the full
 trail is in [CHANGELOG.md](CHANGELOG.md)). Install from a checkout: that builds the
 development line described here. After the owner authorises an npm release (D7), run
 `dsh plugin --profile web add dsh-plugin-dayflow`.
