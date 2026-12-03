@@ -107,6 +107,40 @@ dsh  ──tools──▶  dsh-plugin-dayflow  ──read──▶  chunks.sqlit
   `last_sweep_at`. The status payload gains the additive
   `tokenBudgetExhausted`, and the panel's analysis line turns amber (state
   "Daily token budget reached") while the day's token budget is spent.
+- **Direct analysis endpoint (0.15.0, cut as the 29th tag).** A second
+  implementation of the same one model seam (`AnalysisLlmStream`): where the
+  host adapter calls `ctx.llm.stream()` through a DSH provider route,
+  `src/analyse/direct.ts` posts one non-streaming
+  `POST {baseUrl}/chat/completions` with a bearer key and parses the OpenAI Chat
+  Completions answer (string content or `{type:'text'}` parts,
+  `usage.prompt_tokens`/`usage.completion_tokens` into the shipped ledger). The
+  configuration half is `src/analyse/endpoint.ts`: it validates the optional
+  `analysis.endpoint` block (`baseUrl`/`model`/`label`), owns the fixed
+  credential reference `DAYFLOW_ANALYSIS_API_KEY`, sends the test-before-save
+  probe (`max_tokens: 1`, 15 s, `redirect: 'error'`, a `choices` gate so a
+  `200` error envelope is not saved), and selects the analyser
+  (`selectAnalysisAnalyser`): **direct** when the endpoint is complete and the
+  host credential service is mounted, **host** otherwise — including an
+  explicit `no-credentials` / `local-consent-requires-localhost` fallback reason
+  surfaced on the analysis status. The worker, `/dayflow-analyze`, the day
+  close's brief + insights, and the weekly close share that one selection, so
+  no call site forks on the mode and the retry/timeout policy stays in
+  `analyse/llm.ts`. The API key is read through `ctx.credentials` structurally
+  (`ctx.get('credentials')`, no new npm dependency), resolved **once per call**
+  so a rotated key applies without a restart, and never written to the profile,
+  journal, logs, panel state, or a route answer — the `GET` route uses
+  `describe()` only, and both probes and calls redact the exact key from quoted
+  bodies. Consent treats the endpoint as **cloud**: `none` blocks, `cloud`
+  accepts, `local` accepts only a loopback URL (`localhost`/`127.0.0.1`/`::1`,
+  else `consent:endpoint-not-local`) at profile load, save, and probe; analysis
+  stays text-only and **D11 stays open**. `src/index.ts` mounts the worker and
+  the close scheduler exactly as before and only swaps which analyser it hands
+  them; the profile write goes through the same `configEditor.edit`, with the
+  key written first so a profile-write failure leaves an unused credential
+  rather than an endpoint that cannot authenticate. No schema, journal row,
+  table, view, tool, command, skill, or configuration default changes; the
+  endpoint route adds one path and two methods (**29 unique paths / 31 method
+  entries**: 14 `GET` + 17 `POST`), and the line measures **938/938** tests.
 - **Native video recording (0.14.0).** `src/capture/recorder-source.ts` embeds
   one Swift helper and `src/capture/recorder.ts` is its Node half. The helper is
   compiled lazily with `swiftc` into a private temp directory (cached by source
@@ -287,6 +321,8 @@ src/
     prompt.ts     strict JSON contract, category list injection, untrusted-content rule
     llm.ts        caller-supplied stream wrapper: retries, timeout, token accounting, fake adapter
     host.ts       adapts the host llm service (text blocks only, no images)
+    endpoint.ts   direct-endpoint config/URL validation, the DAYFLOW_ANALYSIS_API_KEY credential reference, the test-before-save probe, and the analyser selection (0.15.0)
+    direct.ts     the direct OpenAI-compatible adapter: one POST {baseUrl}/chat/completions per attempt, per-call key, redacted failures (0.15.0)
     worker.ts     interval worker, single-flight ticks, backoff, 04:00 day tail, manual runOnce
     status.ts     read-only analysis status/ledger payload (incl. tokenBudgetExhausted) for the panel route
     pipeline.ts   window grouping, output validation, sessionisation, pre/post-call budget gates, activities/observations writes
@@ -322,9 +358,9 @@ src/
   card-media.ts   one card's quick-look read: card row + screenshot rows + native video segments → video/frame, read-only
   media.ts        read-only media serving for video (app), native_video (plugin), and frame: containment, Range 206, media types, no-store
   activities.ts   card review/edit native store: update in place, soft delete with import markers
-  panel.ts        the host Fetch routes behind the Web panel (reads, adds, decisions, card review, settings, media, status lines)
-  panel-contract.ts  the wire payloads shared by host and browser
-  settings.ts     the Settings view's host half: resolved snapshot, patch validation, one configEditor merge
+  panel.ts        the host Fetch routes behind the Web panel (reads, adds, decisions, card review, settings, media, status lines, and the 0.15.0 analysis-endpoint read/test/save)
+  panel-contract.ts  the wire payloads shared by host and browser (including the 0.15.0 analysis-endpoint shapes)
+  settings.ts     the Settings view's host half: resolved snapshot, patch validation, one configEditor merge (the endpoint block is written only by the endpoint route)
   storage.ts      the panel's media-storage read model (frames + native video) and its guarded per-target prune: owned roots only, containment checks, frame rows kept
   tools/read.ts   the twelve read tools
   tools/import.ts the journal_import tool
@@ -395,6 +431,17 @@ is what the modules and tests above describe:
   native-first quick look. It keeps schema **v10**, the **28 / 29** route
   inventory, and the **5 / 23 / 8** commands/tools/skills, and every analysis
   call stays text-only.
+- **`v0.15.0` (cut as `v0.15.0`, 29th tag)** — the direct
+  OpenAI-compatible analysis endpoint: supplier/reseller presets in Settings →
+  Analysis, the optional `analysis.endpoint` block (`baseUrl`/`model`/`label`),
+  the API key under the host credential reference
+  `DAYFLOW_ANALYSIS_API_KEY`, the test-before-save probe, the second analyser
+  (`analyse/endpoint.ts`, `analyse/direct.ts`), the explicit fallback to the
+  profile's provider/model pair, and `GET`/`POST
+  /api/dayflow/analysis/endpoint`. It keeps schema **v10** and the **5 / 23 /
+  8** commands/tools/skills, moves the route inventory to **29 / 31** (14 `GET`
+  + 17 `POST`), measures **938/938** tests, and keeps every analysis call
+  text-only (D11 still open).
 
 Every 0.8.x and 0.9.x release is text-only and adds no host peer or runtime
 dependency. The later lines are recorded in [ROADMAP.md](ROADMAP.md),
@@ -404,9 +451,10 @@ dependency. The later lines are recorded in [ROADMAP.md](ROADMAP.md),
 (23rd), `v0.11.1` (24th), and `v0.11.2` (25th), the panel-entry line closed
 at **`v0.12.0`** (26th, cut 2026-11-30), the Quick look line cut
 **`v0.13.0`** (27th, cut 2026-12-01, previous tag), and the native-video line cut
-**`v0.14.0`** (28th, cut 2026-12-01, **Latest**). The owner's real-capture week
-runs on the tagged `v0.14.0` tree and precedes `1.0.0`, planned as the 29th tag
-(30th if a blocking finding forces `v0.14.1`).
+**`v0.14.0`** (28th, cut 2026-12-01), and the direct-endpoint line cut
+**`v0.15.0`** (29th, cut 2026-12-03, **Latest**). The owner's real-capture week
+runs on the tagged `v0.15.0` tree and precedes `1.0.0`, planned
+as the 30th tag (31st if a blocking finding forces `v0.15.1`).
 
 At the `v0.9.2` tag the tree ran **557** tests, served **18** host Fetch routes
 (nine `GET` and nine `POST`), registered **5** slash commands and **23** tools
@@ -416,7 +464,10 @@ The `v0.12.0` tag ran **757** tests over **26** unique host Fetch paths and
 **799** tests over **28** unique paths and **29** method entries (thirteen
 `GET` and sixteen `POST`) with the same **5** commands / **23** tools / **8**
 skills and schema **v10**; and the **`v0.14.0`** tag runs **853** tests over the
-same **28 / 29** routes and a **175**-file package. Nothing is on the npm
+same **28 / 29** routes and a **175**-file package; the **`v0.15.0`** tag runs
+**938** tests over **29 / 31** routes (14 `GET` + 17 `POST`), still schema
+**v10**, the same **5 / 23 / 8** commands/tools/skills, and a **180**-file
+package. Nothing is on the npm
 registry: every release is a tag and GitHub Release in the repository, the trail
 is **28 tags / 28 GitHub Releases** with `v0.14.0` Latest, and the registry
 answers 404 (no publish authorization, owner decision D7).
@@ -426,7 +477,7 @@ answers 404 (no publish authorization, owner decision D7).
 ```sh
 npm install
 npm run build       # TypeScript → lib/, with .d.ts files
-npm test            # 853 tests at v0.14.0 (799 at the v0.13.0 tag, 757 at the v0.12.0 tag, 557 at v0.9.2): boundaries, SQL, adapters, import, review queue, long tasks, memory, reflections, context injection, panel, card review, settings view, media storage and prune (frames + video), card media and quick look, the recorder and video sweep, history scan, native capture, cutover rehearsal, bundle
+npm test            # 938 tests at the v0.15.0 tag (853 at the v0.14.0 tag, 799 at the v0.13.0 tag, 757 at the v0.12.0 tag, 557 at v0.9.2): boundaries, SQL, adapters, import, review queue, long tasks, memory, reflections, context injection, panel, card review, settings view, the direct analysis endpoint (config, credential, probe, adapter, consent, route), media storage and prune (frames + video), card media and quick look, the recorder and video sweep, history scan, native capture, cutover rehearsal, bundle
 npm run typecheck   # type-check sources and tests together
 npm run smoke       # read this Mac's real Dayflow database (needs real data)
 npm run check:package  # assert the tarball ships lib/ and skills/ and no src/, tests/, or sourcemaps
@@ -464,7 +515,13 @@ Two other groups of scripts are documented where their subject is:
   development-dependency pins, and its one source change is a type-only `Config`
   annotation (validation and defaults untouched). Image admission, which would
   need that attachment service, is deferred to the next line (owner-gated: D11
-  stays open, while D1 and D10 are answered and D2 is partial).
+  stays open, while D1 and D10 are answered and D2 is partial). The `0.15.0`
+  line adds no host peer and no runtime dependency either: the direct endpoint
+  reads the host credential service **structurally** through
+  `ctx.get('credentials')`, so `@deepseek-ai/dsh-credentials` is not declared
+  and an older host simply has no endpoint; the host `llm` service stays the
+  only declared model peer (direct mode never calls `llm.stream`, but the worker
+  keeps the shipped mount shape and a Web composition always mounts it).
 - `pnpm` on `PATH` is only needed for `dsh plugin add`; a linked development
   install does not need it.
 

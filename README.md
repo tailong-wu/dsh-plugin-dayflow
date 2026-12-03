@@ -17,10 +17,10 @@ cloud analysis.
 
 ![The Dayflow panel in the dsh Web GUI: a month calendar of segmented rings, the week's swim lanes, and one day in full](docs/demo.en.gif)
 
-> **Status:** `v0.14.0` is tagged in this repository and is the latest GitHub
+> **Status:** `v0.15.0` is tagged in this repository and is the latest GitHub
 > Release; the npm registry still answers `404`, so nothing is published — D7
 > authorises a publish, but it is a separate, owner-confirmed step after a tag.
-> The release is the **native-video cut**: on top of `v0.13.0`'s **Quick look** and `v0.12.0`'s panel entries, `v0.14.0` makes the plugin record its own continuous screen video (ScreenCaptureKit + AVAssetWriter, segmented mp4, main display) and draws the analysis JPEGs from the same stream; the privacy gates (pause, idle, lock/sleep, paused apps) live in the Swift helper, videos are local-only and never analysed, and **Quick look** replays them for native cards. A capture-enabled profile starts recording after upgrading unless `capture.videoEnabled: false`. `v0.11.2` remains the install-ready migration/permission baseline. `v0.11.0` folded the 0.10.0 cloud analysis
+> The release is the **direct-endpoint cut**: on top of `v0.14.0`'s native video recording, `v0.15.0` adds an optional **OpenAI-compatible analysis endpoint** — pick a supplier/reseller preset (DeepSeek, GLM, Kimi, OpenRouter, custom), enter your own API key in Settings, and the plugin calls it directly (key stored in the DSH credential store, never shown, never in the profile). A profile without the optional `analysis.endpoint` block behaves exactly as `v0.14.0`. `v0.14.0` made the plugin record its own continuous screen video (ScreenCaptureKit + AVAssetWriter, segmented mp4, main display) and draws the analysis JPEGs from the same stream; the privacy gates (pause, idle, lock/sleep, paused apps) live in the Swift helper, videos are local-only and never analysed, and **Quick look** replays them for native cards. A capture-enabled profile starts recording after upgrading unless `capture.videoEnabled: false`. `v0.11.2` remains the install-ready migration/permission baseline. `v0.11.0` folded the 0.10.0 cloud analysis
 > work (the optional named `analysis.models` list, D2's A baseline) into the
 > cutover mechanics, and `v0.11.1` adds the two first-run fixes and the
 > existing-Dayflow **migration onboarding**. A capture-enabled profile with no
@@ -38,10 +38,16 @@ cloud analysis.
 > paused-app gate inside the helper, and plays, counts, and cleans the
 > recordings in **Quick look** and **Storage**; `capture.videoEnabled: false`
 > keeps the frames-only path, and video stays local and is never analysed.
-> **28 unique host Fetch routes** (29 method entries), **853 tests**, text-only,
-> with capture and consent
-> still off until the user clicks. Image admission (D11) remains open; the
-> real-week validation and `1.0.0` follow.
+> **`v0.15.0`** adds a **direct OpenAI-compatible analysis endpoint**: pick a supplier/reseller preset
+> (DeepSeek, 智谱 GLM, Kimi, OpenRouter, or custom), keep the model id, paste
+> the API key, and **Test & save**; analysis then calls that endpoint itself,
+> with the key stored in DSH's credential store and never in the profile. The
+> host provider route stays the fallback, and clearing the endpoint returns to
+> it. The `v0.14.0` tag has **28 unique host Fetch routes** (29 method entries)
+> and **853 tests**; the **0.15.0** working tree has **29 unique host Fetch
+> routes** (31 method entries) and **938 tests**. Every analysis call stays
+> text-only, with capture and consent still off until the user clicks. Image
+> admission (D11) remains open; the real-week validation and `1.0.0` follow.
 > Install from a checkout; see [CHANGELOG.md](CHANGELOG.md) and
 > [docs/ROADMAP.md](docs/ROADMAP.md).
 
@@ -68,9 +74,11 @@ stayed. That is the whole dataset.
   and `reflection`.
 - **An optional Web panel**: month segmented rings, week swim lanes, a day view, a **Journal insights**
   view, and a fourth **Settings** view that edits the plugin's own source, capture (including the 0.14.0
-  Video sub-block), analysis, automation, and panel switches in place — no profile edit, and no new header
+  Video sub-block), analysis (including the 0.15.0 optional **provider endpoint** card — a direct
+  OpenAI-compatible base URL/model and an API key, with preset, test-before-save, and host fallback),
+  automation, and panel switches in place — no profile edit, and no new header
   button or tab. One header button, one tab,
-  and 28 host Fetch routes (29 method entries). The day view also reviews its cards in place: an inline
+  and 29 host Fetch routes (31 method entries). The day view also reviews its cards in place: an inline
   title/category edit and an inline-confirmed delete, native on the owned journal and bridged with the
   app's **Allow edits** gate on a Dayflow profile. Every card also carries a **Quick look** play button that
   replays the card's own local video — the plugin's native recording first on an owned profile, the app's
@@ -138,7 +146,7 @@ which would need that attachment service, stays deferred while D11 is open.
 ## Install
 
 Nothing is on the npm registry yet — the package name answers `404` — though the line is tagged in
-this repository through `v0.14.0` (`v0.8.0`, `v0.8.1`, `v0.8.4`, `v0.9.0`, `v0.9.1`, `v0.9.2`, `v0.11.0`, `v0.11.1`, `v0.11.2`, `v0.12.0`, `v0.13.0`, `v0.14.0`; the full
+this repository through `v0.15.0` (`v0.8.0`, `v0.8.1`, `v0.8.4`, `v0.9.0`, `v0.9.1`, `v0.9.2`, `v0.11.0`, `v0.11.1`, `v0.11.2`, `v0.12.0`, `v0.13.0`, `v0.14.0`, `v0.15.0`; the full
 trail is in [CHANGELOG.md](CHANGELOG.md)). Install from a checkout: that builds the
 development line described here. After the owner authorises an npm release (D7), run
 `dsh plugin --profile web add dsh-plugin-dayflow`.
@@ -202,16 +210,17 @@ switch its entry point off entirely.
 
 - Open it from the **Dayflow** button in the conversation header; it collapses to an icon
   when the header runs out of room. Everything is views inside one panel tab.
-- **28 host Fetch routes** back the views: month, week, day, insights, the enablement
+- **29 host Fetch routes** back the views: month, week, day, insights, the enablement
   probe, icons, and the settings read/save, plus the three inline adds, the history scan and
   link, the review decision and task-session attach/detach, capture status, pause and the
   first-run enable, the day-goal write, the card update/delete write, the lazy storage read
   and its confirmed media cleanup (frames, recordings, or both), the analysis and automation
-  status lines, and the card
+  status lines, the card
   media read and its byte route (whose additive `native_video` kind serves the plugin's own
-  recording). The panel
-  never touches the database itself; `/api/dayflow/settings` is the one path carrying both a
-  `GET` and a `POST`, so the set is 28 unique paths and 29 method entries.
+  recording), and the 0.15.0 analysis endpoint read/save. The panel
+  never touches the database itself; `/api/dayflow/settings` and
+  `/api/dayflow/analysis/endpoint` are the two paths carrying both a `GET` and a `POST`, so
+  the set is 29 unique paths and 31 method entries.
 - **A day's state is never faked.** A day with no captures draws a faint dotted track, a
   captured day with nothing to show draws a plain track, queued analysis pulses amber, and
   a recorded day draws its arcs; missing data is not zero activity.
@@ -231,13 +240,15 @@ switch its entry point off entirely.
   and week **briefs** — collapsed rows you expand, with the weekly brief's memory-health
   digest inside the body — and the recent **close history** of the scheduled day close,
   week close, and weekly lint, each with its status, attempts, and error: all read-only,
-  and still one tab, one header button, and 28 host Fetch routes.
+  and still one tab, one header button, and 29 host Fetch routes.
 - **Settings** is the fourth view, next to the other three in the same switch. It edits the
   plugin's own configuration — the source, the capture block (including the Video sub-block:
   record on/off, segment length, fps, and video retention), analysis (consent, the
-  provider/model pair or the named `analysis.models` list, the window and daily budgets),
-  automation, and the five panel switches — and saves through the host's config editor, so
-  a profile no longer needs a hand edit for a shipped switch. Saving restarts the plugin and
+  provider/model pair or the named `analysis.models` list, the window and daily budgets, and
+  the optional **provider endpoint** card with its supplier/reseller presets, base
+  URL/model, and API key), automation, and the five panel switches — and saves through the
+  host's config editor, so a profile no longer needs a hand edit for a shipped switch. The
+  endpoint card's key is stored in DSH's own credential store, not in the profile. Saving restarts the plugin and
   asks for a panel reload; a profile the host cannot write stays read-only, and the advanced
   keys (paths, installer, retention/dedupe knobs) stay profile-only. Turning the panel off
   is the one self-disabling switch — the profile patch is the way back. Full key map →
@@ -387,6 +398,10 @@ Set these under the plugin's row in a profile patch, or edit the shipped default
       # videoSegmentSeconds: 60, videoFps: 2, videoKeepDays: 7 are the other defaults
     analysis:
       consent: cloud     # default none: nothing calls a model without it
+      endpoint:          # 0.15.0, optional direct OpenAI-compatible endpoint
+        baseUrl: https://api.deepseek.com
+        model: deepseek-flash
+        label: DeepSeek  # optional display name; the API key lives in the credential store
       models:            # optional; absent/empty = legacy provider/model pair
         - id: flash      # the selector id analysis.model names
           provider: deepseek        # a route name the host profile registers
@@ -401,9 +416,11 @@ Set these under the plugin's row in a profile patch, or edit the shipped default
 
 `DAYFLOW_DB` overrides the Dayflow path when `databasePath` is empty. Every key, its
 default, and the capture/analysis/automation blocks are in
-[docs/CONFIGURATION.md](docs/CONFIGURATION.md); with `analysis.models` absent or empty the
-legacy `analysis.provider`/`analysis.model` pair is the selection, and the host-side provider
-route and credential setup is in [docs/PROVIDERS.md](docs/PROVIDERS.md).
+[docs/CONFIGURATION.md](docs/CONFIGURATION.md); a complete `analysis.endpoint` is the
+selection and outranks the named `analysis.models` list and the legacy
+`analysis.provider`/`analysis.model` pair, and clearing it returns to that host pair. The
+host-side provider route and credential setup, and the direct endpoint's presets,
+test-before-save, and key handling, are in [docs/PROVIDERS.md](docs/PROVIDERS.md).
 
 ## Privacy and safety
 
@@ -416,10 +433,16 @@ route and credential setup is in [docs/PROVIDERS.md](docs/PROVIDERS.md).
 - Native capture is off by default and writes frames only to `$DSH_HOME/dayflow/frames/`
   (directory `0700`, file `0600`) with retention enforced; analysis only ticks while capture and
   analysis are both enabled, and no frame is sent away without the `cloud` consent plus a configured
-  provider and model (the legacy pair, or the `analysis.models` entry that is active). With
+  provider and model (the legacy pair, the `analysis.models` entry that is active, or the
+  0.15.0 direct endpoint). With
   `capture.videoEnabled` on (the default when capture is on), the plugin also writes segmented mp4
   under `$DSH_HOME/dayflow/videos/` — local-only, never analysed and never uploaded, with its own
   `capture.videoKeepDays` retention, and `videoEnabled: false` keeps the frames-only path.
+- The 0.15.0 **provider endpoint** keeps its API key in DSH's credential store under the
+  reference `DAYFLOW_ANALYSIS_API_KEY`: the plugin and the panel never write it to the
+  profile, the journal, a log line, or the panel state, and the panel shows only the host's
+  masked preview. The endpoint itself is a cloud destination under `analysis.consent`; the
+  direct call carries the same text-only window metadata as the host path.
 - The panel's **Quick look** media stays local: it streams the Dayflow app's recording clips,
   the plugin's own native recording segments, and its frames from this Mac's disk to the panel,
   serves them read-only, and
@@ -432,7 +455,7 @@ route and credential setup is in [docs/PROVIDERS.md](docs/PROVIDERS.md).
 ```sh
 npm install
 npm run build                # TypeScript → lib/, plus the client bundle
-npm test                     # build, type-check, and run the 853-test suite
+npm test                     # build, type-check, and run the 938-test suite (853 at the v0.14.0 tag)
 npm run typecheck            # type-check sources and tests together
 npm run smoke                # read this Mac's real Dayflow database
 npm run native:smoke         # capture provider only; writes nothing

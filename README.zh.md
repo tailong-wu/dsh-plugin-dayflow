@@ -17,8 +17,8 @@
 
 ![dsh Web GUI 中的 Dayflow 面板：月历圆环、带悬停卡片的周泳道，以及展开的一天](docs/demo.zh.gif)
 
-> **状态：** `v0.14.0` 已在仓库打 tag，是当前最新的 GitHub Release；npm registry 仍然返回 `404`，
-> 即尚未发布——D7 已授权发布，但它是 tag 之后单独执行、需 owner 确认版本的一步。`v0.14.0` 在
+> **状态：** `v0.15.0` 已在仓库打 tag，是当前最新的 GitHub Release；npm registry 仍然返回 `404`，
+> 即尚未发布——D7 已授权发布，但它是 tag 之后单独执行、需 owner 确认版本的一步。`v0.15.0` 在
 > install-ready 的 `v0.11.2` 之上补全面板入口：目标设定、**Settings** 设置视图（直接改 profile）、逐卡片审核/编辑/删除、以及延迟加载的帧存储管理与确认清理；这些在 owned 后端全部原生工作，Dayflow app 可选。`v0.11.0` 把 0.10.0 的 cloud analysis（可选具名
 > `analysis.models` 列表，D2 的 A 基线）折叠进 cutover 机制，`v0.11.1`/`v0.11.2` 增加 first-run
 > 两键设置、权限感知提示与现有 Dayflow 用户的一键迁移（导入历史、切换 owned、开启 capture）。
@@ -29,10 +29,14 @@
 > 现在会把主屏录成分段 mp4（懒编译的 ScreenCaptureKit/AVAssetWriter Swift helper），分析用的
 > 帧也来自同一条流；暂停/空闲/锁屏/暂停应用的隐私门禁在 helper 内执行，录下的片段可在
 > **Quick look** 播放、在 **Storage** 统计与清理；`capture.videoEnabled: false` 可保留纯帧路径。
-> 视频只留在本机，绝不参与分析。**28 条 host Fetch 路由**（29 个方法条目）、**853 个测试**、
-> text-only；在你点击前 capture 与
-> consent 仍关闭。图像 admit（D11）仍 open；真实一周验证与 `1.0.0` 随后。请从源码 checkout
-> 安装；详见 [CHANGELOG.md](CHANGELOG.md) 与 [docs/ROADMAP.md](docs/ROADMAP.md)。
+> 视频只留在本机，绝不参与分析。**`0.15.0` 线正在 `main` 上进行、尚未打 tag**：新增**直连
+> OpenAI 兼容 endpoint**——选择供应商/转售预设（DeepSeek、智谱 GLM、Kimi、OpenRouter 或自定义），
+> 保留模型 id、粘贴 API key，点 **测试并保存**；分析改为直接调用该 endpoint，key 存入 DSH 凭据库、
+> 绝不写入 profile。宿主 provider 路由仍是回退路径，清除 endpoint 即回到它。`v0.14.0` tag 是
+> **28 条 host Fetch 路由**（29 个方法条目）、**853 个测试**；**0.15.0** 工作树为
+> **29 条 host Fetch 路由**（31 个方法条目）、**938 个测试**。所有分析调用保持 text-only；
+> 在你点击前 capture 与 consent 仍关闭。图像 admit（D11）仍 open；真实一周验证与 `1.0.0` 随后。
+> 请从源码 checkout 安装；详见 [CHANGELOG.md](CHANGELOG.md) 与 [docs/ROADMAP.md](docs/ROADMAP.md)。
 
 ## 它是什么
 
@@ -52,9 +56,10 @@ Dayflow 只看屏幕：前台是哪个应用或网站、上面有什么、持续
 - **8 个技能**：`dayflow`、`onboarding`、`standup`、`weekly-review`、`review-queue`、`long-task`、`memory`、`reflection`。
 - **可选 Web 面板**：月历分段圆环、周泳道、日视图、**Journal insights（洞察）** 视图，以及第四个
   **Settings（设置）** 视图——在面板里直接改插件自己的 source、capture（含 0.14.0 的 Video 子区）、
-  analysis、automation 与 panel
-  开关，不需要手改 profile，也不新增头部按钮或标签页；仍然只有一个头部按钮、一个标签页和 28 条 host Fetch
-  路由（29 个方法条目）。日视图还能就地审阅卡片：内联修改标题/分类、内联确认后删除；owned 日志上是原生写入，
+  analysis（含 0.15.0 可选的**供应商 endpoint** 卡片：直连 OpenAI 兼容的 base URL/model 与 API key，
+  带预设、先测后存和宿主回退）、automation 与 panel
+  开关，不需要手改 profile，也不新增头部按钮或标签页；仍然只有一个头部按钮、一个标签页和 29 条 host Fetch
+  路由（31 个方法条目）。日视图还能就地审阅卡片：内联修改标题/分类、内联确认后删除；owned 日志上是原生写入，
   Dayflow 后端仍受应用自己的 **Allow edits** 开关限制。每张卡片还带一个 **Quick look（快速回看）** 播放按钮：
   回看该卡片自己的本机视频——owned profile 优先播放插件原生录像，Dayflow profile 优先播放导入录像——
   没有视频时回退到插件采集的帧；只读，且只在打开时才读取。
@@ -162,11 +167,12 @@ profile 也可以把入口整个关掉。
 ![dsh 右侧栏中的 Dayflow 月历](docs/panel.zh.png)
 
 - 从对话头部的 **Dayflow** 按钮打开，头部空间不够时收成图标；所有内容都是同一个面板标签页里的视图。
-- **28 条 host Fetch 路由**支撑这些视图：月、周、日、洞察、启用探测、图标，以及设置的读取/保存，加上三条内联添加、
+- **29 条 host Fetch 路由**支撑这些视图：月、周、日、洞察、启用探测、图标，以及设置的读取/保存，加上三条内联添加、
   历史扫描与关联、回顾决定与任务 session 的 attach/detach、采集状态与暂停、当日目标的写入、卡片修改/删除的
-  写入、存储的读取与按目标清理（帧、录像或两者）、analysis 与 automation 状态行，以及卡片媒体的读取与其字节路由
-  （新增的 `native_video` kind 提供插件自己的录像）。面板自己从不直接访问数据库；
-  `/api/dayflow/settings` 是唯一同时带 `GET` 与 `POST` 的路径，所以集合是 28 条唯一路径、29 个方法条目。
+  写入、存储的读取与按目标清理（帧、录像或两者）、analysis 与 automation 状态行、卡片媒体的读取与其字节路由
+  （新增的 `native_video` kind 提供插件自己的录像），以及 0.15.0 的 analysis endpoint 读取/保存。面板自己
+  从不直接访问数据库；`/api/dayflow/settings` 与 `/api/dayflow/analysis/endpoint` 是两条同时带 `GET` 与
+  `POST` 的路径，所以集合是 29 条唯一路径、31 个方法条目。
 - **不会把缺失数据画成零活动**：没有录屏的日期画淡点线，有录屏但无活动的日期画浅色轨道，
   分析排队中的日期显示琥珀色脉冲，有记录的日期才画彩色弧段。
 - **Quick look（快速回看）** 无需离开日视图就能回看单张卡片：每张卡片上的播放按钮打开一个对话框，
@@ -179,11 +185,12 @@ profile 也可以把入口整个关掉。
   反思块都支持内联添加，回顾队列与任务 session 则可在面板内就地决定/解绑，不需要 agent turn。视图还能
   阅读已保存的 day/week **briefs**：折叠行展开就是正文，周 brief 的记忆健康摘要也在正文内；以及最近的
   **收盘记录**（定时日收盘、周收盘和每周检查的状态、尝试次数与错误），全部只读，仍然只有一个标签页、
-  一个头部按钮和 28 条 host Fetch 路由。
+  一个头部按钮和 29 条 host Fetch 路由。
 - **Settings（设置）** 是第四个视图，与其余三个共用同一个切换器。它编辑插件自己的配置——source、
   capture 块（含 Video 子区：是否录制、分段长度、fps 与录像保留）、analysis（consent、provider/model 对或具名
-  `analysis.models` 列表、窗口与每日预算）、
-  automation，以及五个 panel 开关——并通过宿主的 config editor 保存，所以常用开关不必再手改 profile。
+  `analysis.models` 列表、窗口与每日预算，以及可选的**供应商 endpoint** 卡片：预设、base URL/model 与
+  API key）、automation，以及五个 panel 开关——并通过宿主的 config editor 保存，所以常用开关不必再手改
+  profile。endpoint 的 key 存入 DSH 自己的凭据库，不写入 profile。
   保存会让插件重启并要求重新加载面板；宿主无法写入的 profile 保持只读，高级键（路径、安装器、
   去重/保留等旋钮）仍只在 profile 里改。关闭面板是唯一会把自己关掉的开关——改 profile 是恢复入口的
   唯一方式。完整键表 → [docs/CONFIGURATION.md](docs/CONFIGURATION.md)，视图说明 → [docs/PANEL.md](docs/PANEL.md)。
@@ -311,6 +318,10 @@ npm run native:engine-smoke  # 用临时日志和帧目录驱动引擎
       # videoSegmentSeconds: 60、videoFps: 2、videoKeepDays: 7 是其余默认值
     analysis:
       consent: cloud     # 默认 none：没有它不会发起任何模型调用
+      endpoint:          # 0.15.0，可选的直连 OpenAI 兼容 endpoint
+        baseUrl: https://api.deepseek.com
+        model: deepseek-flash
+        label: DeepSeek  # 可选显示名；API key 存在凭据库里
       models:            # 可选；缺失/为空时走旧 provider/model 对
         - id: flash      # analysis.model 用它来选中条目
           provider: deepseek        # 宿主 profile 里注册的 route 名
@@ -325,8 +336,9 @@ npm run native:engine-smoke  # 用临时日志和帧目录驱动引擎
 
 当 `databasePath` 为空时，`DAYFLOW_DB` 会覆盖 Dayflow 路径。所有键、默认值以及
 capture/analysis/automation 配置块见 [docs/CONFIGURATION.md](docs/CONFIGURATION.md)；
-`analysis.models` 缺失或为空时以旧 `analysis.provider`/`analysis.model` 为选择，宿主侧 provider 路由与
-凭据配置见 [docs/PROVIDERS.md](docs/PROVIDERS.md)。
+完整的 `analysis.endpoint` 优先于具名 `analysis.models` 列表和旧 `analysis.provider`/`analysis.model`
+对，清除它即回到后两者。宿主侧 provider 路由与凭据配置、直连 endpoint 的预设、先测后存与 key 处理见
+[docs/PROVIDERS.md](docs/PROVIDERS.md)。
 
 ## 隐私与安全
 
@@ -336,10 +348,13 @@ capture/analysis/automation 配置块见 [docs/CONFIGURATION.md](docs/CONFIGURAT
 - 删除活动会连带删除 observations，无法完全恢复；工具要求先确认，且只有用户本人能打开
   Dayflow 的编辑开关。
 - 原生采集默认关闭，帧只写入 `$DSH_HOME/dayflow/frames/`（目录 `0700`、文件 `0600`），
-  有保留清理；只有在采集与分析都开启时分析才会 tick，未设置 `cloud` 授权与显式 provider/model 对
-  （旧对，或 `analysis.models` 中选中的条目）前也不会外发。`capture.videoEnabled` 开启（capture
+  有保留清理；只有在采集与分析都开启时分析才会 tick，未设置 `cloud` 授权与显式调用目标
+  （旧对、`analysis.models` 中选中的条目，或完整的 `analysis.endpoint`）前也不会外发。`capture.videoEnabled` 开启（capture
   开启时的默认）后，插件还会把分段 mp4 写入 `$DSH_HOME/dayflow/videos/`——只留在本机、绝不参与分析、
   绝不上传，按 `capture.videoKeepDays` 独立保留；设为 `false` 即保持纯帧路径。
+- 0.15.0 的**供应商 endpoint** 把 API key 存在 DSH 凭据库的 `DAYFLOW_ANALYSIS_API_KEY` 引用下：
+  插件与面板都不会把它写进 profile、日志、日志行或面板状态，面板只显示宿主提供的掩码预览。endpoint
+  本身是 `analysis.consent` 下的云端目的地，直连调用发送的仍是与宿主路径相同的、text-only 的窗口元数据。
 - 面板的 **Quick look（快速回看）** 媒体留在本机：从本机磁盘把 Dayflow app 的录像片段、插件自己的
   原生录像分段与帧
   只读地提供面板播放，绝不上传视频，也不会把媒体字节放进模型调用。
@@ -351,7 +366,7 @@ capture/analysis/automation 配置块见 [docs/CONFIGURATION.md](docs/CONFIGURAT
 ```sh
 npm install
 npm run build                # TypeScript → lib/，以及 client bundle
-npm test                     # 构建、类型检查并运行 853 个测试
+npm test                     # 构建、类型检查并运行 938 个测试（v0.14.0 tag 为 853）
 npm run typecheck            # 同时类型检查源码与测试
 npm run smoke                # 读取本机真实 Dayflow 数据库
 npm run native:smoke         # 只测采集 provider，不写入任何数据

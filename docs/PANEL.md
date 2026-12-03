@@ -216,7 +216,12 @@ card placed at its time and tinted with its category colour.
   replayed. That state is drawn before the stopped-worker and running/idle
   tones — the stop is about the day's spend, not the worker — and it is
   still status, not a control: no button and no new route (the budget itself
-  is one field in the [Settings view](#settings-view)).
+  is one field in the [Settings view](#settings-view)). Since 0.15.0 the
+  model summary can also name a **direct endpoint**: the line shows the
+  endpoint's label (or host) and model instead of the host pair, and when a
+  configured endpoint is not in use because the composition had to fall back,
+  the summary's additive `endpointFallback` reason is what the line explains,
+  so a configured endpoint never silently disappears.
 - The third line is the **close-state line**: one compact row under the
   analysis line that reads `Day closes 04:00`, the last stored day close and
   its status (`last close Nov 26 complete`), `Week close Mon`, and
@@ -444,7 +449,10 @@ card placed at its time and tinted with its category colour.
   failure instead of pretending the switch changed.
 - **Enable cloud analysis** is the card's second control, in both languages, and
   it is the only action the second state renders. It is hidden once analysis has
-  both a consent and a model summary, so a done step is never offered again. Its
+  both a consent and a model summary, so a done step is never offered again —
+  and a configured direct endpoint already produces that summary (its label or
+  host plus its model), so an endpoint-configured profile is not prompted even
+  though its host `provider`/`model` pair may be empty. Its
   copy says what the act does: analysis sends only window metadata — the
   frontmost app, window title, and frame hash, never the image — to the model
   DSH is configured to use by default, and the click writes
@@ -635,6 +643,33 @@ card placed at its time and tinted with its category colour.
     label; while a named list is non-empty the pair's fields are derived from
     the active entry and disabled); the window minutes, frames per window,
     daily call cap, daily token budget, and the local-providers list.
+  - **Provider endpoint (0.15.0)** — a sub-block inside Analysis for a
+    **direct OpenAI-compatible endpoint**, so cloud analysis can call a supplier
+    or reseller without a DSH provider route. It reads and writes its own
+    `GET`/`POST /api/dayflow/analysis/endpoint` route rather than the settings
+    patch, because it owns one secret the patch must not carry. Its controls:
+    a **Provider** select (**Custom (OpenAI-compatible)**, **DeepSeek**,
+    **智谱 GLM**, **Kimi**, **OpenRouter** — choosing one fills the base URL and
+    seeds the model suggestions; a typed model that is one of the preset's
+    suggestions is kept, and **Custom** keeps whatever was typed); **Base URL**;
+    **Model** (free text with the preset's suggestions in a datalist, so a new
+    model id needs no release); **Label (optional)** (the name shown in the
+    panel and status line; the preset name by default); and **API key**
+    (`type="password"`, never prefilled, blank means "keep the stored key", with
+    the host's masked preview in the placeholder, e.g. `已保存（sk-…abcd），留空则不修改`).
+    **Test & save** is the one save action — the host probes first and writes
+    only after the probe passes; **Clear API key** removes only the stored key;
+    **Use host default** clears the endpoint so the provider/model pair (or
+    named list) applies again. A state line names the active mode (direct
+    `label · baseUrl · model`, or "Using host default"), the credential's
+    presence/masked/source, a read-only notice when the host cannot write the
+    credential, and a warning when an endpoint is saved without a key. The
+    whole card is disabled when the profile is not writable, the credential
+    service is read-only, or a write is in flight. A successful save says the
+    plugin restarts and the panel must be reloaded; the typed key is cleared
+    after a save and on unmount, and neither the form nor the key is stored in
+    `localStorage`. The endpoint is a **cloud destination**: the card says so
+    next to the field, and the consent above still gates every call.
   - **Automation** — the scheduled-close switch, the day-close time (`HH:MM`),
     the week-close weekday, catch up on start, and the catch-up window.
   - **Panel** — the five top-level switches: the panel itself, the editing
@@ -671,18 +706,26 @@ card placed at its time and tinted with its category colour.
   `analysis.intervalMinutes` remain profile edits — the form shows neither them
   nor the `dayflow` alias. The full key map is in
   [CONFIGURATION.md](CONFIGURATION.md).
-- **There is no secret in the payload.** This configuration has no credential
-  field — providers and their credentials live in the host's own model
-  configuration — so the read and the write carry only the switches, bounds,
-  names, and lists above. Both are local: the view adds no network request, and
-  the one route pair is on the harness's authenticated `/api` bridge.
+- **The settings payload carries no secret.** The settings read and write have
+  no credential field — providers and their credentials live in the host's own
+  model configuration — so they carry only the switches, bounds, names, and
+  lists above, and the settings snapshot's additive `endpoint` summary
+  (`baseUrl`, `model`, optional `label`) carries no key. The 0.15.0 endpoint
+  card is the one deliberate exception to "no secret in a panel payload": it
+  has its **own** route, sends the key only as a write-only POST field and keeps
+  it out of the settings patch, and its `GET` answers only the host's masked
+  credential facts. Both routes are local: the view adds no third-party network
+  request, and every route is on the harness's authenticated `/api` bridge.
 - **Turning the panel off is the one self-disabling switch.** `panel: false`
   removes the header button and the tab, so the view cannot be reached to turn
   it back on; the group says a profile edit is the way back. The other four
   switches take effect on the same restart.
 - The view reads its settings once when it is first opened, not on every panel
-  mount, and adds no journal write, no schema change, no model call, and no
-  configuration key.
+  mount, and adds no journal write, no schema change, and no configuration
+  key. The 0.15.0 endpoint card reads its own route once on mount rather than
+  riding the settings read, and the only model call the view can make is the
+  card's user-pressed, one-token connection probe during a save — never a
+  background or timer call.
 
 ## Panel routes and icons
 
@@ -707,17 +750,20 @@ card placed at its time and tinted with its category colour.
   `GET /api/dayflow/analysis/status`, the close-state line adds
   `GET /api/dayflow/automation/status` (see
   [Native capture](NATIVE_CAPTURE.md)), and the Settings view adds
-  `/api/dayflow/settings` with **both** a `GET` and a `POST` (see
+  `/api/dayflow/settings` with **both** a `GET` and a `POST`, plus (0.15.0) the
+  analysis endpoint's `GET`/`POST /api/dayflow/analysis/endpoint` (see
   [Settings view](#settings-view)). The Storage block adds the lazy
   `GET /api/dayflow/storage` read and its `POST /api/dayflow/storage/prune`
   (see [Storage](#storage)). The day view's **Quick look** adds the two
   read-only routes `GET /api/dayflow/card/media` and
   `GET /api/dayflow/media` (see [Quick look](#quick-look)). Together with the
-  icon route below, those are the panel's host Fetch routes — **twenty-eight
-  unique paths / twenty-nine method entries: thirteen `GET` and sixteen
-  `POST`**. `/api/dayflow/settings` is the one path that carries both methods.
-- `/api/dayflow/settings` is the Settings view's one exact route, and the
-  panel's only path with two methods. The `GET` answers `{settings, editable}`:
+  icon route below, those are the panel's host Fetch routes — **twenty-nine
+  unique paths / thirty-one method entries: fourteen `GET` and seventeen
+  `POST`**. `/api/dayflow/settings` and `/api/dayflow/analysis/endpoint` are the
+  two paths that carry both methods (the second is the 0.15.0 addition: the
+  endpoint read is the newest `GET`, its test-and-save the newest `POST`).
+- `/api/dayflow/settings` is the Settings view's settings route, and one of the
+  panel's two paths with two methods. The `GET` answers `{settings, editable}`:
   `settings` is the resolved configuration snapshot the form renders (`source`;
   the `capture`, `analysis`, and `automation` blocks; the five `panel`
   switches), and `editable` reports whether this profile can save. The read is
@@ -736,6 +782,56 @@ card placed at its time and tinted with its category colour.
   `{error: "..."}` with `400` (`invalid_input`) before any write; a profile
   that cannot save configuration answers `{error: "..."}` with `500`
   (`bridge_error`). It needs no `confirm: true`: the click is the explicit act.
+- `/api/dayflow/analysis/endpoint` is the Settings view's direct-endpoint
+  route (0.15.0) and the panel's other two-method path. Its two halves are one
+  feature: the `GET` is the card's read, the `POST` is test-before-save.
+  - `GET` answers `{endpoint, credential}`:
+    `endpoint` is `{baseUrl, model, label?}` or `null` when no complete
+    endpoint is configured, and `credential` is
+    `{configured, masked?, writable, source?}` — facts only, **never the key**,
+    under any branch. It never resolves the credential value (`describe()` only)
+    and never opens the journal. A composition whose bridge is not injected
+    still answers from the resolved configuration with
+    `{configured: false, writable: false}`.
+  - `POST` takes `{baseUrl?, model?, label?, apiKey?, clearKey?}` (no other
+    field; an unknown field, a non-string value, or a wrong type answers `400`,
+    and there is **no `test` flag** — the probe cannot be skipped). The rules:
+    `baseUrl` and `model` are sent **together** — both non-empty saves the
+    endpoint, both explicitly blank **clears** it (`analysis.endpoint` removed,
+    so the host pair or named list applies after the restart), and naming only
+    one is a `400`; `label` renames the saved endpoint (blank removes it, and a
+    label-only save needs an existing endpoint); a non-empty `apiKey` is stored
+    under `DAYFLOW_ANALYSIS_API_KEY`, while a blank/absent one **keeps the
+    stored key** (the field is never prefilled or echoed); `clearKey: true`
+    removes only the stored key (allowed without an endpoint and rejected
+    together with a new key); and a key cannot be saved before the endpoint
+    exists.
+  - **Test before save.** After validation the route probes the **effective
+    key** — the body's new key, or the stored key resolved server-side when the
+    body sent none — with the same one-token `chat/completions` request the
+    analyser sends; a failure is a `400` with the redacted detail and writes
+    **nothing**, while a success writes the key first and then the profile block
+    through the composition's config editor. A save that persists an endpoint
+    or a key is always probed; clearing the endpoint or clearing the key
+    persists no call target, so those two actions skip the probe. Saving an
+    endpoint with no key at all answers `400` with the "save a key first"
+    message.
+  - **Refusals.** `400` (`invalid_input`) for a bad body, an unknown field, a
+    half pair, a local-consent non-loopback endpoint, a failed probe, or a key
+    sent with no endpoint; `503` (`bridge_error`) when this profile cannot store
+    the change — no composition bridge, no config editor/loader entry, or no
+    credential service — and, for a request that stores or clears a key, a
+    credential provider reporting `writable: false` is refused **before** a
+    probe is spent; `500` for an unexpected failure via
+    the shipped `failureResponse`. A successful save answers
+    `{saved: true, endpoint, credential}` with the just-saved endpoint (or
+    `null` on clear) and a fresh credential description; the profile write
+    restarts the plugin, so the card says the panel must be reloaded.
+  - **One writer for the block.** `analysis.endpoint` is written only through
+    this route; the settings route keeps every other analysis field, and the
+    settings snapshot's additive `endpoint` summary is read-only. The probe is
+    user-triggered only — no timer, no status read, and no journal access — and
+    both halves are on the harness's authenticated `/api` bridge.
 - The Storage block's two routes are `GET /api/dayflow/storage` — the lazy read
   (see [Storage](#storage)) — and `POST /api/dayflow/storage/prune`, the one
   irreversible write. The `GET` answers `{storage}`: `directory` (the absolute

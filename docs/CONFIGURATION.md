@@ -45,7 +45,10 @@ The form covers the keys it models:
   `videoEnabled`, `videoSegmentSeconds`, `videoFps`, `videoKeepDays`;
 - `analysis`: `enabled`, `consent`, `provider`, `model`, `models`,
   `windowMinutes`, `framesPerWindow`, `maxCallsPerDay`, `dailyTokenBudget`,
-  `localProviders`;
+  `localProviders`, plus the separate **Provider endpoint** card (0.15.0) that
+  reads and writes `analysis.endpoint` and the API-key credential through its
+  own `GET`/`POST /api/dayflow/analysis/endpoint` route — not through the
+  settings patch ([§ the direct analysis endpoint](#the-direct-analysis-endpoint-0150-in-progress-not-tagged));
 - `automation`: `enabled`, `dailyAt`, `weeklyOn`, `catchUpOnStart`,
   `catchUpDays`;
 - the five top-level entry switches: `panel`, `edits`, `skills`, `icons`,
@@ -73,9 +76,12 @@ profile config editor and this plugin's loader entry. Without them the view
 renders the resolved values read-only, and a write answers `{error}` instead of
 pretending the profile changed. An invalid patch (unknown key, wrong type, an
 out-of-range number, an unknown enum, a malformed named model) answers
-`{error}` with `400` before any write. Neither the read nor the write carries a
-secret, because this configuration has no credential field. The route contract
-is in [PANEL.md](PANEL.md#panel-routes-and-icons).
+`{error}` with `400` before any write. The settings read and write carry no
+secret — this configuration has no credential field — and the 0.15.0 analysis
+endpoint card is the deliberate exception: its own route takes an API key in a
+write-only field and answers only the host's masked credential facts, never the
+value ([§ the direct analysis endpoint](#the-direct-analysis-endpoint-0150-in-progress-not-tagged)).
+The route contract is in [PANEL.md](PANEL.md#panel-routes-and-icons).
 
 ## Analysis and automation configuration
 
@@ -85,12 +91,13 @@ model service is available, the plugin starts an analysis worker that ticks
 every `analysis.intervalMinutes` and turns stored frames into
 `activities`/`observations` rows. It stays inert on a default profile: the
 shipped `analysis.consent: 'none'` blocks every model call, and a consent only
-works with an explicit provider **and** model — the legacy `analysis.provider`/
-`analysis.model` pair, or a complete entry named by `analysis.models` — there is
-no implicit agent default route and no implicit image upload. The panel's
-analysis line and `GET /api/dayflow/analysis/status` report the worker's state
-and the day's call/token ledger; `/dayflow-analyze` runs one manual tick through
-the same consent gate.
+works with an explicit call target — the legacy `analysis.provider`/
+`analysis.model` pair, a complete entry named by `analysis.models`, or (0.15.0)
+a complete direct `analysis.endpoint` — there is no implicit agent default route
+and no implicit image upload. The panel's analysis line and
+`GET /api/dayflow/analysis/status` report the worker's state and the day's
+call/token ledger; `/dayflow-analyze` runs one manual tick through the same
+consent gate.
 
 A profile that needs more than one host model can replace the single pair with
 the optional **named model list** (`analysis.models`, added by the 0.10.0 line,
@@ -130,6 +137,85 @@ add a DeepSeek route to the host profile, which credential reference to use,
 and exactly what metadata a cloud call sends — is covered in
 [PROVIDERS.md](PROVIDERS.md).
 
+### The direct analysis endpoint (0.15.0, in progress, not tagged)
+
+The **`0.15.0` line** adds an optional fourth way to name the analysis model: a
+direct OpenAI-compatible endpoint. When it is complete, the plugin posts
+`{baseUrl}/chat/completions` itself with the endpoint's bearer key, so cloud
+analysis no longer needs a matching DSH provider route. It is a second
+**analyser** behind an optional config block, not a change to the shipped path:
+a profile that never writes the block resolves byte-identically to `v0.14.0`.
+The line is **in progress on `main` and not tagged**; the panel card and the
+route contract are in [PROVIDERS.md](PROVIDERS.md#5-the-direct-openai-compatible-endpoint-0150-in-progress-not-tagged)
+and [PANEL.md](PANEL.md#settings-view), and the run flow is in
+[PROVIDERS.md §5.9](PROVIDERS.md#59-setup-and-troubleshooting).
+
+```yaml
+    analysis:
+      consent: cloud              # explicit; the default is still none
+      endpoint:                   # optional; both keys are required to enable it
+        baseUrl: https://api.deepseek.com
+        model: deepseek-flash
+        label: DeepSeek           # optional display name, ≤ 80 chars; never sent
+      provider: ''                # the fallback pair stays untouched
+      model: ''
+```
+
+Three keys, no secret:
+
+| Key | Type / bound | Meaning |
+| --- | --- | --- |
+| `analysis.endpoint.baseUrl` | string, an absolute `http(s)` URL with a host; no username/password, query, or fragment; trailing slashes trimmed | The OpenAI-compatible base URL. The call is `{baseUrl}/chat/completions`; a base URL that already ends in `/chat/completions` is used as-is. |
+| `analysis.endpoint.model` | non-empty string | The model id the endpoint serves; free text, so a new model id needs no release. |
+| `analysis.endpoint.label` | optional string, ≤ 80 characters, trimmed; blank removes it | Display name (a preset name or a reseller label); shown in the panel and status line, never sent on the wire. |
+
+Rules:
+
+- **Complete or absent.** The endpoint is enabled only when **both** `baseUrl`
+  and `model` are non-empty. A half-written block resolves to no endpoint and
+  the shipped fallback applies; the Settings card refuses to save a half pair.
+  A malformed present field (wrong type, bad URL, over-long label, unknown key
+  under `analysis.endpoint`) is a load-time `invalid_input`, not a silent
+  fallback.
+- **Precedence: direct endpoint > named `analysis.models` list > legacy
+  `provider`/`model` pair.** The endpoint does not edit or clear either
+  fallback; clearing it (both fields blank, or the card's **Use host default**)
+  removes `analysis.endpoint` and the profile's existing pair or named list
+  applies after the restart. That explicit fallback is the only quiet route back
+  to the host provider.
+- **The API key is not a config field.** It lives under the fixed credential
+  reference **`DAYFLOW_ANALYSIS_API_KEY`** in the host credential store, written
+  and masked through `ctx.credentials` and resolved once per call (a rotated key
+  reaches the next call without a restart). The key never enters the profile,
+  the journal, a log line, or the panel state; the plugin creates no credential
+  file. A profile without the credential service reports the credential
+  unconfigured, refuses a card save with `503`, and analysis falls back to the
+  host adapter with a recorded reason (`no-credentials`). A headless
+  composition may export `DAYFLOW_ANALYSIS_API_KEY` in the launch environment.
+- **Local consent is enforced at load.** `analysis.consent: local` promises that
+  nothing leaves this machine, so a non-loopback `analysis.endpoint.baseUrl`
+  refuses the profile at load (`assertEndpointConsent`); `cloud` accepts any
+  valid endpoint, and `none` blocks every call anyway. The same locality rule is
+  re-checked by the save route and the connection test, and the analysis gate
+  reports `consent:endpoint-not-local` for a hand-built config. Loopback means
+  exactly `localhost`, `127.0.0.1`, or `::1`.
+- **The URL is bounded.** Only `http`/`https` with a host; `file:`, `data:`,
+  `ftp:`, and other schemes are refused; embedded `user:pass@` is refused (it
+  would leak a secret through logs); a query or fragment is refused; the probe
+  and the call set `redirect: 'error'` so a validated URL cannot bounce the
+  bearer key elsewhere.
+- **The endpoint is a cloud destination.** It is only reachable under
+  `analysis.consent: cloud` (or `local` with a loopback URL); `none` blocks
+  analysis. The Settings card says this next to the field.
+- **The Settings read is additive.** `PanelAnalysisSettings` gains an optional
+  `endpoint` summary (`baseUrl`, `model`, optional `label`) so the Analysis
+  section can name the direct mode; the API key never rides in it, and a
+  pre-0.15 payload is unchanged.
+
+Where the endpoint is written, how test-before-save and the presets work, and
+what one direct call sends is in
+[PROVIDERS.md §5](PROVIDERS.md#5-the-direct-openai-compatible-endpoint-0150-in-progress-not-tagged).
+
 On the 0.7.4 line `automation` is used: a scheduler closes a Dayflow day at
 `automation.dailyAt` and a Monday-anchored week on `automation.weeklyOn`. Both
 closes are **text-only LLM passes** — no images — and go through the analysis
@@ -137,8 +223,9 @@ consent gate. The scheduler mounts with the analysis stack — `capture.enabled`
 and `analysis.enabled` on and the host's model service available, the same gate
 as the analysis worker — so a profile without native capture runs no closes;
 once mounted, a close needs `analysis.consent` set to `cloud` or `local` and a
-complete effective pair (`analysis.provider` + `analysis.model`, or the active
-`analysis.models` entry), and is recorded `skipped` without a model call until
+complete effective call target (`analysis.provider` + `analysis.model`, the
+active `analysis.models` entry, or a complete `analysis.endpoint`), and is
+recorded `skipped` without a model call until
 then. The day close writes the day's standup entry
 (`daily_standup_entries`), the day's reflection, at most a few review proposals,
 and matching long-task sessions; the weekly close writes
@@ -220,11 +307,12 @@ skill. The package version is the only `package.json` change on 0.8.4.
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `analysis.enabled` | `true` | Run the frame analyser (also needs capture enabled). |
-| `analysis.consent` | `none` | `none`, `cloud` (frames may leave the machine), or `local` (only providers listed in `localProviders`). |
+| `analysis.consent` | `none` | `none`, `cloud` (frames may leave the machine), or `local` (only providers listed in `localProviders`; a direct `analysis.endpoint` must additionally be a loopback URL). |
 | `analysis.localProviders` | `[]` | Provider ids accepted as local under `consent: local`, matched case-insensitively and exactly; empty accepts no provider. |
 | `analysis.provider` | `''` | Model provider id; empty blocks analysis with a "needs provider" status. Must be empty when `analysis.models` is non-empty (each entry carries its own provider). |
 | `analysis.model` | `''` | Model id; empty blocks analysis with a "needs model" status. With a non-empty `analysis.models` it is instead the entry `id` to select (empty selects the first entry; an id matching no entry is `invalid_input`). |
 | `analysis.models` | `[]` | Optional named model list (0.10.0): 1–8 entries `{id, provider, model, label?}` (id ≤ 64 characters, label ≤ 80), each naming a host-registered provider and model id. Empty keeps the legacy `provider`/`model` pair; non-empty makes the active entry the call pair, keeps `analysis.provider` empty, and rejects duplicate/unknown/blank fields at load with `invalid_input`. The active pair is used by frame analysis and the scheduled closes, and reported by the analysis status in its additive `model` summary (`id`/`provider`/`model`/`label`, with `id` only in list mode). |
+| `analysis.endpoint` | absent | Optional direct OpenAI-compatible endpoint (0.15.0), `{baseUrl, model, label?}`: `baseUrl` an absolute credential-free `http(s)` URL, `model` a non-empty model id, `label` an optional ≤ 80-character display name. Enabled only when `baseUrl` and `model` are both present; it outranks `analysis.models` and the legacy pair, and clearing it exposes them again. Malformed fields and a non-loopback URL under `consent: local` are load-time `invalid_input`. The API key is **not** here — it is the `DAYFLOW_ANALYSIS_API_KEY` credential reference in the host credential store. |
 | `analysis.intervalMinutes` | `5` | Minutes between worker ticks (1–60). |
 | `analysis.windowMinutes` | `10` | Minutes of frames grouped into one analysis window (1–60). |
 | `analysis.framesPerWindow` | `3` | Representative frames sent per window (1–5). |

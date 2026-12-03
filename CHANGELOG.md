@@ -4,6 +4,177 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.15.0] - 2026-12-03
+
+The direct-endpoint line lets cloud analysis call an **OpenAI-compatible
+endpoint the user chooses** — a supplier or reseller preset plus its own API key
+— instead of requiring a matching DSH provider route in the profile. It is a
+second analyser behind an optional `analysis.endpoint` block, not a change to
+the shipped path: a profile that never declares the block resolves and behaves
+byte-identically to `v0.14.0`, the optional endpoint **outranks** the host pair
+and is **cleared** to return to it, the API key lives in the host credential
+store under `DAYFLOW_ANALYSIS_API_KEY` (never in the profile), and every
+analysis call stays **text-only** with **D11** still open. The line is **in
+progress on `main` and not tagged**: it moves the route inventory to **29 unique
+paths / 31 method entries** (14 `GET` + 17 `POST`), measures **938/938** tests,
+keeps owned schema **v10** and the **5 / 23 / 8** commands/tools/skills, and the
+npm registry still answers `404`.
+
+### Added
+
+- **Provider endpoint in Settings → Analysis (0.15.0).** The Analysis section
+  gains a **Provider endpoint** sub-block with a **preset** select (**Custom
+  (OpenAI-compatible)**, **DeepSeek**, **智谱 GLM**, **Kimi**, **OpenRouter**;
+  a preset fills the base URL and seeds the model suggestions), **Base URL**,
+  **Model** (free text with the preset's suggestions in a datalist, so a new
+  model id needs no release), **Label (optional)**, and an **API key**
+  (`type="password"`, never prefilled — a blank field keeps the stored key, and
+  the host's masked preview is the placeholder), plus **Test & save**, **Clear
+  API key**, and **Use host default**. A state line names the active mode
+  (direct label · base URL · model, or "Using host default"), the credential's
+  presence/masked/source, a read-only notice, and a "save the key" warning; the
+  card is disabled when the profile or the credential store is not writable, the
+  typed key is cleared after a save and on unmount, and the success line says
+  the plugin restarts and the panel must be reloaded. Bilingual copy (zh/en) and
+  preset lookup on open are covered.
+- **The direct analyser (`src/analyse/direct.ts`).** A second
+  `AnalysisLlmStream` implementation beside the shipped host adapter: one
+  non-streaming `POST {baseUrl}/chat/completions` per attempt with
+  `authorization: Bearer <key>`, the same system+user prompt pieces, and
+  `temperature: 0` (plus `max_tokens` only when a ceiling is configured). It
+  accepts `choices[0].message.content` as a plain string or as
+  `{type:'text'}` parts concatenated in order, feeds
+  `usage.prompt_tokens`/`usage.completion_tokens` into the shipped token ledger,
+  records the endpoint's reported model, and classifies a non-2xx, non-JSON, or
+  no-choices answer, an empty answer, a timeout (60 s per attempt, then the
+  shipped wrapper retry policy), or a caller abort as `failed`/`timeout`. It
+  sets `redirect: 'error'` so a validated URL cannot bounce the bearer key
+  elsewhere, retries nothing itself, and redacts the exact key from every quoted
+  body/cause before bounding it. There is no streaming and no model-specific
+  branching.
+- **`analysis.endpoint`: the optional three-key block (config schema v10
+  unchanged).** `analysis.endpoint` is `{baseUrl, model, label?}`: `baseUrl` an
+  absolute `http(s)` URL with a host, no embedded username/password, no query or
+  fragment, trailing slashes trimmed (a URL already ending in
+  `/chat/completions` is used as-is); `model` a non-empty model id; `label` an
+  optional display name of at most 80 characters that is never sent on the wire.
+  The block is enabled only when **both** `baseUrl` and `model` are present — a
+  half-written block falls back to the shipped pair, while a malformed field
+  refuses the profile at load with `invalid_input`. The nested schema stays a
+  passthrough (`z.any()`), so a pre-0.15 profile gains no `endpoint: {}` node
+  and the resolved legacy shape is byte-identical; no table, column, row, or
+  migration is added (schema **v10**).
+- **The endpoint API key in the host credential seam.** One fixed reference,
+  **`DAYFLOW_ANALYSIS_API_KEY`**, read and written through `ctx.credentials`:
+  `resolve()` once per direct call (a rotated key reaches the next call without
+  a restart), `describe()` only for the panel read (presence, source,
+  writability, and the provider's masked preview — never the value),
+  `set()`/`unset()` for the write and **Clear API key**, and an ambient
+  environment fallback so a headless composition can export the variable. The
+  plugin stores no secret file, writes no profile secret, has no credential in
+  the client bundle, journal, or log line, refuses a save when the credential
+  provider reports `writable: false`, and declares **no new npm dependency**
+  (`ctx.get('credentials')` is read structurally; an older host without the
+  service reports the credential unconfigured and analysis uses the host
+  adapter).
+- **Test before save (`src/analyse/endpoint.ts`).** `POST
+  {baseUrl}/chat/completions` with `{model, messages: [system "ping", user
+  "ping"], max_tokens: 1, temperature: 0}`, the bearer key, a **15 s** timeout,
+  and `redirect: 'error'`. Success requires a real chat completion — a JSON body
+  with a `choices` array — not merely a `2xx`, because several compatible
+  gateways answer `200` with an error envelope when the base path is wrong; the
+  reported failure is key-redacted, whitespace-collapsed, bounded, and names the
+  likely fix. A save that persists an endpoint or a key is always probed with
+  the **effective** key (the body's new key, or the stored key resolved
+  server-side when the body sent none) and writes **nothing** on failure; there
+  is no skip-test flag, and clearing the endpoint or the key (which persist no
+  call target) does not probe. The probe is user-triggered only.
+- **One endpoint route: `GET`/`POST /api/dayflow/analysis/endpoint`.** `GET`
+  answers `{endpoint: {baseUrl, model, label?} | null, credential:
+  {configured, masked?, writable, source?}}` — never the key, and without the
+  composition bridge it still answers from the resolved configuration.
+  `POST` takes `{baseUrl?, model?, label?, apiKey?, clearKey?}` and is the one
+  writer for the block: both endpoint fields non-empty saves, both blank clears
+  and returns to the host pair, naming only one is a `400`; `label` renames the
+  saved endpoint (blank removes it); a non-empty `apiKey` is stored after the
+  probe, a blank one keeps the stored key, and `clearKey: true` removes only the
+  stored key; an unknown field, a half pair, a local-consent non-loopback
+  endpoint, a failed probe, or a key with no endpoint answers `400`
+  (`invalid_input`); a profile that cannot store either half (no bridge/config
+  editor/loader entry, no credential service, or a read-only credential
+  provider) answers `503` (`bridge_error`) before a probe is spent; a
+  successful save writes the key first and then the profile block and answers
+  `{saved: true, endpoint, credential}` (the plugin restarts; reload the panel).
+- **Explicit fallback and status reporting.** The composition's
+  `selectAnalysisAnalyser` hands the worker, `/dayflow-analyze`, the day close's
+  brief + insights, and the weekly close **one** analyser: **direct** when the
+  endpoint is complete and the credential service is mounted, otherwise the
+  shipped **host** adapter — with an explicit `no-credentials` or
+  `local-consent-requires-localhost` reason when a configured endpoint could not
+  be used. The analysis status `model` summary gains the additive
+  **`source: 'host' | 'direct'`** and **`endpointFallback`** fields (the direct
+  mode names the endpoint's label or host plus its model), the settings snapshot
+  gains an additive read-only `endpoint` summary, and the automation text gate
+  shares the same endpoint-as-call-target rule. An empty endpoint key fails
+  loudly before any network I/O; only an unconfigured or unusable endpoint
+  falls back to the host pair, and clearing the endpoint is the quiet path back.
+- **Consent for the endpoint.** A complete endpoint is the configured call
+  path: under `consent: cloud` it is authorised exactly like a host provider,
+  `none` blocks analysis, and under **`local` only a loopback endpoint**
+  (`localhost`, `127.0.0.1`, `::1`) is accepted — otherwise the profile is
+  refused at load, the save and the connection test are refused, and the
+  analysis gates report the new reason **`consent:endpoint-not-local`**. The
+  check runs at load (`assertEndpointConsent`), at save, and at test, with a
+  defensive check in the analyser selector.
+- **Counts.** The working tree measures **938/938 tests** (up from 853 at
+  `v0.14.0`), with the direct adapter, the endpoint config/credential/probe
+  logic, the route, the consent gates, the analyser selection, the status
+  fields, the settings round-trip, and the client card covered; `typecheck` and
+  `build` are green, and `check:package` measures **180 files / 3.00 MB packed
+  / 5.52 MB unpacked** on the working tree (2026-12-03) — the cut re-measures.
+  The route
+  inventory moves to **29 unique paths / 31 method entries** (14 `GET` +
+  17 `POST`); owned schema stays **v10**, and the **5 / 23 / 8**
+  commands/tools/skills are unchanged.
+
+### Changed
+
+- **Analysis can now name a user-supplied endpoint instead of a host route.**
+  Precedence is **direct endpoint > named `analysis.models` list > legacy
+  `provider`/`model` pair**; the endpoint does not edit the fallback fields, and
+  clearing it exposes them again after the restart. A profile without the block
+  loads and behaves exactly as before, and the shipped first-run setup route is
+  unchanged (a configured endpoint already gives the analysis status a model, so
+  the first-run card does not prompt).
+- **`GET /api/dayflow/analysis/status`** keeps its shipped shape and adds, in
+  the model summary only, `source` and `endpointFallback`; a pre-0.15 payload is
+  otherwise unchanged. The analysis block's other keys, the Settings patch, and
+  both consent gates' existing reasons are untouched.
+
+### Security
+
+- **The key never leaves the host seam.** The plugin never writes the endpoint
+  key to the profile, the journal, a log line, a route answer, or the client
+  bundle; the read path is `describe`-only, the write path is `set`/`unset`, the
+  analysis path resolves once per call and redacts the exact key from every
+  quoted body/cause, and the panel shows only the host's masked preview.
+  Rotation reaches the next call without a restart.
+- **The endpoint URL is bounded but not hardened against hostile DNS.** Only
+  absolute `http(s)` with a host; no `file:`/other schemes, no embedded
+  credentials, no query or fragment; `redirect: 'error'` on the probe and the
+  call; the probe is one token and 15 s-bounded; the call reuses the shipped
+  60 s/retry policy. No private-range/IP blocklist beyond the loopback rule and
+  no DNS-rebinding pinning is added — the URL is owner-authored in a local,
+  browser-trusted panel — and cleartext `http` to a remote host is accepted
+  (the presets are all `https`). These are recorded residual risks, not claimed
+  protections.
+- **No privacy default moves.** `analysis.consent` stays `none` and capture
+  stays off by default; a profile that never declares an endpoint behaves
+  exactly as `v0.14.0`; both analysers send the same text-only window metadata
+  (frontmost app, window title, frame hash, category names) and never a pixel,
+  frame path, clip, or attachment, so **D11 stays open**. Direct calls share
+  the shipped daily call/token caps through the same ledger.
+
 ## [0.14.0] - 2026-12-01
 
 The native-video release gives the plugin its own continuous screen recording —
@@ -1209,7 +1380,8 @@ default change; the npm registry still answers `404`.
   panel payload and routes, panel formatting, and the built client bundle's
   registration contract (67 tests).
 
-[Unreleased]: https://github.com/tailong-wu/dsh-plugin-dayflow/compare/v0.14.0...HEAD
+[Unreleased]: https://github.com/tailong-wu/dsh-plugin-dayflow/compare/v0.15.0...HEAD
+[0.15.0]: https://github.com/tailong-wu/dsh-plugin-dayflow/compare/v0.14.0...v0.15.0
 [0.14.0]: https://github.com/tailong-wu/dsh-plugin-dayflow/compare/v0.13.0...v0.14.0
 [0.13.0]: https://github.com/tailong-wu/dsh-plugin-dayflow/compare/v0.12.0...v0.13.0
 [0.12.0]: https://github.com/tailong-wu/dsh-plugin-dayflow/compare/v0.11.2...v0.12.0

@@ -2,15 +2,22 @@
 
 [← Back to README](../README.md)
 
-> **Status:** checked against the installed **DeepSeek Harness Desktop
-> 0.2.2-rc.5** on **2026-11-27**, with the plugin at **0.9.2** (`v0.9.2` tag)
-> and the 0.10.0 line **in progress on `main`** (`e4b143a`) — no 0.10.0 tag yet.
-> The owner answered **D1 = cloud**, **D7 = yes**, and partially answered **D2**
-> (several custom models, DeepSeek first; the A/B/C form is still open). The
-> 0.10.0 line adds the option-A named model list — `analysis.models` — whose
-> selection semantics are in
-> [§4.3](#43-the-named-model-list-0100-in-progress-not-tagged). Image admission
-> (**D11**) is still undecided, so every shipped analysis call is
+> **Status:** the DSH provider facts below were checked against the installed
+> **DeepSeek Harness Desktop 0.2.2-rc.5** on **2026-11-27**. The shipped tree is
+> the tagged **`v0.14.0`** (2026-12-01, the 28th tag): **28** unique panel paths
+> / **29** method entries (13 `GET` + 16 `POST`), **853/853** tests, owned
+> schema **v10**, and every analysis call routed through a host provider route.
+> The **`0.15.0` line, cut as `v0.15.0` (29th tag; release round)**, adds a **direct
+> OpenAI-compatible analysis endpoint** — supplier/reseller presets plus an API
+> key kept in the host credential seam — so cloud analysis can skip the host
+> provider route entirely; the line is documented in
+> [§5](#5-the-direct-openai-compatible-endpoint-0150-in-progress-not-tagged),
+> measures **29 / 31** routes and **938/938** tests, and keeps the host route as
+> the documented fallback. The owner answered **D1 = cloud**, **D7 = yes**, and
+> partially answered **D2** (several custom models, DeepSeek first; the 0.10.0
+> named list [§4.3](#43-the-named-model-list-0100-in-progress-not-tagged), and
+> now one direct endpoint with its own model). Image admission (**D11**) is
+> still undecided, so every shipped analysis call — host or direct — is
 > **text-only**. The owner's answers and the safe defaults are in
 > [`OWNER_DECISIONS.md`](OWNER_DECISIONS.md); the plugin's own configuration
 > keys are in [`CONFIGURATION.md`](CONFIGURATION.md).
@@ -22,20 +29,22 @@ actually sends.
 
 The DSH facts below were read from the installed app bundle
 (`/Applications/DeepSeek Harness.app/Contents/Resources/app.asar/dsh/`), not
-from memory. The source files are listed in [§8](#8-last-checked-version-date-and-paths).
+from memory. The source files are listed in [§9](#9-last-checked-version-date-and-paths).
 
 ## 1. What "cloud analysis" sends, and what it does not
 
 The plugin makes model calls in two places. Both use the same `analysis.consent`
-switch and the same explicit effective pair — the legacy
-`analysis.provider`/`analysis.model`, or the entry a non-empty
-`analysis.models` list makes active
-([§4.3](#43-the-named-model-list-0100-in-progress-not-tagged)) — but through two
-gates: frame analysis additionally requires capture enabled, the capture loop
-unpaused, and — under `consent: local` — a provider on the local allowlist; the
-scheduled closes read rows already on disk and need only the analysis switch,
-the consent value, and the explicit pair (though the scheduler itself mounts
-with the same capture-and-analysis stack).
+switch and the same explicit effective call target — the legacy
+`analysis.provider`/`analysis.model`, the entry a non-empty `analysis.models`
+list makes active
+([§4.3](#43-the-named-model-list-0100-in-progress-not-tagged)), or a complete
+direct endpoint ([§5](#5-the-direct-openai-compatible-endpoint-0150-in-progress-not-tagged))
+— but through two gates: frame analysis additionally requires capture enabled,
+the capture loop unpaused, and — under `consent: local` — a provider on the
+local allowlist (or a loopback endpoint); the scheduled closes read rows
+already on disk and need only the analysis switch, the consent value, and the
+explicit call target (though the scheduler itself mounts with the same
+capture-and-analysis stack).
 
 | Call | When it runs | What the text prompt contains |
 | --- | --- | --- |
@@ -52,9 +61,10 @@ obeyed.
 
 **Not sent, by design:**
 
-- no screen pixels, no image bytes, no frame files or their paths — the
-  analysis adapter never builds an image content block (`src/analyse/host.ts`),
-  and the pipeline's prompt carries metadata only;
+- no screen pixels, no image bytes, no frame files or their paths — neither
+  analysis adapter builds an image content block (`src/analyse/host.ts` on the
+  host route, `src/analyse/direct.ts` on the 0.15 direct endpoint), and the
+  pipeline's prompt carries metadata only;
 - no SQLite database or journal file, and no journal-entry notes, reflections,
   or memory-claim bodies;
 - no chat history, session log, tool output, or API key material;
@@ -328,12 +338,20 @@ things:
   the installed credential-store reference owns the record grammar and the
   cross-process lock.
 
-For this plugin the distinction is simple: **the plugin stores no credential at
-all**. It passes the configured provider/model strings to the host's
-`ctx.llm.stream` and does not read the credential store, `.credentials.yaml`,
-or any provider key from the environment (it does read non-secret settings such
-as `DSH_HOME` and `DAYFLOW_DB`, documented in [`CONFIGURATION.md`](CONFIGURATION.md));
-authentication belongs entirely to the DSH route.
+For this plugin the distinction is simple: **the plugin stores no credential
+file of its own**. On the shipped host path it passes the configured
+provider/model strings to the host's `ctx.llm.stream` and never touches the
+key; authentication belongs entirely to the DSH route. On the `0.15.0` line
+(cut as the 29th tag) it gains **one** credential it manages through the
+host's own seam: the direct analysis endpoint's key under the fixed reference
+`DAYFLOW_ANALYSIS_API_KEY` ([§5.3](#53-the-api-key-one-credential-reference-never-in-the-profile)).
+Even there the plugin is not the store — it calls `ctx.credentials`
+(`describe` for display, `set`/`unset` for writes, `resolve` per call) and never
+writes the value to the profile, the journal, a log line, or the panel bundle.
+It still reads no `apiKeyEnv` reference, no `.credentials.yaml` record, and no
+provider key from the environment itself (it does read non-secret settings such
+as `DSH_HOME` and `DAYFLOW_DB`, documented in
+[`CONFIGURATION.md`](CONFIGURATION.md)).
 
 ### 3.3 Rotation and exposure
 
@@ -392,15 +410,17 @@ another adapter owns a requested name.
 
 ### 4.2 Selecting the pair the plugin uses
 
-The plugin makes **one active selection per call** and has no fallback. In the
-legacy shape `analysis.provider` and `analysis.model` are passed verbatim to the
-host stream and analysis is blocked with `provider-unset` / `model-unset` until
-both are set; in the 0.10.0 named-list shape the active entry's `provider`/
-`model` are that pair instead
-([§4.3](#43-the-named-model-list-0100-in-progress-not-tagged)). Either way there
-is no implicit agent default and no provider discovery inside the plugin. The
-selection is independent of `agent-default-model` and of the composer's
-selection.
+The plugin makes **one active call target per call**. With no direct endpoint
+configured, the legacy shape passes `analysis.provider` and `analysis.model` to
+the host stream and blocks analysis with `provider-unset` / `model-unset` until
+both are set; in the named-list shape the active entry's `provider`/`model` are
+that pair instead
+([§4.3](#43-the-named-model-list-0100-in-progress-not-tagged)). A complete
+direct endpoint outranks both and names its own base URL and model
+([§5](#5-the-direct-openai-compatible-endpoint-0150-in-progress-not-tagged)).
+Either way there is no implicit agent default and no provider discovery inside
+the plugin. The selection is independent of `agent-default-model` and of the
+composer's selection.
 
 ```yaml
 - id: dayflow
@@ -499,18 +519,341 @@ Selection semantics (the rule the tests pin):
   shape (`label` only when the profile wrote one), so the legacy pair's summary
   is just `provider`/`model` and a 0.9.2 payload without the field still
   parses. The panel's analysis line shows the label (or `provider/model`) behind
-  the consent word, read-only ([§6.1](#61-the-plugins-own-status)).
+  the consent word, read-only ([§7.1](#71-the-plugins-own-status)).
 
 Switching models is then one line (`analysis.model: pro`); adding an entry is
 one list item. The shipped default profile is unchanged — no list, an empty
 pair, `consent: none` — so nothing calls a model until a profile opts in.
 **Not in 0.10.0:** per-call fallback to the next entry
 (**option B**) and a per-entry custom `baseURL` (**option C**) — both wait on
-D2's form, and even C would keep the endpoint and the credential in the host
-profile. A named entry is not image admission: pixels stay out while **D11** is
-open ([§5](#5-vision-models-and-d11)).
+D2's form. The `0.15.0` line answers the endpoint need separately with
+`analysis.endpoint` ([§5](#5-the-direct-openai-compatible-endpoint-0150-in-progress-not-tagged)):
+one plugin-owned direct endpoint whose key lives in the host credential seam,
+not option C's per-entry `baseURL` in the host provider profile. A named entry
+is not image admission: pixels stay out while **D11** is open
+([§6](#6-vision-models-and-d11)).
 
-## 5. Vision models and D11
+## 5. The direct OpenAI-compatible endpoint (0.15.0, cut as the 29th tag)
+
+The host-provider path above is one way to get a model; it is not the only one.
+The **`0.15.0` line** adds a second **analyser** that calls an
+**OpenAI-compatible endpoint directly** — the owner's supplier/reseller
+presets (DeepSeek, 智谱 GLM, Kimi, OpenRouter, or any custom compatible
+endpoint), its own base URL and model id, and its own API key — so cloud
+analysis no longer requires a matching DSH provider route in the profile. The
+line is **cut as `v0.15.0` (29th tag; release round)**: it measures **29 / 31** panel
+routes and **938/938** tests, and nothing on it is released or published.
+
+**What is the same.** The analysis pipeline, prompt, answer validation, budgets,
+dedupe, retry policy, and the consent gate are unchanged; the direct endpoint is
+just another implementation of the one model seam (`AnalysisLlmStream`). Both
+paths send the **same screen-derived text** — the frontmost app, window title,
+frame hash, and the category names — and neither sends a pixel, a frame path, a
+clip, or an attachment. **D11 stays open.**
+
+**What is different.**
+
+| | Host provider route (shipped) | Direct endpoint (0.15.0, shipped) |
+| --- | --- | --- |
+| Where the call is configured | the profile's provider entries (`llm-pi-ai`, `llm-deepseek`, …) — Settings → Models or YAML ([§2](#2-add-a-deepseek-provider-in-the-host-profile)) | Settings → Analysis → **Provider endpoint** (or the `analysis.endpoint` block) |
+| Who makes the HTTP request | DSH (`ctx.llm.stream()`), with the route's adapter, retries, and stream handling | the plugin (`src/analyse/direct.ts`): one `POST {baseUrl}/chat/completions` per attempt |
+| What the profile names | a route id plus a model id on that route (`analysis.provider`/`model`, or a named list entry) | a base URL plus a model id (`analysis.endpoint.baseUrl`/`model`) — no route id |
+| The key | the route's `apiKeyEnv` reference, resolved by DSH's provider adapter | the fixed credential reference `DAYFLOW_ANALYSIS_API_KEY`, resolved by the plugin per call through the host credential seam ([§5.3](#53-the-api-key-one-credential-reference-never-in-the-profile)) |
+| Streaming | whatever the host adapter does | **non-streaming** — one completed response per window |
+| Fallback | it **is** the fallback | clearing it returns analysis to the host pair ([§5.7](#57-the-fallback-and-why-it-is-never-silent)) |
+
+**Precedence:** a complete direct endpoint **outranks** the named
+`analysis.models` list, which outranks the legacy `provider`/`model` pair. The
+endpoint does not edit or clear the fallback fields; it lies on top, so clearing
+it exposes whatever pair the profile already has. A profile that never writes
+`analysis.endpoint` resolves and behaves byte-identically to `v0.14.0`.
+
+### 5.1 The three configuration keys
+
+`analysis.endpoint` is optional and holds only three keys. The API key is
+deliberately **not** one of them.
+
+```yaml
+- id: dayflow
+  config:
+    capture:
+      enabled: true
+    analysis:
+      enabled: true
+      consent: cloud                 # explicit; the default is still none
+      endpoint:
+        baseUrl: https://api.deepseek.com
+        model: deepseek-flash
+        label: DeepSeek              # optional display name, ≤ 80 chars
+      # the host fallback underneath (still valid, still used when the endpoint is cleared)
+      # provider: deepseek
+      # model: deepseek-flash
+```
+
+| Key | Type / bound | Meaning |
+| --- | --- | --- |
+| `analysis.endpoint.baseUrl` | string, an absolute `http(s)` URL with a host; no username/password, no query, no fragment; trailing slashes trimmed | The OpenAI-compatible base URL. The call is `{baseUrl}/chat/completions`; a base URL that already ends in `/chat/completions` is used as-is. |
+| `analysis.endpoint.model` | non-empty string | The model id the endpoint serves (for example `deepseek-flash`, `glm-5.3`, `k3`). Free text, so a newly released model needs no plugin release. |
+| `analysis.endpoint.label` | optional string, **≤ 80** characters, trimmed; blank removes it | A display name (the preset name or a reseller label); shown in the panel and status line, never sent on the wire. |
+
+Rules, all resolved once when the profile loads:
+
+- **Complete or absent.** The endpoint exists only when **both** `baseUrl` and
+  `model` are non-empty. A half-written block resolves to **no endpoint** and
+  the shipped fallback applies; the panel's save path rejects a half pair with
+  `400` instead of writing one, because a half-written endpoint cannot be
+  called.
+- **Malformed is an error, not a fallback.** A wrong type, a bad URL
+  (`file:`, `ftp:`, a missing host, embedded credentials, a query or fragment),
+  an over-long label, or an unknown key under `analysis.endpoint` refuses the
+  profile at load with `invalid_input`. Silently ignoring a typo in a URL would
+  be worse than refusing to start.
+- **The schema is a passthrough.** Like `analysis.models`, the block is carried
+  as `z.any()` and validated in `resolveConfig`, so a pre-0.15 profile does not
+  gain an empty `endpoint: {}` node and the resolved legacy shape stays
+  byte-identical.
+- **Written through the panel, not by hand — both are the same data.** The
+  endpoint route owns only this block and the credential; the shipped Settings
+  route keeps every other analysis key, and both go through the host's config
+  editor into the plugin's row ([§5.3](#53-the-api-key-one-credential-reference-never-in-the-profile)).
+  The Settings snapshot carries an additive read-only `endpoint` summary
+  (`baseUrl`, `model`, optional `label`); the key never rides in it.
+- **The endpoint is a cloud destination.** Under `analysis.consent: cloud` it
+  is exactly as authorised as the host provider would be; `none` blocks every
+  call; `local` accepts only a loopback endpoint ([§5.6](#56-consent-locality-and-url-rules)).
+
+### 5.2 Presets
+
+The panel's card offers five presets. Selecting one fills the base URL and seeds
+the model suggestions (the model field stays free text, so any id the endpoint
+serves is accepted); choosing **custom** keeps a hand-typed URL and model.
+Switching to a preset never overwrites a model the user already typed when it
+is one of that preset's suggestions, and the presets target **coding-plan**
+endpoints — a pay-as-you-go key usually belongs on **custom**.
+
+| Preset | Base URL | Suggested models (not exhaustive) |
+| --- | --- | --- |
+| 自定义 / Custom (OpenAI-compatible) | — (the user fills any compatible base URL) | — |
+| DeepSeek | `https://api.deepseek.com` | `deepseek-v4-pro`, `deepseek-flash` |
+| 智谱 GLM / Zhipu GLM | `https://open.bigmodel.cn/api/coding/paas/v4` | `glm-5.3-flash`, `glm-5.3`, `glm-4.6` |
+| Kimi | `https://api.kimi.com/coding/v1` | `k3` |
+| OpenRouter | `https://openrouter.ai/api/v1` | `deepseek/deepseek-chat`, `moonshotai/kimi-k2`, `z-ai/glm-4.6` |
+
+Reopening the card maps a saved base URL back to its preset; an unknown URL
+opens as **custom** instead of claiming a preset it is not. The preset table is
+the owner's reference project's list (`dsh-paper-reader`), migrated with
+OpenRouter added; only the behaviour and the URLs migrate — the reference
+project's file-based secret store does not.
+
+### 5.3 The API key: one credential reference, never in the profile
+
+The key is stored and read through the **host credential seam** under one fixed
+reference:
+
+```
+DAYFLOW_ANALYSIS_API_KEY
+```
+
+- **The profile carries no secret.** `analysis.endpoint` holds only
+  `baseUrl`/`model`/`label`; the key is written with
+  `ctx.credentials.set(...)` and removed with `ctx.credentials.unset(...)`.
+  The plugin creates no credential file, sets no environment variable, and
+  writes no profile secret.
+- **The plugin never displays the key.** The endpoint `GET` calls
+  `credentials.describe()` only — presence, source layer, writability, and an
+  optional provider-supplied **masked** preview (for example `sk-…abcd`) — and
+  never resolves the value for display. The password field is never prefilled,
+  is cleared after a save and on unmount, and is not written to
+  `localStorage`, a URL, a log line, or an error body.
+- **Rotation takes effect on the next call.** The direct analyser resolves the
+  key through the seam **once per call**, so a key replaced in the panel or by
+  the host applies to the next analysis call without restarting the plugin.
+- **A missing key fails loudly.** An endpoint saved without a key (or an
+  unset/empty reference) makes the direct call fail **before any network I/O**
+  with an actionable "save one in the panel (or set `DAYFLOW_ANALYSIS_API_KEY`)
+  and retry" message; the endpoint read reports the credential unconfigured.
+  It does **not** silently switch destinations.
+- **Read-only credential providers are honoured.** When the host reports
+  `writable: false`, the panel disables the card's writes, and a save that would
+  store or clear a key answers `503` instead of pretending to persist it.
+- **The reference is also an environment variable.** `DAYFLOW_ANALYSIS_API_KEY`
+  is a name, so a host whose credential service resolves the ambient layer can
+  be fed the key by exporting that variable; the plugin itself reads no
+  environment secret and creates no file.
+- **No new dependency.** `@deepseek-ai/dsh-credentials` is not a declared
+  package of this plugin; the four members the endpoint path uses
+  (`resolve`, `describe`, `set`, `unset`) are read structurally through
+  `ctx.get('credentials')`, the same pattern the host `llm` seam uses. A host
+  that does not mount the service simply has no direct endpoint: the endpoint
+  reports unconfigured, a save answers `503`, and analysis uses the host
+  adapter ([§5.7](#57-the-fallback-and-why-it-is-never-silent)).
+
+**Redaction.** The probe and the direct adapter remove the exact key from any
+quoted response body or `fetch` cause before they bound and return the message,
+so a gateway that echoes the `Authorization` header cannot put the key into an
+analysis job's `error` column, the panel, or a log line.
+
+### 5.4 Test and save, and what a save writes
+
+**Test before save** is the card's one write action. The route validates the
+body, then sends a minimal probe with the **effective key** — the new key if the
+form carried one, otherwise the stored key resolved server-side (never echoed) —
+and persists **only after the probe passes**; a failed probe answers `400` with
+a redacted detail and changes neither the key nor the profile. There is **no
+skip-test flag**: a key or URL change is always probed.
+
+The probe is one `POST {baseUrl}/chat/completions` with `{ model, messages:
+[system "ping", user "ping"], max_tokens: 1, temperature: 0 }`, the bearer key,
+a **15 s** timeout, and `redirect: 'error'`. Success requires a real chat
+completion — a JSON body with a `choices` array — not merely a `2xx`, because
+several compatible gateways answer `200` with an error envelope
+(`{"code":…,"success":false}`) when the base path is wrong; a failure detail
+names the likely fix (for example the 智谱 coding path). The probe is
+user-triggered only and costs a token or two; no timer probes.
+
+A save that changes both writes in one order: **the key first, then the
+profile block** through the host's config editor. A profile-write failure therefore leaves an unused
+credential rather than an endpoint that cannot authenticate. The answer is the
+state the save left behind (`{saved: true, endpoint, credential}`); the profile
+write restarts the plugin, so the panel must be reloaded before the new endpoint
+is in use, exactly like the shipped settings save.
+
+The panel also offers **Clear API key** (`clearKey: true` — removes only the
+stored key; allowed without an endpoint) and **Use host default** (both endpoint
+fields blank — removes `analysis.endpoint` so the profile's provider/model pair
+or named list applies after the restart). Clearing the endpoint does not clear
+the stored key; the unused credential stays inert until **Clear API key**.
+
+### 5.5 What one direct analysis call sends
+
+`POST {baseUrl}/chat/completions` with:
+
+- `content-type: application/json`, `accept: application/json`,
+  `authorization: Bearer <key>`;
+- a body of `{ model, messages: [{ role: 'system', content }, { role: 'user',
+  content }], temperature: 0 }`, plus `max_tokens` only when the profile set a
+  ceiling — the same two prompt pieces the host adapter sends, so the endpoint
+  sees the same text;
+- **no streaming** (SSE is not implemented); the pipeline wants one answer and
+  one usage record per window;
+- the **shipped per-attempt timeout and retry policy** on top: one direct
+  attempt fails after **60 s**, the wrapper retries up to its cap, and the final
+  failure is classified `timeout` or `failed` in the job ledger;
+- `redirect: 'error'`, so a validated URL cannot bounce the bearer key to
+  another host.
+
+The answer is `choices[0].message.content`, accepted as a plain string **or**
+as an array of `{ type: 'text', text }` parts (several gateways answer the
+structured form) and concatenated in order. `usage.prompt_tokens` /
+`usage.completion_tokens` feed the day's token ledger exactly as the host
+adapter's usage does, and the endpoint's reported `model` (when present) is
+recorded as the usage model. A non-`2xx`, a non-JSON body, a body with no
+`choices`, an empty answer, or an empty key is a classified failure with a
+redacted, bounded detail.
+
+The ledger records the bookkeeping provider string **`direct-endpoint`** for a
+direct call (the pipeline needs one stable provider id); the panel's status line
+names the endpoint's **label** (or its host) and model instead, so no fake
+provider id leaks into the model summary.
+
+### 5.6 Consent, locality, and URL rules
+
+- **The endpoint is cloud.** `none` blocks analysis; `cloud` accepts any valid
+  `http(s)` endpoint; **`local` accepts only a loopback endpoint** —
+  `localhost`, `127.0.0.1`, or `::1` — and otherwise blocks with the new reason
+  **`consent:endpoint-not-local`**. A LAN or tailnet address is remote from
+  this machine's point of view. The same reason exists in the automation text
+  gate, because the day/week closes call the same analyser.
+- **Three enforcement points, one rule.** The locality check runs at profile
+  load (a non-loopback endpoint under `local` refuses the profile), at the save
+  route (refuses the write), and at the connection test (refuses the probe); the
+  composition's analyser selector also refuses it defensively. A `local`
+  profile can therefore never send a direct call off this machine.
+- **URL rules (load, save, and probe):** only `http`/`https` with a host;
+  every other scheme (`file:`, `data:`, `ftp:`, …) is refused; embedded
+  `user:pass@` is refused (it would leak a secret through logs); query and
+  fragment are refused (`{baseUrl}/chat/completions` would be ambiguous);
+  trailing slashes are trimmed.
+- **Text-only is unchanged.** The probe and the call carry the shipped prompt
+  text only; no image, frame path, clip, or attachment enters either request.
+  D11 is not reopened.
+
+### 5.7 The fallback, and why it is never silent
+
+The direct endpoint is a second analyser, not a replacement. The composition
+picks **one** analyser per run for the worker, `/dayflow-analyze`, and the
+scheduled closes:
+
+- **direct** when `analysis.endpoint` is complete **and** the host mounts the
+  credential service — the direct adapter with per-call key resolution;
+- **host** (the shipped adapter, unchanged) when no endpoint is configured;
+- **host with an explicit reason** when an endpoint is configured but cannot be
+  used: `no-credentials` (the host does not mount the credential seam) or
+  `local-consent-requires-localhost` (the defensive local mismatch that profile
+  load already refuses). The fallback is surfaced in the analysis status
+  summary (`source: 'host'` plus `endpointFallback`), so the panel can say why a
+  configured endpoint is not in use instead of pretending direct mode is active.
+
+Two consequences worth knowing:
+
+- **Clearing the endpoint is the quiet path back.** Remove the block (or press
+  **Use host default**) and analysis returns to the profile's provider/model
+  pair, or its named list, after the restart. The stored key may remain, inert,
+  until **Clear API key**.
+- **An empty key is not a fallback.** It fails the direct call loudly; only an
+  **unconfigured or unusable** endpoint falls back to the host pair. Routing
+  screen metadata to a destination the user did not choose would be the wrong
+  quiet behaviour.
+
+### 5.8 Security notes for the endpoint
+
+- **The URL surface is bounded:** scheme/host validation, no embedded
+  credentials, no query or fragment, `redirect: 'error'` on the probe and the
+  call, the probe bounded to 15 s and one token, and the call bounded by the
+  shipped timeout/retry.
+- **What is deliberately not added:** no private-range/IP-literal blocklist
+  beyond the loopback rule, no DNS-rebinding pinning, and no proxy support —
+  the URL is owner-authored in a local, browser-trusted panel. These are
+  residual risks, not claimed protections; the loopback rule keeps `local`
+  consent on this machine.
+- **Cleartext `http` is accepted** because self-hosted gateways commonly use it;
+  a remote cleartext endpoint would send the key unencrypted. The presets are
+  all `https`, and an `https`-only-for-non-loopback rule would be a small,
+  separate policy change.
+- **Spend is bounded like the host path.** Direct calls share
+  `analysis.maxCallsPerDay` and `analysis.dailyTokenBudget` through the same
+  job ledger; the probe is one token and user-triggered; no timer probes.
+- **The plugin is not the credential store.** The host owns the value,
+  masking, rotation, and writability; the plugin only asks the seam to
+  resolve/describe/set/unset the one reference, and never writes the key to the
+  profile, journal, logs, panel bundle, or a route answer.
+
+### 5.9 Setup and troubleshooting
+
+1. Open **Settings → Analysis → Provider endpoint**.
+2. Pick a preset (or **custom**), keep or adjust the model id, optionally set a
+   label, and paste the API key.
+3. Press **Test & save**. A failure is shown inline, key-redacted, and nothing
+   is written; fix and retry.
+4. The plugin restarts; reload the panel. The card should show the direct mode
+   and the masked key. One `/dayflow-analyze` then exercises a real call.
+
+| Symptom | Likely cause | Fix |
+| --- | --- | --- |
+| Test & save answers `400` with a connection detail | wrong key, wrong base path, wrong model id, timeout, or a `200` that is not a chat completion | read the redacted detail; check the preset's base URL (the 智谱 coding path is a common miss) and the model id |
+| Test & save answers `400` "needs an API key" | saving an endpoint whose key field is blank and no key is stored | paste the key with the endpoint; it is stored after the probe passes |
+| Card says the key is not set / analysis fails with the save-a-key message | endpoint saved without a key, or the credential was cleared | paste and save the key; a rotated key applies to the next call without a restart |
+| Card is disabled, save answers `503` | this profile cannot store the endpoint or key (no credential service, config editor, or loader entry, or a read-only credential provider) | edit `analysis.endpoint` in the profile patch and export `DAYFLOW_ANALYSIS_API_KEY` (or use a host provider route) |
+| Analysis line reports `consent:endpoint-not-local` | `analysis.consent: local` with a non-loopback endpoint | point the endpoint at `localhost`/`127.0.0.1`/`::1`, or use `cloud` |
+| Analysis never uses the endpoint although it is saved | the status summary carries `endpointFallback: no-credentials` | the host does not mount the credential service; analysis falls back to the host pair — configure the host route ([§2](#2-add-a-deepseek-provider-in-the-host-profile)) or run a host that mounts the seam |
+| Analysis uses the old provider/model | the endpoint was cleared (or is half-written) | check the card's mode line; re-save the endpoint |
+| Dirty or wrong answers from the endpoint | the endpoint/model differs from what the preset promises | switch to the right preset, or **custom** with the gateway's exact base URL and model id |
+
+The status surfaces and the gate reasons are in [§7.1](#71-the-plugins-own-status);
+the journal's `analysis_jobs.error` column keeps the classified failure with the
+key redacted.
+
+## 6. Vision models and D11
 
 `input: [text, image]` on a model (or `defaultInput` on the route, or
 `modelOverrides` for an installed-catalog model you do not list) is how DSH
@@ -521,9 +864,9 @@ adapter states the same capability as `inputModalities` on its catalog entry.
 
 It does **not** make this plugin send pixels. D11 (image admission) is still
 open, the safe default is "no", and the shipped plugin has no attachment peer,
-no `includeImages` key, and no `privacy_apps` list: the analysis adapter builds
-one text content block and never an image block, so a vision model receives the
-same metadata as a text model. Declaring image input today is therefore:
+no `includeImages` key, and no `privacy_apps` list: both analysis adapters (host
+and direct) build one text content block and never an image block, so a vision
+model receives the same metadata as a text model. Declaring image input today is therefore:
 
 - correct for other DSH surfaces that do use attachments;
 - the prerequisite the plugin would need if D11 is ever answered "yes", along
@@ -533,48 +876,62 @@ same metadata as a text model. Declaring image input today is therefore:
 A model that declares images its endpoint does not serve is refused by the
 provider at request time; DSH cannot verify the declaration.
 
-## 6. Verify and troubleshoot
+## 7. Verify and troubleshoot
 
-### 6.1 The plugin's own status
+### 7.1 The plugin's own status
 
 The plugin exposes these read-only surfaces and two manual triggers:
 
 | Surface | What it shows / does |
 | --- | --- |
 | Panel **Insights** analysis line | the frame-analysis gate's state, today's failures, calls/tokens against the daily caps, the last job time, and the privacy line once consent is not `none`; the close-state line beside it reports the automation passes |
-| `GET /api/dayflow/analysis/status` (with the panel enabled, the default) | the same facts as JSON: `consent`, `worker`, `queued`/`running`/`completed`/`failed`/`skipped`, `callsToday`, `maxCallsPerDay`, `tokensToday`, `dailyTokenBudget`, `tokenBudgetExhausted`, and `reason` when blocked, plus the additive `model` summary (`{ id?, provider, model, label? }`), present when a complete pair is configured |
+| `GET /api/dayflow/analysis/status` (with the panel enabled, the default) | the same facts as JSON: `consent`, `worker`, `queued`/`running`/`completed`/`failed`/`skipped`, `callsToday`, `maxCallsPerDay`, `tokensToday`, `dailyTokenBudget`, `tokenBudgetExhausted`, and `reason` when blocked, plus the additive `model` summary (`{ id?, provider, model, label?, source?, endpointFallback? }`), present when a complete pair or a direct endpoint is configured |
 | `/dayflow-analyze` | one manual worker tick; answers e.g. `<day>: 3/9 window(s) analysed · 2 card(s) written · 6 skipped` or `blocked by <reason>` |
 | `/dayflow-run-close` | runs a due day/week close through the automation gate and ledger |
 
 The status payload and the panel line report the switches, the gate reason, and
-the ledger. The 0.10.0 line (in progress, not tagged) adds one optional
+the ledger. The 0.10.0 line (cut as the 29th tag) adds one optional
 **`model` summary** naming the active model: `provider`/`model` are the
 effective pair, `id` is the selected named-list entry's id, and `label` is the
-entry's label when the profile wrote one. The summary is absent while no
-complete pair is configured — an incomplete pair is exactly what the consent
-gate reports as `provider-unset`/`model-unset` — so a 0.9.2 payload and an
-unconfigured profile read as before. The panel renders it read-only behind the
-consent word.
+entry's label when the profile wrote one. The **0.15.0** line extends the same
+summary for a direct endpoint: `provider` is the endpoint's host (an honest
+fact, not a made-up provider id), `model` is the endpoint's model, `label` is
+its label when written, and the additive `source` is `'direct'`; when a
+configured endpoint could not be used, `source` is `'host'` and the additive
+`endpointFallback` names the reason (`no-credentials` or
+`local-consent-requires-localhost`) instead of hiding the fallback. The summary
+is absent while no complete pair or endpoint is configured — an incomplete pair
+is exactly what the consent gate reports as `provider-unset`/`model-unset` — so
+a pre-0.15 payload and an unconfigured profile read as before. The panel renders
+it read-only behind the consent word.
 
 The **frame-analysis** gate checks, in order, and reports the first block:
-`analysis-disabled`, `capture-disabled`, `paused`, `consent:none`,
-`provider-unset`, `model-unset`, `consent:provider-not-local`. The
-**automation** gate is narrower — `analysis-disabled`, `consent:none`,
-`provider-unset`, `model-unset` — because it reads rows already on disk. In
-addition, a composition without the host LLM service does not mount the worker
-at all, and windows it cannot serve are recorded as `analyser-unset` (the
-panel's disabled/stopped states cover this). Blocked-by-configuration skips
-are requeued for today and yesterday once the gate opens; failures and budget
-skips are not replayed.
+`analysis-disabled`, `capture-disabled`, `paused`, `consent:none`, then for a
+configured direct endpoint `consent:endpoint-not-local` (a `local` consent with
+a non-loopback endpoint) and `model-unset` (an empty endpoint model, only
+possible for a hand-built config), otherwise `provider-unset`, `model-unset`,
+`consent:provider-not-local`. The **automation** gate is narrower —
+`analysis-disabled`, `consent:none`, then the same two direct-endpoint checks,
+otherwise `provider-unset`/`model-unset` — because it reads rows already on
+disk. In addition, a composition without the host LLM service does not mount
+the worker at all, and windows it cannot serve are recorded as `analyser-unset`
+(the panel's disabled/stopped states cover this). Blocked-by-configuration
+skips are requeued for today and yesterday once the gate opens; failures and
+budget skips are not replayed. A configured endpoint that the composition
+cannot use falls back to the host adapter with the reason in the status
+summary; an empty endpoint key does **not** fall back — it fails the direct
+call with the actionable save-a-key error ([§5.7](#57-the-fallback-and-why-it-is-never-silent)).
 
-### 6.2 Common problems
+### 7.2 Common problems
 
 | Symptom | Likely cause | Fix |
 | --- | --- | --- |
-| analysis line says it needs a provider/model | no complete effective pair: the legacy `analysis.provider`/`analysis.model` is empty, or the named list is empty/incomplete | set the pair, or a complete `analysis.models` entry and — to pick a non-first entry — its `id` in `analysis.model` |
+| analysis line says it needs a provider/model | no complete effective pair: the legacy `analysis.provider`/`analysis.model` is empty, or the named list is empty/incomplete, and no direct endpoint is configured | set the pair, or a complete `analysis.models` entry and — to pick a non-first entry — its `id` in `analysis.model`; or configure the direct endpoint ([§5](#5-the-direct-openai-compatible-endpoint-0150-in-progress-not-tagged)) |
 | the plugin fails to load with `invalid_input` about `analysis.models` | duplicate or blank entry fields, an unknown `analysis.model` selector, or `analysis.provider` set beside the list | fix the field/entry the message names; with a non-empty list keep `analysis.provider` empty, and set `analysis.model` to one of the known ids or leave it empty |
+| the plugin fails to load with `invalid_input` about `analysis.endpoint` | a malformed base URL (bad scheme, missing host, embedded credentials, query/fragment), a non-string field, an over-long label, an unknown key under the block, or `consent: local` with a non-loopback endpoint | fix the endpoint block or the consent; `analysis.endpoint` is written by the Settings card, so a hand edit is only needed when the panel cannot write the profile |
 | analysis line waits for consent (`consent:none`) | default consent | set `analysis.consent: cloud` |
 | `consent:provider-not-local` | `consent: local` and the provider is not on the allowlist | use `cloud`, or list the provider id in `analysis.localProviders` |
+| `consent:endpoint-not-local` | `consent: local` and the direct endpoint is not loopback | point the endpoint at `localhost`/`127.0.0.1`/`::1`, or use `cloud` |
 | nothing ever runs | `capture.enabled: false` (default), analysis disabled, no frames yet, or the host LLM service is not mounted | enable capture and analysis, capture a few frames, then `/dayflow-analyze` |
 | `failed` count grows with `UNKNOWN_MODEL` in the job error | the model id is not in the route's catalog | pick a catalog model, or declare the id under the route's `models` |
 | `failed` count grows with `MISSING_CREDENTIAL` | the `apiKeyEnv` reference resolves to nothing | save the key in Models, or provide the variable in `$DSH_HOME/.env` (then restart the app) |
@@ -583,6 +940,8 @@ skips are not replayed.
 | the provider appears but every request is refused | gateway request shape differs from OpenAI's | start with `compat.supportsDeveloperRole: false` and `compat.maxTokensField: max_tokens` |
 | **Fetch available models** returns 401 | wrong key or no `/models` endpoint | fix the key, or enter model ids by hand |
 | model picker does not offer the new route | profile not reloaded, or the route was rejected | reopen Settings; if it is still absent, restart the Desktop app and check the entry id/name and YAML |
+| the direct endpoint's **Test & save** fails | wrong key, base path, or model id; the endpoint is down; or a `200` that is not a chat completion | read the redacted inline detail and fix the field it names; the 智谱 coding path (`/api/coding/paas/v4`) is the common miss ([§5.9](#59-setup-and-troubleshooting)) |
+| the endpoint card is disabled or a save answers `503` | this profile cannot store the endpoint or its key (no host credential service, no config editor/loader entry, or a read-only credential provider) | edit `analysis.endpoint` in the profile patch and export `DAYFLOW_ANALYSIS_API_KEY`, or keep using a host provider route |
 
 For a failed window, the stored reason is the job's `error` column in the owned
 journal (`$DSH_HOME/dayflow/journal.sqlite`, `analysis_jobs`); the panel line
@@ -593,40 +952,56 @@ catch-up. The host-level failures are the pi-ai/DeepSeek codes:
 `MISSING_CREDENTIAL`, `INVALID_CREDENTIAL`, `UNKNOWN_MODEL`, `QUOTA`,
 `RATE_LIMIT`, plus `DUPLICATE_ADAPTER` at composition time.
 
-### 6.3 Budget and cost checks
+### 7.3 Budget and cost checks
 
 Cloud calls bill at the provider, outside this plugin. The plugin's own caps
 are `analysis.maxCallsPerDay` (default 120, checked before a window) and
 `analysis.dailyTokenBudget` (default 200,000 tokens, checked before a window and
 again after each completed call). Reaching either stops new calls for the rest
 of the Dayflow day with `budget` / `budget-tokens`; the crossing call stays
-complete. The status line and `GET /api/dayflow/analysis/status` show
-`callsToday` and `tokensToday`, so a suspicious bill can be compared with what
-the plugin recorded before changing provider, model, or caps.
+complete. The caps apply to **both** analysers: a direct-endpoint call shares the
+same job ledger and the same day's token totals as a host call, and the endpoint
+probe is one token and user-triggered. The status line and
+`GET /api/dayflow/analysis/status` show `callsToday` and `tokensToday`, so a
+suspicious bill can be compared with what the plugin recorded before changing
+provider, endpoint, model, or caps.
 
-## 7. Security notes
+## 8. Security notes
 
 - **No secrets in this repository or in profile YAML.** Provider routes carry
   `apiKeyEnv` reference names only; the key lives in the credential store or an
-  environment layer, and this page deliberately shows no real key.
+  environment layer, and this page deliberately shows no real key. The direct
+  endpoint's key is the same shape of reference — `DAYFLOW_ANALYSIS_API_KEY` —
+  stored through the host credential seam, never in `analysis.endpoint`.
 - **Rotate first, then update.** Any key that was pasted into a chat, issue,
   log, screenshot, or commit is treated as exposed; rotate it at the provider
-  and save the replacement in Models (or `$DSH_HOME/.env`).
+  and save the replacement in Models (or `$DSH_HOME/.env`), or in the endpoint
+  card for that key. A rotated endpoint key reaches the next analysis call
+  without a restart.
 - **Cloud consent is an explicit decision.** `none` is the default and makes no
   call; `cloud` allows the metadata in [§1](#1-what-cloud-analysis-sends-and-what-it-does-not)
   to leave the Mac; `local` accepts only providers on `localProviders`, which
-  is an allowlist of names, not a locality proof.
+  is an allowlist of names, not a locality proof, and — for a direct endpoint —
+  only loopback URLs (`localhost`/`127.0.0.1`/`::1`), which is a locality check
+  rather than a naming convention.
+- **The direct endpoint adds a user-supplied destination.** The URL is
+  owner-authored through the panel and bounded (http/https with a host, no
+  embedded credentials, no query/fragment, redirects refused), but `0.15.0`
+  deliberately adds no private-range blocklist and no DNS-rebinding pinning:
+  a hostile DNS name could still resolve inward. That residual risk is stated,
+  not claimed away.
 - **Treat screen text as untrusted.** The prompts mark it as data, the answer
   is validated as JSON, and the analysis model has no tools; that bounds prompt
   injection, not the provider's own handling of the request.
 - **Keep the budget deliberate.** The daily call and token caps are the
   plugin-side stop; the provider account (and its billing) is the outer one.
 
-## 8. Last checked: version, date, and paths
+## 9. Last checked: version, date, and paths
 
 | Fact | Value |
 | --- | --- |
-| Checked on | 2026-11-27 |
+| Checked on | 2026-11-27 (DSH provider facts); the 0.15.0 endpoint section was read from this plugin's uncommitted working tree on 2026-12-03 — it is not a release |
+| Docs revised | 2026-12-03 — direct-endpoint section added for the `0.15.0` line (cut as the 29th tag) |
 | DSH Desktop app | **0.2.2-rc.5** (`/Applications/DeepSeek Harness.app/Contents/Resources/app.asar/package.json`) |
 | DSH CLI package | `@deepseek-ai/dsh` **0.2.2-rc.5** (same bundle) |
 | DSH profile used for verification | `desktop` (`DSH_PROFILE=desktop`), `$DSH_HOME=/Users/wtl/.dsh` |
@@ -634,8 +1009,9 @@ the plugin recorded before changing provider, model, or caps.
 | Credential store | `$DSH_HOME/.credentials.yaml` (`@deepseek-ai/dsh-credentials-local`) |
 | pi-ai DeepSeek route in the installed catalog | `deepseek` — `openai-completions`, `https://api.deepseek.com`, env `DEEPSEEK_API_KEY`, models `deepseek-flash` (text+image) and `deepseek-v4-pro` (text) |
 | Direct DeepSeek route | `deepseek-official` (`@deepseek-ai/dsh-llm-deepseek-api-key`, Messages protocol) |
-| Plugin baseline | **0.9.2** (tag `ccac653`); the 0.10.0 line in progress on `main` @ `e4b143a`, not tagged |
-| Plugin analysis contract | `src/analyse/{consent,prompt,host,pipeline,status}.ts`, `src/config.ts`, `src/briefs/*`, `src/automation/insights.ts` — and, on the 0.10.0 line, `src/analyse/models.ts` plus the additive `model` status summary |
+| Plugin baseline | **`v0.14.0`** (28th tag, 2026-12-01; 853/853 tests, 28 / 29 routes); the **0.15.0** line cut as `v0.15.0` (29th tag; release round) (938/938 tests, 29 / 31 routes) |
+| Plugin analysis contract | `src/analyse/{consent,prompt,host,llm,pipeline,status}.ts`, `src/config.ts`, `src/briefs/*`, `src/automation/{insights,consent}.ts` — and, on the 0.10.0 line, `src/analyse/models.ts`; the 0.15.0 line adds `src/analyse/endpoint.ts` (URL/credential/probe/selection), `src/analyse/direct.ts` (the OpenAI-compatible adapter), the `GET`/`POST /api/dayflow/analysis/endpoint` route, and the additive `source`/`endpointFallback` status fields |
+| Endpoint credential reference | `DAYFLOW_ANALYSIS_API_KEY`, resolved/written only through `ctx.get('credentials')` (`@deepseek-ai/dsh-credentials-local`); read structurally, no new plugin dependency |
 
 Installed DSH sources consulted (inside the app bundle; the file-read tool can
 read `app.asar`):
