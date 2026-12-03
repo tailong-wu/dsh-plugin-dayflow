@@ -1,17 +1,42 @@
 # Patch plan: the 0.15.x line — a direct OpenAI-compatible analysis endpoint (provider/reseller presets, the API key in the DSH credential seam, test-before-save), migrated from `dsh-paper-reader`
 
-> Status: **planned — this page claims no implementation, no cut, and no
-> release hash.** The shipped tree is the tagged **`v0.14.0`** (2026-12-01): the
-> **28th tag and GitHub Release Latest**, package **0.14.0**, **853/853** tests,
-> **28** unique panel paths / **29** method entries (13 `GET` + 16 `POST`),
-> schema **v10**, **5/23/8** commands/tools/skills, one panel entry with four
-> views, and npm still answers **404** (**P1**/**P2** still missing; nothing is
-> published). The `0.15.x` line is planned as **`v0.15.0`, the 29th tag** —
-> **not cut and not tagged** — and this page is its plan of record: the owner's
-> requirement, the migration map from the mature `dsh-paper-reader` project, the
-> config and credential contract, the direct analyser, the endpoint route, the
-> consent/SSRF rules, the worker wiring, the Settings card, the test budget, the
-> acceptance list, the risks, and the tag arithmetic.
+> Status: **cut — `v0.15.0` is the 29th tag, the 29th GitHub Release, and
+> Latest since 2026-12-03.** Package version **0.15.0**; release commit
+> **`524de10`** (`chore(release): 0.15.0`); annotated tag **`v0.15.0`** (tag
+> object **`d81cb6259c9612268808adb03fdc8ed5c34a0af4`** → `524de10`); GitHub
+> Release **Latest**; the trail is **29 tags / 29 GitHub Releases**, with
+> `v0.14.0` (28th, cut 2026-12-01) the **previous tag**. The tagged tree
+> re-measures **938/938** tests, **29** unique panel paths / **31** method
+> entries (14 `GET` + 17 `POST`), schema **v10**, **5 / 23 / 8**
+> commands/tools/skills, and one panel entry with **four** views; `typecheck`,
+> `build`, and `check:package` are green (`check-package: ok · 180 files · 3.00
+> MB packed`), CI is green on `main` and on the tag,
+> the tree is clean, and npm still answers **404** for `dsh-plugin-dayflow`.
+> The cut carries the whole line: the implementation commit **`dad6810`**
+> (`feat(analysis): call a chosen OpenAI-compatible endpoint with a stored API
+> key`) — the two host modules (`analyse/endpoint.ts`, `analyse/direct.ts`), the
+> `analysis.endpoint` block (three keys), the `DAYFLOW_ANALYSIS_API_KEY`
+> credential reference, the test-before-save probe, the
+> `GET`/`POST /api/dayflow/analysis/endpoint` route, the analyser selection and
+> its explicit host fallback, the additive status/settings fields, and the
+> Settings card with its bilingual copy — took the suite from 853 to **938**
+> (853 on `v0.14.0` → **938** at the cut). The cut's docs round (`524de10`)
+> carries the version bump and the CHANGELOG, README, CONFIGURATION, PANEL,
+> ARCHITECTURE, PROVIDERS, REAL_WEEK, RUNBOOK, and ROADMAP updates; **the
+> release commit and tag object are recorded above, not pre-written.**
+> **After the cut the owner's real week runs on the tagged `v0.15.0` tree** —
+> the earlier `v0.12.0`, `v0.13.0`, and `v0.14.0` assignments were superseded
+> before any week ran — and **`v1.0.0` is planned as the 30th tag** (**31st** if
+> a blocking finding during the week forces **`v0.15.1`**, the 30th). **No
+> future tag is pre-written:** `v0.15.1` is only the blocking contingency and
+> `v1.0.0` is the planned release after the week. The npm candidate is
+> **`0.15.0`** and the publish is still the owner's separate step
+> (**P1**/**P2** missing; nothing is published). This page remains the line's
+> plan of record — the owner's requirement, the migration map from the mature
+> `dsh-paper-reader` project, the config and credential contract, the direct
+> analyser, the endpoint route, the consent/SSRF rules, the worker wiring, the
+> Settings card, the test budget, the acceptance list, the risks, and the tag
+> arithmetic — now with the cut's measured facts.
 >
 > **The owner's requirement.** Analysis provider selection must offer
 > **supplier/reseller presets** (DeepSeek, 智谱 GLM, Kimi, OpenRouter, and a
@@ -37,16 +62,17 @@
 > seam** (`ctx.credentials`), which the host owns, masks, and resolves; the panel
 > is only an authorised front-end to that seam (§2.3, §4).
 >
-> **Tag arithmetic.** The line is planned as one cut: **`v0.15.0`, the 29th
-> tag**, on top of the 28-tag trail. The owner's real week moves to the **tagged
-> `v0.15.0` tree** — the `v0.14.0` assignment is superseded (the roadmap carries
-> the week as still outstanding, so no validated day is lost; if a window was in
-> fact started on `v0.14.0`, the gate is re-run on `v0.15.0` and the gate string
-> names the new tree). Then **`v1.0.0` is planned as the 30th tag**, or the
-> **31st** if the week forces a blocking **`v0.15.1`** (the 30th). **No future
-> tag is pre-written:** `v0.15.1` is only the blocking contingency, `v0.15.0` is
-> the planned 29th release, and `v1.0.0` is the release after the week. The npm
-> candidate becomes **`0.15.0`** at the cut; the publish stays a separate
+> **Tag arithmetic.** The line is **one cut, and it landed: `v0.15.0`, the 29th
+> tag**, on top of the 28-tag trail (`v0.14.0`, 28th, is the previous tag and
+> `v0.13.0`, 27th, the one before it). The owner's real week runs on the
+> **tagged `v0.15.0` tree** — the `v0.12.0`, `v0.13.0`, and `v0.14.0`
+> assignments were superseded before any validated week was claimed, so no
+> validated day is lost; if a window was in fact started on an earlier tree, the
+> gate is re-run on `v0.15.0` and the gate string names this tree. Then
+> **`v1.0.0` is planned as the 30th tag**, or the **31st** if the week forces a
+> blocking **`v0.15.1`** (the 30th). **No future tag is pre-written:**
+> `v0.15.1` is only the blocking contingency and `v1.0.0` is the release after
+> the week. The npm candidate is **`0.15.0`**; the publish stays a separate
 > owner-confirmed step, **P1**/**P2** remain missing, and npm stays **404** until
 > that step happens.
 
@@ -161,7 +187,7 @@ actions on the one POST.
 
 | Patch | Theme | Surface | Route delta | Schema | Tag |
 | --- | --- | --- | --- | --- | --- |
-| 0.15.0 | **Direct OpenAI-compatible analysis endpoint** — supplier/reseller presets, `analysis.endpoint` (base URL/model/label), the API key in the host credential seam, a direct analyser beside the host adapter, test-before-save, an explicit fallback | two new host modules (`analyse/endpoint.ts`, `analyse/direct.ts`), one optional config block (**+3 keys**), the credential reference, one Settings card (client), additive status/settings fields; **no new view, entry point, tool, command, skill, or dependency** | **+1 path, +2 methods**: `GET`/`POST` `/api/dayflow/analysis/endpoint` — 28 / 29 → **29 / 31** (14 `GET` + 17 `POST`); see §6 for the count reconciliation of the brief's "29/30" | **v10 unchanged** (no table, column, row, or migration; the key lives in the host credential store, not the journal) | `v0.15.0` — **planned 29th**, **not cut**; no release commit, tag object, or count is pre-written |
+| 0.15.0 | **Direct OpenAI-compatible analysis endpoint** — supplier/reseller presets, `analysis.endpoint` (base URL/model/label), the API key in the host credential seam, a direct analyser beside the host adapter, test-before-save, an explicit fallback | two new host modules (`analyse/endpoint.ts`, `analyse/direct.ts`), one optional config block (**+3 keys**), the credential reference, one Settings card (client), additive status/settings fields; **no new view, entry point, tool, command, skill, or dependency** | **+1 path, +2 methods**: `GET`/`POST` `/api/dayflow/analysis/endpoint` — 28 / 29 → **29 / 31** (14 `GET` + 17 `POST`); see §6 for the count reconciliation of the brief's "29/30" | **v10 unchanged** (no table, column, row, or migration; the key lives in the host credential store, not the journal) | `v0.15.0` — **cut 2026-12-03**, the **29th** tag and GitHub Release **Latest** (release commit `524de10`, tag object `d81cb62`); package 0.15.0 |
 | (real week on the `0.15.x` tree) | **Real-capture validation**, now including the direct endpoint: the owner's real week on the tagged `v0.15.0` tree — the shipped checks **plus** a preset+key save, a direct analysis call, the host fallback after clearing, and zero data loss | Native port Phase 4 acceptance / 1.0.0 prerequisite | **not a tag of its own** — runs on the tagged `v0.15.0` tree; its summary row also fills [`CUTOVER_REHEARSAL.md`](CUTOVER_REHEARSAL.md)'s real-profile row | — | — |
 | 1.0.0 | Replacement release: the installed plugin owns the journal, records its own video, **and can analyse through the owner's own endpoint**; a release commit only (no functional diff from `v0.15.0`), npm publication only as a separate owner-confirmed step | The owner's replacement goal | — | — | `v1.0.0` — planned **30th**, after the week's 7 PASS days (**31st** if a blocking finding forces `v0.15.1`, the 30th); not cut |
 
@@ -542,14 +568,15 @@ the Analysis section keeps using the shipped settings read/write.
 | Endpoint cleared | `analysis.endpoint` removed; the profile's provider/model pair (or named list) applies after the restart; the stored key may remain (inert) until `clearKey` |
 | A pre-0.15 profile | Resolves and behaves exactly as shipped: no endpoint field, no new payload key, host adapter, same tests |
 
-### 2.11 Tests (the budget, and what the suites cover)
+### 2.11 Tests (measured on the tagged tree)
 
 The new logic is deliberately Node-side and injectable: the HTTP probe and the
 direct call take an injectable `fetch`, the credential service is a structural
 fake, the route is exercised through the registered fetcher, and the client's
-pure half is tested without a browser (the shipped pattern). The line's gate is
-the shipped **853/853** plus the new cases; **the cut records the measured
-count, this page does not promise a number**.
+pure half is tested without a browser (the shipped pattern). The line's gate
+was the shipped **853/853** plus the new cases; **the cut measured 938/938**
+(853 plus the line's 85 cases), and no acceptance item depends on the exact
+number.
 
 - **`tests/direct.test.ts` (new)** — direct adapter with a fake fetch and one
   loopback `node:http` stub (no egress): URL composition (trailing slash, a base
@@ -707,25 +734,25 @@ No item depends on a promised test count.
     save, clear key, use-host-default, disabled states, bilingual copy, cleared
     key field after save/unmount, and the "plugin restarts, reopen the panel"
     success line.
-11. **Counts and gates.** `npm test` green (853 + the new suites);
+11. **Counts and gates.** `npm test` green (**938/938** at the cut);
     `typecheck`, `build`, and `check:package` green; the route inventory/schema/
     tool-command-skill-view counts as in §6; `git diff --check` clean.
-12. **The real week runs on the tagged `v0.15.0` tree** once cut: the shipped
+12. **The real week runs on the tagged `v0.15.0` tree**: the shipped
     copy of [`REAL_WEEK.md`](REAL_WEEK.md) plus a day analysed through the direct
     endpoint, a preset+key save, and the host fallback after clearing; the 1.0.0
     gate string names the `v0.15.0` tree. The week has **not** run at this
     revision, and no PASS day is claimed.
 13. **The npm position is unchanged.** Nothing published, registry **404**,
-    **P1**/**P2** missing; the candidate becomes `0.15.0` at the cut and the
+    **P1**/**P2** missing; the candidate is `0.15.0` at the cut and the
     publish remains a separate owner-confirmed step.
 
 ## 6. Route, count, and surface budget
 
-| Measure | `v0.14.0` (shipped, 28th) | `v0.15.0` (planned 29th) | Delta |
+| Measure | `v0.14.0` (shipped, 28th) | `v0.15.0` (cut 2026-12-03, 29th) | Delta |
 | --- | --- | --- | --- |
 | Panel unique paths | 28 | **29** | **+1** (`/api/dayflow/analysis/endpoint`) |
 | Panel method entries | 29 (13 `GET` + 16 `POST`) | **31** (14 `GET` + 17 `POST`) | **+2** (the endpoint is `GET`+`POST`) |
-| Tests | **853/853** | 853 + the new suites; measured at the cut | grows; no number promised here |
+| Tests | **853/853** | **938/938** | **+85** (the direct adapter, endpoint, consent/status/panel/plugin, and client cases) |
 | Owned schema | v10 | **v10** | none |
 | Slash commands / tools / skills | 5 / 23 / 8 | **5 / 23 / 8** | none |
 | Panel entry / views | 1 / 4 | **1 / 4** | none (the card lives in the existing Settings view) |
@@ -748,30 +775,30 @@ panel's first-run surface, which is not in the owner's brief. **This plan record
 the owner wants exactly 30, the retirement is a separate recorded decision, not a
 quiet re-count.
 
-## 7. Tag arithmetic and the cut (planned, not cut)
+## 7. Tag arithmetic and the cut
 
-- **Trail today:** **28 tags / 28 GitHub Releases**; `v0.14.0` is Latest (28th),
-  `v0.13.0` (27th) the previous tag.
-- **The line is one cut: `v0.15.0`, the 29th tag.** Config + credential + direct
-  adapter + probe + route + worker wiring + the Settings card ship together: the
-  card is the feature's only UI, and a card-less cut would validate a
-  server-only surface the owner cannot use.
-- **The real week moves to the tagged `v0.15.0` tree.** The `v0.14.0` assignment
-  is superseded (the roadmap lists the week as outstanding; if a window was in
-  fact started, the validated days are carried as pre-line evidence and the
-  7 PASS days are re-run on `v0.15.0`, with the gate string naming the new tree).
+- **Trail today:** **29 tags / 29 GitHub Releases**; `v0.15.0` is Latest (29th),
+  `v0.14.0` (28th) the previous tag and `v0.13.0` (27th) the one before it.
+- **The line was one cut: `v0.15.0`, the 29th tag, and it landed 2026-12-03.**
+  Config + credential + direct adapter + probe + route + worker wiring + the
+  Settings card shipped together: the card is the feature's only UI, and the
+  tagged tree is the one the real week validates.
+- **The real week runs on the tagged `v0.15.0` tree.** The earlier `v0.12.0`,
+  `v0.13.0`, and `v0.14.0` assignments are superseded (no validated week was
+  recorded on any of them; if a window was in fact started, the validated days
+  are carried as pre-line evidence and the 7 PASS days are re-run on `v0.15.0`,
+  with the gate string naming this tree).
 - **`v1.0.0` is planned as the 30th tag** after the week's 7 PASS days; **a
   blocking finding during the week produces `v0.15.1`, the 30th tag**, and a
   re-validated window, making **`v1.0.0` the 31st**.
-- **No future tag is pre-written.** No release commit, tag object, test count,
-  or packed size is claimed here; the release round records them.
-- **The npm candidate becomes `0.15.0`** at the cut; publication stays a
-  separate owner-confirmed step, **P1**/**P2** remain missing, and npm stays
-  **404**.
-- **No de-scope split is planned.** If the client round slips, the only shape
-  that would ship early is the server-side tree without the card — not
-  recommended, because the real week must exercise the owner's actual save flow;
-  it is recorded only as the contingency shape.
+- **No future tag is pre-written.** The release round records the release
+  commit (`524de10`), the tag object (`d81cb62`), the measured counts, and the
+  packed size; `v0.15.1` and `v1.0.0` are not written ahead of their cuts.
+- **The npm candidate is `0.15.0`**; publication stays a separate
+  owner-confirmed step, **P1**/**P2** remain missing, and npm stays **404**.
+- **No de-scope split was needed.** The card and the server side shipped in the
+  same cut; the server-only shape stays recorded only as the contingency a
+  blocking `v0.15.1` would use if a client round had to be deferred.
 
 ## 8. Risks and rollback
 
@@ -894,11 +921,11 @@ MinerU/TypeSafe/embed endpoints; those are different features.
   endpoint, the host fallback after clearing, and zero data loss — on the tagged
   `v0.15.0` tree.
 
-## 11. Release-round checklist (to be satisfied when the line is cut; nothing pre-written)
+## 11. Release-round checklist (satisfied by the `v0.15.0` cut)
 
-The line is **not implemented or cut at this revision**. The checklist below is
-what the release round owes when it happens; no hash, count, or tag object is
-pre-written.
+The line is **implemented and cut at this revision**; the checklist below is
+what the release round satisfied when it cut `v0.15.0`. The release commit and
+tag object are recorded in the status block, not pre-written.
 
 1. `package.json` / `package-lock.json`: version bump to **0.15.0** in the
    release commit.
@@ -930,18 +957,38 @@ pre-written.
 10. `docs/CUTOVER_REHEARSAL.md`: the real-profile row's tree/gate wording.
 11. `docs/PUBLISH_PLAN.md`: the candidate becomes **`0.15.0`** with **P1**/**P2**
     still the missing preconditions; the publish stays a separate step.
-12. The cut itself: annotated **`v0.15.0`**, the 29th tag and GitHub Release,
-    the trail at **29 tags / 29 releases**, CI green on `main` and on the tag,
-    the measured test/route/schema/command-tool-skill counts, `typecheck`,
-    `build`, and `check:package` green — **the release commit, tag object, and
-    measured counts are recorded by the release round, never here**.
+12. The cut itself: annotated **`v0.15.0`**, the 29th tag and GitHub Release
+    **Latest**, the trail at **29 tags / 29 releases**, CI green on `main` and on
+    the tag, the measured test/route/schema/command-tool-skill counts,
+    `typecheck`, `build`, and `check:package` green — **satisfied**: release
+    commit `524de10`, tag object `d81cb6259c9612268808adb03fdc8ed5c34a0af4`,
+    **938/938** tests, **29 / 31** routes, schema **v10**, **5 / 23 / 8**.
 13. [`ROADMAP.md`](ROADMAP.md) §0.15.x: the status paragraph, the line table,
     and the forward arithmetic are updated from "planned" to the cut record; the
     real week and `v1.0.0` (30th; 31st with a blocking `v0.15.1`, the 30th) stay
-    as planned until the week runs.
+    as planned until the week runs — **satisfied by this release revision**.
 
 ## 12. Revision record
 
+- **2026-12-03 — release revision: `v0.15.0` is cut, the 29th tag and GitHub
+  Release Latest.** Package **0.15.0**, release commit **`524de10`**
+  (`chore(release): 0.15.0`), annotated tag **`v0.15.0`** (tag object
+  **`d81cb6259c9612268808adb03fdc8ed5c34a0af4`**), GitHub Release **Latest**;
+  trail **29 tags / 29 GitHub Releases**, `v0.14.0` (28th) the previous tag.
+  The implementation commit is **`dad6810`** (`feat(analysis): call a chosen
+  OpenAI-compatible endpoint with a stored API key`): the direct analyser, the
+  endpoint config/credential/probe layers, the one `GET`/`POST
+  /api/dayflow/analysis/endpoint` route, the analyser selection with its
+  explicit host fallback, the additive status/settings fields, and the Settings
+  card. The tagged tree measures **938/938** tests (853 at `v0.14.0`), **29**
+  unique panel paths / **31** method entries (14 `GET` + 17 `POST`), schema
+  **v10**, and **5 / 23 / 8** commands/tools/skills; `typecheck`, `build`, and
+  `check:package` are green, CI is green on `main` and on the tag, the tree is
+  clean, and npm still answers **404**. The owner's real week now runs on the
+  tagged `v0.15.0` tree, and **`v1.0.0` is planned as the 30th tag** (**31st**
+  with a blocking `v0.15.1`, the 30th); **no future tag is pre-written.** The
+  earlier planning revision below is kept as the record of what was planned
+  before the implementation.
 - **2026-12-03 — initial planning revision (no implementation claimed, no cut,
   no release hash).** The owner's requirement opens the **`0.15.x` line**: a
   direct OpenAI-compatible analysis endpoint with supplier/reseller presets
@@ -962,6 +1009,8 @@ pre-written.
   npm still **404**. This revision **amends** the recorded D2 option-C
   recommendation (now owner-required as a plugin surface) while **preserving**
   the key-safety rule in substance (the host owns the key; the plugin never
-  stores, reads, or echoes it outside the seam). **Nothing on this line is
-  implemented, tagged, released, or published, and no future tag is
-  pre-written.**
+  stores, reads, or echoes it outside the seam). Nothing on this line was
+  implemented, tagged, released, or published at that revision, and no future
+  tag was pre-written. **Superseded on 2026-12-03 by the release revision
+  above:** the line is implemented (`dad6810`) and cut as `v0.15.0`, the 29th
+  tag and GitHub Release Latest.**

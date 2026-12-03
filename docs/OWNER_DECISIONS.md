@@ -1,27 +1,38 @@
 # Owner decisions: what the next line waits on — and what is now answered
 
-> Status: **`v0.14.0` is cut in the 2026-12-01 release round (the 28th tag and
-> GitHub Release), and it is Latest from the cut.** It is the line's
-> **native-video release**: on top of the previous tags' scope (the folded
-> 0.10.0 cloud analysis + multi-model selection (option A) + provider setup, the
-> 0.11.0 cutover mechanics, the two post-tag first-run fixes, the
+> Status: **`v0.15.0` is cut in the 2026-12-03 release round (the 29th tag and
+> GitHub Release), and it is Latest from the cut.** It is the
+> **direct-analysis-endpoint release**: on top of the previous tags' scope (the
+> folded 0.10.0 cloud analysis + multi-model selection (option A) + provider
+> setup, the 0.11.0 cutover mechanics, the two post-tag first-run fixes, the
 > existing-Dayflow migration onboarding, the permission-aware first-run card
 > (fix 4), its Open System Settings deep link (fix 4a), the migration smoke
-> tooling, all four 0.12.x panel entries, and the read-only card Quick look)
-> **the plugin records its own continuous screen video** — ScreenCaptureKit →
-> `AVAssetWriter` H.264 mp4 rolled into segments, the analysis JPEGs drawn from
-> the same stream, a Swift-side privacy gate (pause/idle/lock/sleep/paused
-> apps), **local-only and never analysed** — so an installed profile performs
-> the app's daily acts, edits its own settings, looks back at a card's media,
-> **and records the video the app it replaces records**, with no Dayflow app.
-> The tag order is `v0.11.0` (23rd), `v0.11.1` (24th), `v0.11.2` (25th),
-> `v0.12.0` (26th), `v0.13.0` (27th), `v0.14.0` (28th), `v1.0.0` (29th; 30th if
-> a blocking finding forces `v0.14.1` = 29th); there is no `v0.10.0`. **The
-> `v0.14.0` cut is this round's release:** package version **0.14.0**, release
-> commit **`73822cc`** (`chore(release): 0.14.0`), annotated tag **`v0.14.0`**
-> (tag object `e27694e8a92a5d9ed893943b80039785cdc388ba`), GitHub Release
-> **Latest**, cut 2026-12-01; the trail is **28 tags / 28 GitHub Releases**.
-> **The `v0.13.0` cut** is the previous tag: package version **0.13.0**,
+> tooling, all four 0.12.x panel entries, the read-only card Quick look, and the
+> native-video recording) **analysis can call an OpenAI-compatible endpoint the
+> owner chooses** — supplier/reseller presets (DeepSeek, 智谱 GLM, Kimi,
+> OpenRouter, and a custom endpoint), an optional `analysis.endpoint` block
+> (`baseUrl`/`model`/`label`, three keys), and the API key stored **only** in
+> the host credential seam under `DAYFLOW_ANALYSIS_API_KEY` — instead of
+> requiring a matching DSH provider route in the profile, with test-before-save,
+> a masked echo, and an explicit host-pair fallback when the endpoint is
+> cleared. It is the **install-and-replace installable version** the owner's
+> real week validates. **Analysis stays text-only: the endpoint and its key are
+> a destination and a credential, not pixels, so D11 stays open and
+> undisturbed.** The tag order is `v0.11.0` (23rd), `v0.11.1` (24th), `v0.11.2`
+> (25th), `v0.12.0` (26th), `v0.13.0` (27th), `v0.14.0` (28th), `v0.15.0`
+> (29th), `v1.0.0` (30th; 31st if a blocking finding forces `v0.15.1` = 30th);
+> there is no `v0.10.0`. **The `v0.15.0` cut is this round's release:** package
+> version **0.15.0**, release commit **`524de10`** (`chore(release): 0.15.0`),
+> annotated tag **`v0.15.0`** (tag object
+> `d81cb6259c9612268808adb03fdc8ed5c34a0af4` → `524de10`), GitHub Release
+> **Latest**, cut 2026-12-03; the implementation commit is **`dad6810`**
+> (`feat(analysis): call a chosen OpenAI-compatible endpoint with a stored API
+> key`); the trail is **29 tags / 29 GitHub Releases**. **The `v0.14.0` cut** is
+> the previous tag: package version **0.14.0**, release commit **`73822cc`**
+> (`chore(release): 0.14.0`), annotated tag **`v0.14.0`** (tag object
+> `e27694e8a92a5d9ed893943b80039785cdc388ba`), GitHub Release **Latest until the
+> `v0.15.0` cut**, cut 2026-12-01. **The `v0.13.0` cut** is the tag before it:
+> package version **0.13.0**,
 > release commit **`994b548`** (`chore(release): 0.13.0`), annotated tag
 > **`v0.13.0`** (tag object `8ea6c4f3ff21b65698a52757d69d1734ea925290`), GitHub
 > Release **Latest until the `v0.14.0` cut**, cut 2026-12-01. **The `v0.12.0`
@@ -40,7 +51,9 @@
 >
 > **The owner's answers stand:** on 2026-11-27 **D1 = `cloud`** and
 > **D7 = `yes`**, and **D2 partially** (several custom models, DeepSeek first;
-> the A/B/C form still open). On 2026-11-30 the replacement goal **"装上即取代
+> the B form is still open, and **0.15.0 now delivers the C form as the
+> owner-required plugin endpoint surface** with the key in the host seam — see
+> D2's amendment note). On 2026-11-30 the replacement goal **"装上即取代
 > Dayflow app"** — *installed, it replaces the Dayflow app* — **answered D10**.
 > **D11 is still open**, but deliberately off the cutover line: the replacement
 > is the journal, not pixels, so it ships text-only. **No privacy default moved:**
@@ -49,7 +62,28 @@
 > "recording"; 0.14.0's one visible default change is that **video follows
 > capture** — a capture-enabled profile records video after upgrading unless it
 > sets `capture.videoEnabled: false`, announced in the release note and the
-> Settings form — and the recording is local-only and never analysed.
+> Settings form — and the recording is local-only and never analysed. **0.15.0
+> adds no privacy default and no capture change:** its endpoint card is opt-in
+> (the optional `analysis.endpoint` block plus a key in the host credential
+> store), and its direct analysis request carries the same text-only prompt, so
+> it does not reopen D11.
+>
+> **Measured on the tagged `v0.15.0` tree (2026-12-03):** **938/938** tests
+> green (853 at `v0.14.0` plus the line's 85: the direct-adapter suite, the
+> endpoint config/credential/probe suites, the consent/status/panel/plugin
+> extensions, and the client preset/form cases), schema **v10**, **29** unique
+> panel paths / **31** method entries (**14** `GET` + **17** `POST`), **5**
+> slash commands, **23** tools, **8** skills, DSH `0.2.2-rc.5` declared and
+> pinned, one panel entry with **four** views, and typecheck/build/
+> `check:package` green (`check-package: ok · 180 files · 3.00 MB packed`);
+> CI is green on `main` and on the tag, the tree is clean, and npm still answers
+> **404** (**P1**/**P2** missing; the publish is still not executed). **Across
+> the repository the trail is 29 tags / 29 GitHub Releases after the `v0.15.0`
+> cut**, with **`v0.15.0` Latest** and `v0.14.0` the previous tag
+> (`v0.13.0` before it, then `v0.12.0`, `v0.11.2`, `v0.11.1`, `v0.11.0`, and
+> `v0.9.2` before the round). **The `v0.14.0` cut measured 853/853** tests and
+> **28 / 29** routes; the earlier cuts' measured counts are recorded in the
+> paragraph below.
 >
 > **Measured on the tagged `v0.14.0` tree (2026-12-01):** **853/853** tests
 > green (the tagged 799 plus the line's 54: the recorder suite, the video
@@ -70,10 +104,10 @@
 > `/tmp/dayflow-cloud-smoke-2026-11-30.json`, external and not committed, no
 > key: provider `deepseek`, endpoint `api.deepseek.com`, model `deepseek-chat`,
 > 1095 ms, 1 attempt, 720 input / 94 output tokens, valid). **After the
-> `v0.14.0` cut the trail is 28 tags / 28 GitHub Releases** with `v0.14.0`
-> Latest (`v0.13.0` is the previous tag; `v0.12.0`, `v0.11.2`, `v0.11.1`, and
-> `v0.11.0` before it; `v0.9.2` before the round), and **npm still
-> answers 404** — never published, and this
+> `v0.14.0` cut the trail was 28 tags / 28 GitHub Releases** with `v0.14.0`
+> Latest until the `v0.15.0` cut (`v0.13.0` was the previous tag; `v0.12.0`,
+> `v0.11.2`, `v0.11.1`, and `v0.11.0` before it; `v0.9.2` before the round),
+> and **npm still answers 404** — never published, and this
 > machine is not logged in. The 0.9.x line's record is unchanged: functional
 > scope closed at `v0.9.1`, plus the 0.9.2 maintenance tag.
 >
@@ -83,18 +117,19 @@
 > [`PATCH_PLAN_0.10.md`](PATCH_PLAN_0.10.md); the **1.0.x cutover line** (D10) is
 > **open with `v0.11.0` (23rd), the install-ready `v0.11.1` (24th), the
 > install-ready follow-up `v0.11.2` (25th), the panel-entry completion `v0.12.0`
-> (26th), the quick-look `v0.13.0` (27th), and this round's native-video
-> `v0.14.0` (28th) cut**, and the owner's
-> **real week on `v0.14.0`** then **1.0.0 (the replacement release, the 29th
+> (26th), the quick-look `v0.13.0` (27th), the native-video `v0.14.0` (28th), and
+> this round's direct-analysis-endpoint `v0.15.0` (29th) cut**, and the owner's
+> **real week on `v0.15.0`** then **1.0.0 (the replacement release, the 30th
 > tag)** are next — written in
 > [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) and
 > [`ROADMAP.md`](ROADMAP.md) §1.0.x. **Nothing on 1.0.0 is tagged or landed, and
 > the real week has not run yet.** The answered cloud direction does **not**
 > admit pixels: while
-> **D11** is open every analysis call stays **text-only** — and 0.14.0's video
-> is local-only, never sent to a model, so it does not reopen D11. A question
-> left open keeps its safe default — unanswered is still not the same as "not
-> now".
+> **D11** is open every analysis call stays **text-only** — 0.14.0's video is
+> local-only, never sent to a model, and 0.15.0's endpoint and key are a
+> destination and a credential, not a payload, so neither reopens D11. A
+> question left open keeps its safe default — unanswered is still not the same
+> as "not now".
 >
 > **No credential appears on this page.** The owner pasted a key in chat while
 > answering; no real key is recorded here or anywhere in this repository.
@@ -174,6 +209,20 @@ release actually depends on to be *decided*.
   accept A), and confirm the entry set and the DeepSeek provider/model ids the
   host profile will expose. Until then, 1.0.0's "D2 decided" box stays open even
   though the baseline is buildable.
+- **Amended 2026-12-03 by the `v0.15.0` cut (the C form, now a plugin
+  surface).** The owner required the endpoint/credential surface the earlier
+  recommendation had declined, so **C ships as the optional
+  `analysis.endpoint` block** (base URL/model/label, three keys) with the API key
+  in the **host credential seam** (`DAYFLOW_ANALYSIS_API_KEY`) — presets, a
+  masked echo, test-before-save, and an explicit host-pair fallback in the
+  Settings card. This **supersedes any reading of the option-C bullet above as
+  "the endpoint must stay a host-profile provider"** while **preserving the
+  key-safety rule in substance**: the plugin's profile, journal, logs, and bundle
+  still hold no key; the host credential provider owns the value, masking,
+  rotation, and writability. The host-profile provider route with `apiKeyEnv`
+  remains the documented alternative and the shipped fallback when no endpoint is
+  configured. A profile that never declares the block behaves exactly as
+  `v0.14.0`, and **C's arrival does not reopen D11** (text-only is unchanged).
 
 ### D7 — npm publication
 
@@ -198,17 +247,20 @@ release actually depends on to be *decided*.
     404 today), a green gated tree, and a reviewed tarball
     (`npm run check:package`, `npm pack --dry-run`; 146 files at 0.9.2).
 - **Recommended order (after this round's cut):** publish the **current
-  native-video tag — `0.14.0` — first** as the package's first npm
+  direct-analysis-endpoint tag — `0.15.0` — first** as the package's first npm
   version: it is the latest tagged tree and the one the owner's real week
   validates, carrying the folded cloud/multi-model surface, the first-run fixes,
   the migration onboarding, the permission-aware card with its deep link, the
   migration tooling, all four panel entries (goal setting, the Settings
   view, card review/edit, and storage management), the read-only card
-  quick look, **and the plugin's own local-only screen recording**, and one
+  quick look, the plugin's own local-only screen recording, **and the direct
+  analysis endpoint (supplier/reseller presets, the three-key
+  `analysis.endpoint` block, the key in the host credential store,
+  test-before-save, the host fallback)**, and one
   reviewed publish is
   better than a maintenance dry run followed by the real one. (The earlier
-  `0.11.0`/`0.11.1`/`0.11.2`/`0.12.0`/`0.13.0`-first recommendations predate
-  this cut;
+  `0.11.0`/`0.11.1`/`0.11.2`/`0.12.0`/`0.13.0`/`0.14.0`-first recommendations
+  predate this cut;
   publishing `0.9.2` first only if the owner wants the name claimed sooner.) The
   reasoning and the exact preconditions are
   in [`PATCH_PLAN_0.10.md`](PATCH_PLAN_0.10.md) §4. **Status unchanged: D7 is
@@ -243,9 +295,11 @@ release actually depends on to be *decided*.
   panel-entry completion `v0.12.0` (26th) was cut in that round too** (goal
   setting, the Settings view, card review/edit, and storage management, in one
   release), **the quick-look `v0.13.0` (27th) is cut** (the read-only card media
-  look-back), and **the native-video `v0.14.0` (28th) is cut in this round**
-  (the plugin's own screen recording), and **the owner's real captured week on
-  `v0.14.0`** validates it; **1.0.0**
+  look-back), **the native-video `v0.14.0` (28th) was cut in the 2026-12-01
+  round** (the plugin's own screen recording), and **the direct-analysis-
+  endpoint `v0.15.0` (29th) is cut in this round** (supplier/reseller presets,
+  the key in the host credential seam, test-before-save, the host fallback);
+  **the owner's real captured week on `v0.15.0`** validates it; **1.0.0**
   is the replacement release after that week's PASS —
   [`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md).
 - **What the answer does *not* mean.** It does not turn capture on
@@ -296,8 +350,8 @@ release actually depends on to be *decided*.
   **no capture, consent, or privacy default moves**; schema stays **v10**, the
   tools/commands/skills stay **23/5/8**, and the panel keeps one entry with four
   views (the look-back is an overlay, not a view).
-- **What changed at the `v0.14.0` cut (this round):** the installable tree now
-  also carries the plugin's **own continuous screen recording** — one
+- **What changed at the `v0.14.0` cut (the previous cut):** the installable tree
+  also carried the plugin's **own continuous screen recording** — one
   ScreenCaptureKit stream → `AVAssetWriter` H.264 mp4 segments, the analysis
   JPEGs drawn from the same stream, a Swift-side privacy gate for
   pause/idle/lock/sleep/paused apps, video storage retention
@@ -311,17 +365,31 @@ release actually depends on to be *decided*.
   video after upgrading unless it sets `capture.videoEnabled: false` (the
   one-key rollback). Schema stays **v10**, the tools/commands/skills stay
   **23/5/8**, and the panel keeps one entry with four views.
+- **What changed at the `v0.15.0` cut (this round):** the installable tree now
+  also carries the **direct analysis endpoint** — supplier/reseller presets, the
+  optional `analysis.endpoint` block (base URL/model/label), the API key in the
+  host credential seam under `DAYFLOW_ANALYSIS_API_KEY`, test-before-save, and
+  the explicit host-pair fallback — so the installed replacement analyses
+  through the owner's own OpenAI-compatible endpoint instead of needing a
+  matching DSH provider route. The direct request carries the same **text-only**
+  prompt; no frame, clip, or media byte is sent, so **D11 is not reopened**.
+  **No privacy default moves** (capture opt-in, consent `none`); schema stays
+  **v10**, the tools/commands/skills stay **23/5/8**, and the panel keeps one
+  entry with four views; the route inventory grows to **29 / 31**
+  (14 `GET` + 17 `POST`).
 - **The real-capture validation has not run yet.** It runs on the tagged
-  **`v0.14.0`** tree (not on untagged `main`), so the flip is shipped but
-  unvalidated; Phase 4's fixture rehearsal
+  **`v0.15.0`** tree (not on untagged `main`), and now includes the endpoint
+  checks (preset + key save, a day analysed through the direct endpoint, the
+  host fallback after clearing) on top of the recording and panel checks; so the
+  flip is shipped but unvalidated, and Phase 4's fixture rehearsal
   (`npm run rehearsal`, 20/20) is not the week.
 - **Unlocks:** the 1.0.x cutover line (the former 0.8.3 scope) — `v0.11.0`,
   the install-ready `v0.11.1`, the install-ready follow-up `v0.11.2`, the
-  panel-entry completion `v0.12.0`, the quick-look `v0.13.0`, and the
-  native-video `v0.14.0` are cut — and,
-  with D1/D2's option A, the `1.0.0` replacement release after the real week on
-  `v0.14.0` (the 29th tag; 30th if a blocking finding forces `v0.14.1`, the
-  29th).
+  panel-entry completion `v0.12.0`, the quick-look `v0.13.0`, the
+  native-video `v0.14.0`, and the direct-analysis-endpoint `v0.15.0` are cut —
+  and, with D1/D2's answers, the `1.0.0` replacement release after the real week
+  on `v0.15.0` (the 30th tag; 31st if a blocking finding forces `v0.15.1`, the
+  30th).
 - **Residual owner acts (not decisions):** the first-run walkthrough on the
   owner's machine (permission grant, the explicit capture/consent switches) and
   the real week itself. D10 being answered does not make either optional; it
@@ -349,6 +417,13 @@ release actually depends on to be *decided*.
   route, with no frame, clip, or byte entering an analysis request (the model
   still receives only the frontmost app, window title, and frame hash). The
   text-only contract stands, and the image line keeps its own unopened slot.
+- **The direct analysis endpoint does not reopen D11 either.** `v0.15.0`'s
+  endpoint card chooses **where the text goes** and stores the key in the host
+  credential seam; every direct request carries the same prompt text (frontmost
+  app, window title, frame hash), with no image, frame path, clip, or
+  attachment. An endpoint is a destination and a credential, **not a payload**,
+  so the text-only contract stands and the image line keeps its own unopened
+  slot.
 - **Unlocks:** the image-admission patch (0.8.2's scope as its own theme) on a
   later line. It needs D1 (answered `cloud`), D2 entries that are
   vision-capable, and the D11 answer itself, and once a pixel is sent it cannot
@@ -362,16 +437,24 @@ release actually depends on to be *decided*.
 ## Key safety (applies to D1/D2/D7)
 
 - **The plugin never holds a key.** Its configuration has no `apiKey`,
-  `apiKeyEnv`, `token`, or `credentials` field and it reads no secret from the
-  environment; the provider call goes through the host's model service. A
-  secret-shaped field accidentally written under the plugin's profile row is not
-  used by the plugin, but it must not be written there in the first place.
+  `apiKeyEnv`, `token`, or `credentials` field, and 0.15.0's optional
+  `analysis.endpoint` block carries a base URL, a model, and a label — never the
+  key — so the profile, journal, logs, and panel bundle stay key-free. The API
+  key for the direct endpoint lives in the **host credential seam** under
+  `DAYFLOW_ANALYSIS_API_KEY` (the plugin resolves it per call and stores it only
+  through `ctx.credentials.set`/`unset`); the host-provider path still calls
+  through the host's model service. A secret-shaped field accidentally written
+  under the plugin's profile row is not used by the plugin, but it must not be
+  written there in the first place.
 - **Credentials live in the host profile**, either through a provider entry that
   names an **`apiKeyEnv`** credential reference (the host resolves it against
-  its credential store, launch environment, or `.env`), or through the host's
-  **credentials record** for sign-in flows. Rotate by replacing the stored
-  reference value or the stored credential at the host; the plugin picks the
-  host setup up on the next call and contains nothing to rotate.
+  its credential store, launch environment, or `.env`), through the host's
+  **credentials record** for sign-in flows, or — for 0.15.0's direct endpoint —
+  through the host credential service under **`DAYFLOW_ANALYSIS_API_KEY`** (the
+  panel's card writes and clears it through that service only; the host's
+  `describe()` masked preview is the only display source). Rotate by replacing
+  the stored reference value or the stored credential at the host; the plugin
+  picks the host setup up on the next call and contains nothing to rotate.
 - **No real key in this repository.** Documentation and plans use
   `apiKeyEnv`/credentials references and `<provider-id>`/`<model-id>`
   placeholders only. The only key-like string in the tree is the deliberately
@@ -408,7 +491,9 @@ Each answer is independent; a partial list is fine. `no`/`not now` is an answer
 that keeps the safe default and changes nothing structurally — it just closes the
 corresponding box instead of leaving it open. D2's `A` is already buildable and
 is sufficient for the 1.0.0 validation week; choosing it explicitly closes the
-form box, and **B/C** stay optional later features. **D11 no longer gates
+form box, **B** stays an optional later feature, and **C is no longer a pending
+choice** — it shipped in `v0.15.0` as the optional direct endpoint (the key in
+the host credential seam, not the profile). **D11 no longer gates
 1.0.0** — the replacement ships text-only either way; an explicit `no` only
 closes the image decision itself.
 
@@ -417,9 +502,9 @@ closes the image decision itself.
 | Decision | Status | Answer | Unlocks | Line |
 | --- | --- | --- | --- | --- |
 | D1 | **answered (2026-11-27)** | `cloud` | a real analysed day/week through an explicit cloud consent (text-only while D11 is open); adds the 3.6 disclosure to the provider docs | folded 0.10.x scope → `v0.11.0` / 1.0.0 |
-| D2 | **partially answered** | multiple custom models, DeepSeek first; A/B/C form open | a configurable named model entry (option A) and model calls; a vision pair would still be required for image admission; B/C await the form | folded 0.10.x scope → `v0.11.0` (A baseline) / later |
+| D2 | **partially answered; the C form shipped in `v0.15.0`** | multiple custom models, DeepSeek first; the A+B form open, **C now owner-required and delivered as the optional direct endpoint** | a configurable named model entry (option A) and model calls; the direct endpoint (C) as the plugin surface with the key in the host credential seam; a vision pair would still be required for image admission; **B remains open** | folded 0.10.x scope → `v0.11.0` (A baseline); C → `v0.15.0`; B / later |
 | D7 | **answered (2026-11-27)** | `yes` | npm publication as a separate reviewed step (owner-confirmed version, login/token, 2FA); it changes no tag | separate step, never a tag |
-| D10 | **answered (2026-11-30)** | `yes` — the goal "装上即取代 Dayflow app" | the 1.0.x cutover line: 0.11.0 mechanics (`v0.11.0`), the install-ready `v0.11.1` (the two first-run fixes + migration onboarding), the install-ready follow-up `v0.11.2` (fix 4/4a + migration tooling), the panel-entry completion `v0.12.0` (goals, Settings view, card review/edit, storage), the read-only quick look `v0.13.0` (card media look-back, no write), the native-video `v0.14.0` (the plugin's own recording, local-only and never analysed), the owner's real week on `v0.14.0`, 1.0.0 replacement (the 29th tag; 30th with a blocking `v0.14.1`, the 29th); capture stays opt-in and Dayflow profiles are not auto-converted | cutover line / 1.0.0 |
+| D10 | **answered (2026-11-30)** | `yes` — the goal "装上即取代 Dayflow app" | the 1.0.x cutover line: 0.11.0 mechanics (`v0.11.0`), the install-ready `v0.11.1` (the two first-run fixes + migration onboarding), the install-ready follow-up `v0.11.2` (fix 4/4a + migration tooling), the panel-entry completion `v0.12.0` (goals, Settings view, card review/edit, storage), the read-only quick look `v0.13.0` (card media look-back, no write), the native-video `v0.14.0` (the plugin's own recording, local-only and never analysed), the direct-analysis-endpoint `v0.15.0` (presets, the key in the host credential seam, test-before-save, the host fallback; text-only, so D11 untouched), the owner's real week on `v0.15.0`, 1.0.0 replacement (the 30th tag; 31st with a blocking `v0.15.1`, the 30th); capture stays opt-in and Dayflow profiles are not auto-converted | cutover line / 1.0.0 |
 | D11 | **open — off the cutover line** | — | the image-admission patch (attachment peer, `includeImages`, `privacy_apps`, 3.6 copy) only; it does **not** block the text-only 1.0.0 | its own theme, later line |
 
 ## How this maps to 1.0.0
@@ -427,23 +512,29 @@ closes the image decision itself.
 - **D1 + D2** are what make 1.0.0's analysis real. D1 is answered (`cloud`) and
   option A makes a named pair configurable, so the analysed week is actionable;
   **D2 is only partially answered** — option A is sufficient for the validation
-  week, and the "decided" box for the **B** (fallback)/**C** (custom `baseURL`)
-  forms stays open only for those later forms, not for 1.0.0.
+  week, the **C** form (custom `baseURL`) is now owner-required and shipped in
+  `v0.15.0` as the optional direct endpoint (key in the host credential seam),
+  and the "decided" box for the **B** (fallback) form stays open for that later
+  form, not for 1.0.0.
 - **D10 + a real captured week** is the 1.0.0 gate pair, and **D10 is now
   answered**: the owner's 2026-11-30 goal authorises the flip, which **landed in
   `v0.11.0`** and is installable — with the two first-run fixes and the
   migration onboarding in **`v0.11.1`**, the permission-aware card, its deep
   link, and the migration tooling in **`v0.11.2`**, the four panel entries in
-  **`v0.12.0`**, the read-only quick look in **`v0.13.0`**, and the plugin's own
-  recording in **`v0.14.0`** (all cut; the week moved to `v0.12.0` for the
-  entries, to `v0.13.0` for the media look-back, then to `v0.14.0` because the
-  validated replacement must record video too); **the owner's real
-  week on `v0.14.0`** produces the real-week record in
+  **`v0.12.0`**, the read-only quick look in **`v0.13.0`**, the plugin's own
+  recording in **`v0.14.0`**, and the direct analysis endpoint in
+  **`v0.15.0`** (all cut; the week moved to `v0.12.0` for the
+  entries, to `v0.13.0` for the media look-back, to `v0.14.0` because the
+  validated replacement must record video too, and now to `v0.15.0` because it
+  must also analyse through the owner's own endpoint); **the owner's real
+  week on `v0.15.0`** produces the real-week record in
   [`CUTOVER_REHEARSAL.md`](CUTOVER_REHEARSAL.md) — capture on, `source: owned`
-  auto-selected, the Dayflow database absent for the validation profile, zero
-  data loss across restarts. Engineering produces the week; the owner produces
-  the walkthrough (permission grant, the capture/consent switches). What remains
-  is the week, not the decision.
+  auto-selected, the Dayflow database absent for the validation profile, a
+  preset + key saved through the Settings card, a day analysed through the direct
+  endpoint, the host fallback after clearing, zero data loss across restarts.
+  Engineering produces the week; the owner produces
+  the walkthrough (permission grant, the capture/consent switches, the endpoint
+  card save). What remains is the week, not the decision.
 - **D7** is answered `yes`: the 1.0.0 "decided" box closes, but the publication
   itself is a separate reviewed step that needs npm credentials and the owner's
   version confirmation. 1.0.0 can ship as a tag and a GitHub Release even if the
@@ -457,7 +548,7 @@ closes the image decision itself.
   real week — is engineering work the cutover line produces, not a decision on
   this page; the `dsh dayflow import` CLI is queued **after** 1.0.0
   ([`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md) §4.Q5). The operator runbook itself is
-  written ([`RUNBOOK.md`](RUNBOOK.md)); the real week on `v0.14.0` owes the
+  written ([`RUNBOOK.md`](RUNBOOK.md)); the real week on `v0.15.0` owes the
   walkthrough against a
   real week, and the migration smoke check
   ([`scripts/migration-smoke.mjs`](../scripts/migration-smoke.mjs)) is the
@@ -475,7 +566,7 @@ The 0.10.0 patch's own B/C and D10/D11 exclusions are recorded in
 
 ## What happens now that some answers are in
 
-**The 2026-11-30 and 2026-12-01 release rounds in one place.**
+**The 2026-11-30, 2026-12-01, and 2026-12-03 release rounds in one place.**
 
 - **The 0.10.x line is closed by the fold.** D1 `cloud`, D7 `yes`, and D2's
   direction opened it, and its only patch was **0.10.0 — cloud analysis +
@@ -489,8 +580,9 @@ The 0.10.0 patch's own B/C and D10/D11 exclusions are recorded in
   unchanged and closed at `v0.9.1` for function, plus the 0.9.2 maintenance tag.
 - **The 1.0.x cutover line is open, and `v0.11.0` (23rd), the install-ready
   `v0.11.1` (24th), the install-ready follow-up `v0.11.2` (25th), the
-  panel-entry completion `v0.12.0` (26th), the quick-look `v0.13.0` (27th), and
-  the native-video `v0.14.0` (28th) are cut.**
+  panel-entry completion `v0.12.0` (26th), the quick-look `v0.13.0` (27th), the
+  native-video `v0.14.0` (28th), and the direct-analysis-endpoint `v0.15.0`
+  (29th) are cut.**
   **D10
   is answered** by the owner's 2026-11-30 replacement goal, so `v0.11.0` carries
   the `source: owned` auto-selection + first-run/source surfaces (with the folded
@@ -499,41 +591,49 @@ The 0.10.0 patch's own B/C and D10/D11 exclusions are recorded in
   the migration tooling**, **`v0.12.0` adds the four panel entries** (goal
   setting, the Settings view, card review/edit, storage), **`v0.13.0` adds the
   read-only card Quick look**, **`v0.14.0` adds the plugin's own local-only
-  screen recording**, **the owner's real
-  week on `v0.14.0`** produces the record, and
+  screen recording**, **`v0.15.0` adds the direct OpenAI-compatible analysis
+  endpoint** (presets, the `analysis.endpoint` block, the key in the host
+  credential seam, test-before-save, the host fallback; text-only), **the owner's
+  real week on `v0.15.0`** produces the record, and
   **1.0.0** is the
-  replacement release after that week's PASS (the 29th tag; 30th if a blocking
-  finding forces `v0.14.1` = 29th)
+  replacement release after that week's PASS (the 30th tag; 31st if a blocking
+  finding forces `v0.15.1` = 30th)
   ([`PATCH_PLAN_1.0.md`](PATCH_PLAN_1.0.md), [`ROADMAP.md`](ROADMAP.md)
   §1.0.x). The flip now ships in a tagged tree, and it is
   **not yet validated by a real week**; the privacy defaults still do not move
   (capture opt-in, consent `none`).
-- **`v0.14.0` is the install-and-replace installable version.** It is the tag
+- **`v0.15.0` is the install-and-replace installable version.** It is the tag
   to install for the validation week: the fixed two-step first-run walkthrough,
   the permission-aware card and its **Open System Settings** deep link, the
   one-click explicit migration off the Dayflow app with its read-only smoke
   check, the four panel entries (goal setting, the Settings view, card
-  review/edit, and storage management), the read-only card **Quick look**, and
-  the plugin's **own native screen recording** (ScreenCaptureKit/AVAssetWriter
+  review/edit, and storage management), the read-only card **Quick look**, the
+  plugin's **own native screen recording** (ScreenCaptureKit/AVAssetWriter
   segments, a Swift-side privacy gate, video retention and cleanup, a
-  native-first quick look), **28** unique routes / **29** method entries (13
-  `GET` + 16 `POST`), **853/853** tests, text-only (the recording is local-only
-  and never analysed), and capture/consent still off until the user clicks.
+  native-first quick look), and the **direct OpenAI-compatible analysis
+  endpoint** (supplier/reseller presets, the `analysis.endpoint` block, the API
+  key in the host credential store, test-before-save, the explicit host
+  fallback), **29** unique routes / **31** method entries (14 `GET` + 17
+  `POST`), **938/938** tests, text-only (the recording is local-only and never
+  analysed; the endpoint changes the text destination, not the payload), and
+  capture/consent still off until the user clicks.
   `v1.0.0` inherits it with no functional diff beyond the version bump. The
-  `v0.13.0` tag keeps its own **799/799** / **28**-path / **29**-entry record,
+  `v0.14.0` tag keeps its own **853/853** / **28**-path / **29**-entry record,
+  the `v0.13.0` tag its **799/799** / **28**-path / **29**-entry record,
   the `v0.12.0` tag its **757/757** / **26**-path / **27**-entry record,
   the `v0.11.2` tag its **635/635** / 21-route record, and `v0.11.1` its
   **631/631** / 21-route record.
 - **D11 still holds its safe default and its own patch.** The analysis contract
   stays text-only with no attachment peer, and the image line waits on D11;
-  **0.14.0's video is local-only and never analysed**, so it does not reopen
+  **0.14.0's video is local-only and never analysed**, and **0.15.0's endpoint
+  and key are a destination and a credential, not a payload** — neither reopens
   D11, and that open question does not keep 1.0.0 or the replacement unplanned.
-- **Version/trajectory:** the trail is **28 tags / 28 GitHub Releases** after
-  the `v0.14.0` cut (`v0.14.0` Latest; `v0.13.0` the previous tag; `v0.12.0`,
-  `v0.11.2`, `v0.11.1`, and `v0.11.0` before it; 22 before the round), the
-  tagged tree measures **853/853** tests / **28** unique paths / **29** method
+- **Version/trajectory:** the trail is **29 tags / 29 GitHub Releases** after
+  the `v0.15.0` cut (`v0.15.0` Latest; `v0.14.0` the previous tag; `v0.13.0`,
+  `v0.12.0`, `v0.11.2`, `v0.11.1`, and `v0.11.0` before it), the
+  tagged tree measures **938/938** tests / **29** unique paths / **31** method
   entries / schema **v10**, and the remaining release step is the **real week on
-  `v0.14.0`** — no further decision is required for it.
+  `v0.15.0`** — no further decision is required for it.
 - **npm publication is authorised but not performed.** The registry still answers
   404 and this machine is not logged in; publishing waits for the npm login/token
   and the owner's explicit version confirmation, and it will not create or move a
@@ -541,5 +641,6 @@ The 0.10.0 patch's own B/C and D10/D11 exclusions are recorded in
 - **Nothing is deleted or abandoned.** The shipped scope stays as it is — the
   readable journal, briefs, review queue, panel views, native capture, and
   text-only analysis on the safe defaults — the cutover line replaces the app's
-  journal after its real week, and D11 (plus D2's B/C forms) are what the later
-  lines still wait on.
+  journal after its real week, and D11 (plus D2's B form) are what the later
+  lines still wait on; D2's C form shipped in `v0.15.0` as the optional direct
+  endpoint.
