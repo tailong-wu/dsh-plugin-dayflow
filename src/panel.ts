@@ -17,6 +17,12 @@ import type {} from '@deepseek-ai/dsh-client-connection';
 
 import { compactArgs, dayArgument, readDatabase } from './tools/shared.js';
 import { deleteOwnedActivity, readActivityField, updateOwnedActivity } from './activities.js';
+import {
+  ENDPOINT_LOCAL_CONSENT_TEST_TEXT,
+  isLocalEndpointUrl,
+  normalizeAnalysisEndpointBaseUrl,
+} from './analyse/endpoint.js';
+import type { AnalysisAnalyserFallbackReason, ResolvedAnalysisEndpoint } from './analyse/endpoint.js';
 import { buildAnalysisStatus } from './analyse/status.js';
 import type { AnalysisStatusPayload } from './analyse/status.js';
 import { readPanelCloses } from './automation/read.js';
@@ -51,6 +57,7 @@ import { DayflowError, isDayflowError } from './errors.js';
 import { defaultFramesDirectory, defaultRecordingsDirectory, defaultVideosDirectory } from './paths.js';
 import {
   PANEL_ACTIVITIES_PATH,
+  PANEL_ANALYSIS_ENDPOINT_PATH,
   PANEL_ANALYSIS_SETUP_PATH,
   PANEL_ANALYSIS_STATUS_PATH,
   PANEL_AUTOMATION_STATUS_PATH,
@@ -85,6 +92,10 @@ import {
 import type {
   PanelActivityDeleteResponse,
   PanelActivityUpdateResponse,
+  PanelAnalysisEndpointInfo,
+  PanelAnalysisEndpointSaveResponse,
+  PanelAnalysisEndpointTestResult,
+  PanelAnalysisEndpointView,
   PanelAnalysisSetupConsent,
   PanelAnalysisSetupRequest,
   PanelAnalysisSetupResponse,
@@ -1035,6 +1046,25 @@ export interface PanelRouteOptions {
    */
   settings?: PanelSettingsBridge;
   /**
+   * The direct analysis endpoint's bridge: read the endpoint and its
+   * credential's facts, test a candidate endpoint, and persist the endpoint
+   * and the API key. Only the composition may reach the host's credential
+   * service and config editor, so it injects this; the route itself validates
+   * the body and never touches the profile file or the credential store.
+   * Without it the GET route still answers from the resolved configuration
+   * (with the credential reported unconfigured), and a POST answers a
+   * `bridge_error` with 503 instead of pretending the endpoint was saved.
+   */
+  analysisEndpoint?: PanelAnalysisEndpointBridge;
+  /**
+   * Why the composition did not use a configured endpoint, when it fell back
+   * to the host provider (0.15): `no-credentials` or the defensive
+   * `local-consent-requires-localhost`. Injected by the composition, which is
+   * the only layer that made the analyser choice; the status line uses it so a
+   * configured endpoint never disappears silently.
+   */
+  analysisEndpointFallback?: () => AnalysisAnalyserFallbackReason | undefined;
+  /**
    * Overrides the two media roots the card quick look reads. The defaults are
    * the Dayflow app's recordings directory and the plugin's own frames
    * directory; tests inject a temporary tree so they never read the real Mac's
@@ -1217,17 +1247,39 @@ async function buildPanelAnalysisStatus(
   options: PanelRouteOptions,
 ): Promise<PanelAnalysisStatus> {
   if (options.analysisStatus !== undefined) {
-    return { analysis: await options.analysisStatus() };
+    return withEndpointFallback({ analysis: await options.analysisStatus() }, options);
   }
   const worker = options.analysisWorker?.();
-  return {
-    analysis: await buildAnalysisStatus({
-      journalPath: runtime.config.journalPath,
-      config: runtime.config,
-      paused: panelCapturePaused(runtime),
-      ...(worker === undefined ? {} : { worker }),
-    }),
-  };
+  return withEndpointFallback(
+    {
+      analysis: await buildAnalysisStatus({
+        journalPath: runtime.config.journalPath,
+        config: runtime.config,
+        paused: panelCapturePaused(runtime),
+        ...(worker === undefined ? {} : { worker }),
+      }),
+    },
+    options,
+  );
+}
+
+/**
+ * Record why a configured direct endpoint is not in use on the status summary.
+ *
+ * The status builder reads the configuration, not the composition's analyser
+ * choice, so the composition injects the fallback reason and this decorator
+ * marks the model summary `source: 'host'` with that reason. A legacy profile
+ * (no endpoint, no reason) is untouched, and an injected builder that already
+ * reports a model keeps it.
+ */
+function withEndpointFallback(status: PanelAnalysisStatus, options: PanelRouteOptions): PanelAnalysisStatus {
+  const reason = options.analysisEndpointFallback?.();
+  if (reason === undefined) return status;
+  const model = status.analysis.model;
+  if (model === undefined) return status;
+  model.source = 'host';
+  model.endpointFallback = reason;
+  return status;
 }
 
 /**
@@ -1268,6 +1320,210 @@ async function buildPanelAutomation(runtime: ToolRuntime, options: PanelRouteOpt
       ? buildPanelAutomationStatus(runtime)
       : await options.automationStatus();
   return { automation };
+}
+
+/**
+ * The failure text when this profile cannot test or save the direct analysis
+ * endpoint: the route without a composition bridge and the bridge without the
+ * credential service, config editor, or loader entry both report it.
+ */
+export const ANALYSIS_ENDPOINT_UNAVAILABLE_TEXT =
+  'This profile cannot store the analysis endpoint or its API key; the host credential service or config editor is unavailable. Edit analysis.endpoint in the profile patch and set DAYFLOW_ANALYSIS_API_KEY instead.';
+
+/**
+ * One endpoint save the route hands to the composition.
+ *
+ * `endpoint` is tri-state on purpose: an object persists the complete endpoint,
+ * `null` removes the block (back to the profile's provider/model pair), and
+ * `undefined` leaves the profile alone because only the credential changed.
+ */
+export interface PanelAnalysisEndpointSaveInput {
+  endpoint?: ResolvedAnalysisEndpoint | null;
+  /** The key to store; omitted when the body sent none or cleared it. */
+  apiKey?: string;
+  /** Remove the stored key instead of writing one. */
+  clearKey?: boolean;
+}
+
+/**
+ * The composition's direct-endpoint bridge, injected into the panel routes.
+ *
+ * `read` projects the resolved endpoint and describes the credential without
+ * returning its value, `writable` answers whether this profile can persist
+ * either half (the credential service owns a write and the config editor owns
+ * the endpoint block), `test` sends the minimal connection check against a
+ * candidate URL/model/key, and `save` writes the credential and the profile
+ * block. The route validates first, so a bad body never reaches any of them.
+ */
+export interface PanelAnalysisEndpointBridge {
+  read: () => Promise<PanelAnalysisEndpointView> | PanelAnalysisEndpointView;
+  writable: () => boolean;
+  test: (input: {
+    baseUrl: string;
+    model: string;
+    /** The new key to probe; omitted probes the stored key resolved by the host. */
+    apiKey?: string;
+  }) => Promise<PanelAnalysisEndpointTestResult>;
+  save: (input: PanelAnalysisEndpointSaveInput) => Promise<void>;
+}
+
+/** The endpoint view built from the resolved configuration when no bridge is injected. */
+function panelEndpointView(runtime: ToolRuntime): PanelAnalysisEndpointView {
+  const endpoint = runtime.config.analysis.endpoint;
+  const endpointInfo = endpoint === undefined ? null : endpointInfoOf(endpoint);
+  return { endpoint: endpointInfo, credential: { configured: false, writable: false } };
+}
+
+/** Project one resolved endpoint into the wire shape. */
+function endpointInfoOf(endpoint: ResolvedAnalysisEndpoint): PanelAnalysisEndpointInfo {
+  return {
+    baseUrl: endpoint.baseUrl,
+    model: endpoint.model,
+    ...(endpoint.label === undefined ? {} : { label: endpoint.label }),
+  };
+}
+
+/** The body keys the direct-endpoint POST accepts; anything else is a caller bug. */
+const ANALYSIS_ENDPOINT_BODY_KEYS: ReadonlySet<string> = new Set([
+  'baseUrl',
+  'model',
+  'label',
+  'apiKey',
+  'clearKey',
+]);
+
+/** Reject an endpoint-save body with the route's `invalid_input` code. */
+function invalidEndpointBody(message: string): never {
+  throw new DayflowError(message, 'invalid_input');
+}
+
+/** Read one optional string field of the endpoint body. */
+function endpointBodyText(body: Record<string, unknown>, key: string): string | undefined {
+  if (!Object.prototype.hasOwnProperty.call(body, key)) return undefined;
+  const value = body[key];
+  if (typeof value !== 'string') {
+    invalidEndpointBody(`The endpoint field "${key}" must be a string. Nothing was saved.`);
+  }
+  return value.trim();
+}
+
+/** Read one optional boolean field of the endpoint body. */
+function endpointBodyBoolean(body: Record<string, unknown>, key: string): boolean | undefined {
+  if (!Object.prototype.hasOwnProperty.call(body, key)) return undefined;
+  const value = body[key];
+  if (typeof value !== 'boolean') {
+    invalidEndpointBody(`The endpoint field "${key}" must be a boolean. Nothing was saved.`);
+  }
+  return value;
+}
+
+/** What one validated endpoint-save body asks for. */
+interface ParsedEndpointSave {
+  /** The endpoint to persist: object, `null` to clear, `undefined` to keep. */
+  endpoint?: ResolvedAnalysisEndpoint | null;
+  /** The new key, when the body carried one. */
+  apiKey?: string;
+  clearKey: boolean;
+  /** The endpoint a test should probe, when there is one. */
+  testEndpoint?: ResolvedAnalysisEndpoint;
+}
+
+/**
+ * Validate one direct-endpoint POST body against the currently resolved endpoint.
+ *
+ * The merge rule keeps a form save simple and unambiguous: `baseUrl` and
+ * `model` are sent together — both non-empty persists the endpoint, both blank
+ * clears it, and naming only one is rejected because a half-written endpoint
+ * cannot be called. `label` changes the display name (blank removes it), a
+ * non-empty `apiKey` is stored and tested, `clearKey` removes the stored key,
+ * and the save always probes the effective key (there is no skip). At least one real change is
+ * required, so a POST with nothing to do is a caller mistake, not a silent
+ * no-op.
+ */
+function parseAnalysisEndpointSaveBody(
+  body: Record<string, unknown>,
+  current: ResolvedAnalysisEndpoint | undefined,
+): ParsedEndpointSave {
+  for (const key of Object.keys(body)) {
+    if (!ANALYSIS_ENDPOINT_BODY_KEYS.has(key)) {
+      invalidEndpointBody(`Unknown analysis endpoint field ${JSON.stringify(key)}. Nothing was saved.`);
+    }
+  }
+
+  const baseUrl = endpointBodyText(body, 'baseUrl');
+  const model = endpointBodyText(body, 'model');
+  const label = endpointBodyText(body, 'label');
+  const apiKeyText = endpointBodyText(body, 'apiKey');
+  const clearKey = endpointBodyBoolean(body, 'clearKey') ?? false;
+
+  const apiKey = apiKeyText === undefined || apiKeyText === '' ? undefined : apiKeyText;
+  if (apiKey !== undefined && clearKey) {
+    invalidEndpointBody('Send either a new API key or "clearKey", not both. Nothing was saved.');
+  }
+
+  const hasBaseUrl = baseUrl !== undefined;
+  const hasModel = model !== undefined;
+  if (hasBaseUrl !== hasModel) {
+    invalidEndpointBody(
+      'Send baseUrl and model together; send both blank to clear the endpoint and fall back to the provider/model pair.',
+    );
+  }
+
+  let endpoint: ResolvedAnalysisEndpoint | null | undefined;
+  if (hasBaseUrl && hasModel) {
+    const base = baseUrl ?? '';
+    const wantedModel = model ?? '';
+    if (base === '' && wantedModel === '') {
+      // Both blank is the explicit clear: remove analysis.endpoint so the
+      // profile's provider/model pair (or named list) is the call path again.
+      endpoint = null;
+    } else if (base === '' || wantedModel === '') {
+      invalidEndpointBody(
+        'A direct endpoint needs both a base URL and a model; send both blank to clear the endpoint.',
+      );
+    } else {
+      const normalizedBase = normalizeAnalysisEndpointBaseUrl(base);
+      // A preset label describes the target it came from: keep the current
+      // label only while the target is unchanged, so switching URLs without
+      // sending a label never leaves a stale preset name behind.
+      const sameTarget =
+        current !== undefined && current.baseUrl === normalizedBase && current.model === wantedModel;
+      const chosenLabel =
+        label === undefined ? (sameTarget ? current?.label : undefined) : label === '' ? undefined : label;
+      if (chosenLabel !== undefined && chosenLabel.length > 80) {
+        invalidEndpointBody(`The endpoint label must be at most 80 characters (received ${String(chosenLabel.length)}).`);
+      }
+      endpoint = {
+        baseUrl: normalizedBase,
+        model: wantedModel,
+        ...(chosenLabel === undefined ? {} : { label: chosenLabel }),
+      };
+    }
+  } else if (label !== undefined) {
+    // A label-only save renames the endpoint the profile already has.
+    if (current === undefined) {
+      invalidEndpointBody('A label needs a saved endpoint; send baseUrl and model with it.');
+    }
+    const chosenLabel = label === '' ? undefined : label;
+    if (chosenLabel !== undefined && chosenLabel.length > 80) {
+      invalidEndpointBody(`The endpoint label must be at most 80 characters (received ${String(chosenLabel.length)}).`);
+    }
+    endpoint = { baseUrl: current.baseUrl, model: current.model, ...(chosenLabel === undefined ? {} : { label: chosenLabel }) };
+  }
+
+  const effectiveEndpoint = endpoint === undefined ? current : endpoint ?? undefined;
+  if (apiKey !== undefined && effectiveEndpoint === undefined) {
+    invalidEndpointBody('Save the endpoint base URL and model before its API key. Nothing was saved.');
+  }
+  if (endpoint === undefined && apiKey === undefined && !clearKey && label === undefined) {
+    invalidEndpointBody('The request changes nothing: send an endpoint, a label, an API key, or clearKey.');
+  }
+  return {
+    ...(endpoint === undefined ? {} : { endpoint }),
+    ...(apiKey === undefined ? {} : { apiKey }),
+    clearKey,
+    ...(effectiveEndpoint === undefined ? {} : { testEndpoint: effectiveEndpoint }),
+  };
 }
 
 /**
@@ -1527,6 +1783,97 @@ export function registerPanelRoutes(ctx: Context, runtime: ToolRuntime, options:
             restart: true,
           } satisfies PanelAnalysisSetupResponse);
         } catch (error) {
+          return failureResponse(error);
+        }
+      },
+    });
+    // The direct analysis endpoint (0.15): the supply/reseller preset path. GET
+    // serves the resolved endpoint and its credential's facts — never the key.
+    // POST validates the body, tests a candidate key against the endpoint before
+    // writing anything, then hands the endpoint and the key to the composition,
+    // which owns the credential store and the single config-editor write. A
+    // profile without that bridge answers 503 instead of pretending to save.
+    connection.fetch.register({
+      path: PANEL_ANALYSIS_ENDPOINT_PATH,
+      methods: ['GET', 'POST'],
+      requestBody: 'buffered',
+      fetch: async (request) => {
+        try {
+          const bridge = options.analysisEndpoint;
+          if (request.method === 'GET') {
+            const view = bridge === undefined ? panelEndpointView(runtime) : await bridge.read();
+            return jsonResponse(view satisfies PanelAnalysisEndpointView);
+          }
+
+          if (bridge === undefined || !bridge.writable()) {
+            throw new DayflowError(ANALYSIS_ENDPOINT_UNAVAILABLE_TEXT, 'bridge_error');
+          }
+          const body = await readJsonBody(request);
+          const parsed = parseAnalysisEndpointSaveBody(body, runtime.config.analysis.endpoint);
+          const view = await bridge.read();
+          const candidate = parsed.testEndpoint;
+          const savesEndpoint = parsed.endpoint === null || parsed.endpoint !== undefined;
+          // A read-only credential provider ("writable: false") is refused
+          // before the probe, so no call is spent on a save that cannot land.
+          if ((parsed.apiKey !== undefined || parsed.clearKey) && view.credential.writable === false) {
+            throw new DayflowError(ANALYSIS_ENDPOINT_UNAVAILABLE_TEXT, 'bridge_error');
+          }
+          // A remote endpoint can never satisfy a local consent; refuse it here
+          // as well as at profile load, so a save does not leave the plugin
+          // unable to restart. Clearing the endpoint is always allowed.
+          if (savesEndpoint && candidate !== undefined && runtime.config.analysis.consent === 'local') {
+            if (!isLocalEndpointUrl(candidate.baseUrl)) {
+              throw new DayflowError(ENDPOINT_LOCAL_CONSENT_TEST_TEXT, 'invalid_input');
+            }
+          }
+          // Test before save, unconditionally: a bad key/model/path must not
+          // reach the profile or the credential store. Every save that persists
+          // an endpoint or a key is probed with the effective key — the body's
+          // new key, or the stored key resolved server-side when the body sent
+          // none (never echoed, never prefetched into the form). There is no
+          // skip flag; a profile with neither key cannot save an endpoint (the
+          // clear and clear-key actions are exempt because they persist no call
+          // target).
+          const persistsCallTarget = parsed.apiKey !== undefined || savesEndpoint;
+          if (persistsCallTarget && candidate !== undefined) {
+            if (parsed.apiKey === undefined && !view.credential.configured) {
+              throw new DayflowError(
+                'A connection test needs an API key: send the key with the endpoint and it will be stored after the test passes.',
+                'invalid_input',
+              );
+            }
+            const tested = await bridge.test({
+              baseUrl: candidate.baseUrl,
+              model: candidate.model,
+              ...(parsed.apiKey === undefined ? {} : { apiKey: parsed.apiKey }),
+            });
+            if (!tested.ok) {
+              throw new DayflowError(
+                `Connection test failed: ${tested.error === undefined || tested.error === '' ? 'the endpoint did not answer as a chat completion' : tested.error}`,
+                'invalid_input',
+              );
+            }
+          }
+          await bridge.save({
+            ...(parsed.endpoint === undefined ? {} : { endpoint: parsed.endpoint }),
+            ...(parsed.apiKey === undefined ? {} : { apiKey: parsed.apiKey }),
+            ...(parsed.clearKey ? { clearKey: true } : {}),
+          });
+          // The answer is the state the save left behind: the endpoint part is
+          // what was just persisted (the runtime config only re-reads after the
+          // plugin restarts), and the credential part is a fresh describe().
+          const after = await bridge.read();
+          const savedEndpoint =
+            parsed.endpoint === undefined ? after.endpoint : parsed.endpoint === null ? null : endpointInfoOf(parsed.endpoint);
+          return jsonResponse({
+            saved: true,
+            endpoint: savedEndpoint,
+            credential: after.credential,
+          } satisfies PanelAnalysisEndpointSaveResponse);
+        } catch (error) {
+          if (error instanceof DayflowError && error.code === 'bridge_error') {
+            return jsonResponse({ error: error.message } satisfies PanelError, 503);
+          }
           return failureResponse(error);
         }
       },

@@ -416,3 +416,86 @@ test('the videos directory sits beside the journal, like the frames directory', 
   // The journal directory, not the journal file, is the parent.
   assert.equal(defaultVideosDirectory('/data/dayflow/journal.sqlite'), '/data/dayflow/videos');
 });
+
+// ---------------------------------------------------------------------------
+// The direct analysis endpoint (0.15)
+// ---------------------------------------------------------------------------
+
+test('analysis.endpoint resolves only when both fields are written', () => {
+  const resolved = resolveConfig({
+    analysis: {
+      consent: 'cloud',
+      endpoint: { baseUrl: ' https://api.deepseek.com/ ', model: ' deepseek-flash ', label: ' DeepSeek ' },
+    },
+  });
+  assert.deepEqual(resolved.analysis.endpoint, {
+    baseUrl: 'https://api.deepseek.com',
+    model: 'deepseek-flash',
+    label: 'DeepSeek',
+  });
+
+  // A half-written endpoint changes nothing: the legacy pair stays the call path.
+  const partial = resolveConfig({
+    analysis: { endpoint: { baseUrl: 'https://api.deepseek.com' } },
+  });
+  assert.equal('endpoint' in partial.analysis, false, 'an incomplete endpoint adds no resolved key');
+});
+
+test('the endpoint block is validated by the loader and the resolver', () => {
+  for (const value of [
+    { baseUrl: 'file:///etc/passwd', model: 'm' },
+    { baseUrl: 'https://user:pass@api.deepseek.com', model: 'm' },
+    { baseUrl: 'https://api.deepseek.com', model: 'm', label: 'x'.repeat(81) },
+    { baseUrl: 'https://api.deepseek.com', model: 'm', extra: true },
+  ]) {
+    assert.throws(
+      () => resolveConfig(invalidConfig({ analysis: { endpoint: value } })),
+      isInvalidInput,
+      JSON.stringify(value),
+    );
+  }
+  assert.throws(
+    () => resolveConfig(invalidConfig({ analysis: { endpoint: 'https://api.deepseek.com' } })),
+    invalidInput(/must be an object/),
+  );
+});
+
+test('a local consent refuses a remote endpoint and accepts a loopback one', () => {
+  assert.throws(
+    () =>
+      resolveConfig(
+        invalidConfig({
+          analysis: { consent: 'local', endpoint: { baseUrl: 'https://api.deepseek.com', model: 'm' } },
+        }),
+      ),
+    invalidInput(/consent is "local"/),
+  );
+  const local = resolveConfig({
+    analysis: { consent: 'local', endpoint: { baseUrl: 'http://localhost:11434/v1', model: 'qwen3:8b' } },
+  });
+  assert.equal(local.analysis.endpoint?.baseUrl, 'http://localhost:11434/v1');
+});
+
+test('the endpoint does not disturb the named-model list or the legacy pair', () => {
+  const legacy = resolveConfig({
+    analysis: {
+      provider: 'deepseek',
+      model: 'deepseek-chat',
+      endpoint: { baseUrl: 'http://localhost:11434/v1', model: 'qwen3:8b' },
+    },
+  });
+  assert.equal(legacy.analysis.provider, 'deepseek');
+  assert.equal(legacy.analysis.model, 'deepseek-chat');
+  assert.equal(legacy.analysis.endpoint?.model, 'qwen3:8b');
+
+  const named = resolveConfig({
+    analysis: {
+      models: [model({ id: 'flash', provider: 'deepseek', model: 'deepseek-chat' })],
+      model: 'flash',
+      endpoint: { baseUrl: 'http://127.0.0.1:11434/v1', model: 'qwen3:8b' },
+    },
+  });
+  assert.equal(named.analysis.provider, 'deepseek');
+  assert.equal(named.analysis.model, 'deepseek-chat');
+  assert.equal(named.analysis.endpoint?.model, 'qwen3:8b');
+});

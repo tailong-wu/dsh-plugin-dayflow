@@ -215,3 +215,64 @@ test('local consent checks the active named provider against the allowlist', () 
     'consent:provider-not-local',
   );
 });
+
+// ---------------------------------------------------------------------------
+// The direct analysis endpoint (0.15)
+// ---------------------------------------------------------------------------
+
+test('a complete endpoint stands in for the provider/model pair and rides along', () => {
+  const decision = decide({
+    analysis: {
+      provider: '',
+      model: '',
+      endpoint: { baseUrl: 'https://api.deepseek.com', model: ' deepseek-flash ', label: 'DeepSeek' },
+    },
+  });
+  assert.equal(decision.allowed, true);
+  if (decision.allowed) {
+    assert.equal(decision.provider, 'direct-endpoint');
+    assert.equal(decision.model, 'deepseek-flash');
+    assert.deepEqual(decision.endpoint, {
+      baseUrl: 'https://api.deepseek.com',
+      model: 'deepseek-flash',
+      label: 'DeepSeek',
+    });
+  }
+});
+
+test('an endpoint never bypasses the consent value or the switch order', () => {
+  const endpoint = { baseUrl: 'https://api.deepseek.com', model: 'deepseek-flash' };
+  expectBlocked(decide({ analysis: { consent: 'none', provider: '', model: '', endpoint } }), 'consent:none');
+  expectBlocked(
+    decide({ analysis: { enabled: false, endpoint }, capture: { enabled: false } }),
+    'analysis-disabled',
+  );
+  expectBlocked(decide({ analysis: { endpoint }, capture: { enabled: false } }), 'capture-disabled');
+  expectBlocked(decide({ analysis: { endpoint }, paused: true }), 'paused');
+});
+
+test('a local consent only accepts a loopback endpoint', () => {
+  expectBlocked(
+    decide({
+      analysis: { consent: 'local', provider: '', model: '', endpoint: { baseUrl: 'https://api.deepseek.com', model: 'm' } },
+    }),
+    'consent:endpoint-not-local',
+  );
+
+  const local = decide({
+    analysis: {
+      consent: 'local',
+      provider: '',
+      model: '',
+      localProviders: [],
+      endpoint: { baseUrl: 'http://127.0.0.1:11434/v1', model: 'qwen3:8b' },
+    },
+  });
+  assert.equal(local.allowed, true);
+  if (local.allowed) assert.equal(local.model, 'qwen3:8b');
+});
+
+test('an absent endpoint keeps the legacy provider/model blocks unchanged', () => {
+  expectBlocked(decide({ analysis: { provider: '', model: '', endpoint: undefined } }), 'provider-unset');
+  expectBlocked(decide({ analysis: { provider: 'openai', model: '', endpoint: null } }), 'model-unset');
+});

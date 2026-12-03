@@ -8,6 +8,7 @@
 
 import {
   PANEL_ACTIVITIES_PATH,
+  PANEL_ANALYSIS_ENDPOINT_PATH,
   PANEL_ANALYSIS_SETUP_PATH,
   PANEL_ANALYSIS_STATUS_PATH,
   PANEL_AUTOMATION_STATUS_PATH,
@@ -39,6 +40,11 @@ import type {
   PanelActivityDeleteResponse,
   PanelActivityUpdateRequest,
   PanelActivityUpdateResponse,
+  PanelAnalysisEndpointCredential,
+  PanelAnalysisEndpointInfo,
+  PanelAnalysisEndpointSaveRequest,
+  PanelAnalysisEndpointSaveResponse,
+  PanelAnalysisEndpointView,
   PanelAnalysisSetupConsent,
   PanelAnalysisSetupResponse,
   PanelAnalysisStatus,
@@ -615,6 +621,81 @@ export async function setupAnalysis(
   signal?: AbortSignal,
 ): Promise<PanelAnalysisSetupResponse> {
   return postJson<PanelAnalysisSetupResponse>(PANEL_ANALYSIS_SETUP_PATH, input, signal);
+}
+
+/**
+ * The direct analysis endpoint's wire shapes, as the contract module names them.
+ *
+ * 0.15 adds one optional `analysis.endpoint` block to the profile — a base URL,
+ * a model id, and an optional label — plus one API key under the host's
+ * credential seam; the settings snapshot carries the endpoint as a plain summary
+ * and the key never rides in it. These aliases keep the client's imports free of
+ * the host-side endpoint module, which no browser bundle may pull in.
+ */
+export type AnalysisEndpointInfo = PanelAnalysisEndpointInfo;
+
+/** The credential facts the endpoint read may show; never the key itself. */
+export type AnalysisEndpointCredential = PanelAnalysisEndpointCredential;
+
+/** Answer to an endpoint read: the endpoint or `null`, plus its credential's facts. */
+export type AnalysisEndpointView = PanelAnalysisEndpointView;
+
+/**
+ * The body one endpoint write sends.
+ *
+ * The contract's request minus its stale `test` flag: the endpoint route probes
+ * on every save and refuses an unknown body field, so the client can never ask
+ * it to skip the probe.
+ */
+export type AnalysisEndpointSaveBody = Omit<PanelAnalysisEndpointSaveRequest, 'test'>;
+
+/** Answer to a successful endpoint write: the state the save left behind. */
+export type AnalysisEndpointSaveResponse = PanelAnalysisEndpointSaveResponse;
+
+/**
+ * Read the direct analysis endpoint and its API-key credential's facts.
+ *
+ * `endpoint: null` means no complete endpoint is configured and analysis falls
+ * back to the profile's provider/model pair. The answer never carries the key —
+ * only `configured`, the provider's `masked` preview, `writable`, and `source` —
+ * so it is safe to render beside an editable form.
+ *
+ * The read is the card's authority: it re-reads after every save instead of
+ * polling the pre-restart instance, and the view stays usable while the settings
+ * snapshot's endpoint summary may lag by one restart.
+ * @param signal - caller cancellation.
+ * @returns the endpoint, or `null`, and its credential's facts.
+ */
+export async function fetchAnalysisEndpoint(signal?: AbortSignal): Promise<AnalysisEndpointView> {
+  const response = await fetch(PANEL_ANALYSIS_ENDPOINT_PATH, {
+    credentials: 'same-origin',
+    headers: { accept: 'application/json' },
+    ...(signal === undefined ? {} : { signal }),
+  });
+  if (!response.ok) throw new Error(await readError(response));
+  return (await response.json()) as AnalysisEndpointView;
+}
+
+/**
+ * Test and save the direct analysis endpoint in one write.
+ *
+ * The host validates the body, probes the endpoint with the effective key — the
+ * body's new one, or the stored one when the body sends none — and persists only
+ * after the probe passes; a failed probe answers 400 and writes nothing, and the
+ * answer's message is already redacted and safe to show. Both endpoint fields
+ * blank removes the block (back to the host default), a non-empty `apiKey` is
+ * stored after its probe, `label` renames the endpoint, and `clearKey: true`
+ * removes only the stored key. There is no skip-test flag. A saved write
+ * restarts the plugin, so the panel is reloaded before the endpoint is in use.
+ * @param input - the endpoint, label, or key change.
+ * @param signal - caller cancellation.
+ * @returns the endpoint view the save left behind.
+ */
+export async function saveAnalysisEndpoint(
+  input: AnalysisEndpointSaveBody,
+  signal?: AbortSignal,
+): Promise<AnalysisEndpointSaveResponse> {
+  return postJson<AnalysisEndpointSaveResponse>(PANEL_ANALYSIS_ENDPOINT_PATH, input, signal);
 }
 
 /**

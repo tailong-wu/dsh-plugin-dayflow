@@ -20,6 +20,7 @@ import { join } from 'node:path';
 
 import {
   PANEL_ACTIVITIES_PATH,
+  PANEL_ANALYSIS_ENDPOINT_PATH,
   PANEL_ANALYSIS_SETUP_PATH,
   PANEL_ANALYSIS_STATUS_PATH,
   PANEL_AUTOMATION_STATUS_PATH,
@@ -112,6 +113,7 @@ interface PanelRouteOptions {
   analysisStatus?: () => PanelAnalysisStatus['analysis'] | Promise<PanelAnalysisStatus['analysis']>;
   analysisWorker?: () => { running: boolean };
   automationStatus?: () => PanelAutomationStatus | Promise<PanelAutomationStatus>;
+  analysisEndpointFallback?: () => 'no-credentials' | 'local-consent-requires-localhost' | undefined;
 }
 
 /** A cordis-shaped host whose only connection member is the Fetch registry. */
@@ -616,17 +618,19 @@ test('the insights route coexists with the other panel routes and answers JSON',
   const runtime = makeRuntime('/nonexistent/dayflow/chunks.sqlite', { journalPath });
   const routes = fakeHost(runtime);
 
-  // The twenty-nine method entries over twenty-eight unique paths share the
-  // registry without replacing each other: thirteen reads and sixteen writes.
+  // The thirty-one method entries over twenty-nine unique paths share the
+  // registry without replacing each other: fourteen reads and seventeen writes.
   // The writes back the inline add rows, the post-add history scan/link pair,
   // the native capture enable and pause routes, the first-run analysis setup,
   // the existing-Dayflow migration, the interactive-insights writes (review
   // decision, attach, detach), the native day-goal set, the native card
   // update/delete, and the confirmed frame cleanup. The reads gain the card
   // quick-look read and the media byte route it points at, beside the lazy
-  // frame-storage read. The Settings route is the one path that owns both
-  // methods: its GET serves the resolved configuration and its POST saves one
-  // partial patch.
+  // frame-storage read, and the direct analysis endpoint read. Two paths own
+  // both methods: the Settings route (its GET serves the resolved configuration
+  // and its POST saves one partial patch) and the analysis-endpoint route (its
+  // GET serves the endpoint and masked credential, its POST tests and saves
+  // them).
   const readPaths = [
     PANEL_DAY_PATH,
     PANEL_MONTH_PATH,
@@ -658,7 +662,7 @@ test('the insights route coexists with the other panel routes and answers JSON',
     PANEL_ACTIVITIES_PATH,
     PANEL_STORAGE_PRUNE_PATH,
   ];
-  const readWritePaths = [PANEL_SETTINGS_PATH];
+  const readWritePaths = [PANEL_SETTINGS_PATH, PANEL_ANALYSIS_ENDPOINT_PATH];
   assert.deepEqual([...routes.keys()].sort(), [...readPaths, ...writePaths, ...readWritePaths].sort());
   for (const path of readPaths) {
     const route = routes.get(path);
@@ -2008,4 +2012,56 @@ test('the review route and the journal_review tool leave the same decision state
   assert.equal(accepted.route.tasks.length, 1);
   assert.equal(accepted.route.claims.length, 0);
   assert.equal(accepted.routeReview.task?.id, accepted.toolValue.task_id);
+});
+
+test('the analysis status route reports why a configured endpoint fell back to the host', async () => {
+  const runtime = makeRuntime('/nonexistent/dayflow/chunks.sqlite', {
+    journalPath: journalFile('analysis-endpoint-fallback'),
+    capture: captureConfig(true),
+    analysis: analysisConfig({
+      consent: 'cloud',
+      endpoint: { baseUrl: 'https://api.deepseek.com', model: 'deepseek-flash', label: 'DeepSeek' },
+    }),
+  });
+  const routes = fakeHost(runtime, { analysisEndpointFallback: () => 'no-credentials' });
+
+  const response = await fetchAnalysisStatus(routes);
+  assert.equal(response.status, 200);
+  const body = (await response.json()) as PanelAnalysisStatus;
+  assert.deepEqual(body.analysis.model, {
+    provider: 'api.deepseek.com',
+    model: 'deepseek-flash',
+    label: 'DeepSeek',
+    source: 'host',
+    endpointFallback: 'no-credentials',
+  });
+});
+
+test('the analysis status route names a direct endpoint instead of a legacy pair', async () => {
+  const journalPath = journalFile('analysis-endpoint');
+  const runtime = makeRuntime('/nonexistent/dayflow/chunks.sqlite', {
+    journalPath,
+    capture: captureConfig(true),
+    analysis: analysisConfig({
+      consent: 'cloud',
+      provider: '',
+      model: '',
+      endpoint: { baseUrl: 'https://api.deepseek.com', model: 'deepseek-flash', label: 'DeepSeek' },
+    }),
+  });
+  const routes = fakeHost(runtime);
+
+  const response = await fetchAnalysisStatus(routes);
+  assert.equal(response.status, 200);
+  const body = (await response.json()) as PanelAnalysisStatus;
+  // The endpoint is the call path: the status names its label/model and never a
+  // fabricated provider id, and no provider/model gate reason is reported.
+  assert.deepEqual(body.analysis.model, {
+    provider: 'api.deepseek.com',
+    model: 'deepseek-flash',
+    label: 'DeepSeek',
+    source: 'direct',
+  });
+  assert.equal('reason' in body.analysis, false, 'the endpoint supplies the call pair, so nothing is blocked');
+  assert.equal(existsSync(journalPath), false, 'a status read must not create the journal');
 });

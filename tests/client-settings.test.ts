@@ -8,27 +8,46 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import type { SettingsModel } from '../src/client/data.js';
+import type { AnalysisEndpointCredential, AnalysisEndpointView, SettingsModel } from '../src/client/data.js';
 import { EN, ZH } from '../src/client/locale.js';
 import {
+  buildSettingsEndpointRequest,
   buildSettingsPatch,
   cleanSettingsModelRows,
+  emptySettingsEndpointForm,
+  fillSettingsEndpointPreset,
   formatSettingsList,
   parseSettingsList,
   SETTINGS_CONSENTS,
   SETTINGS_DISPLAYS,
+  SETTINGS_ENDPOINT_LABEL_MAX,
+  SETTINGS_ENDPOINT_PRESETS,
   SETTINGS_ERROR_MAX_LENGTH,
   SETTINGS_NUMBER_RANGES,
   SETTINGS_SOURCES,
   SETTINGS_VIDEO_DEFAULTS,
   SETTINGS_WEEKDAYS,
+  settingsEndpointCredentialText,
+  settingsEndpointErrorMessage,
+  settingsEndpointFailure,
+  settingsEndpointFormValues,
+  settingsEndpointKeyPlaceholder,
+  settingsEndpointLocked,
+  settingsEndpointModeText,
+  settingsEndpointPresetLabelKey,
+  settingsEndpointPresetOf,
   settingsErrorMessage,
   settingsFieldLabelKey,
   settingsFormValues,
   settingsPatchIsEmpty,
   truncateSettingsError,
 } from '../src/client/settings.js';
-import type { SettingsFormValues, SettingsModelRow, SettingsNumberField } from '../src/client/settings.js';
+import type {
+  SettingsEndpointFormValues,
+  SettingsFormValues,
+  SettingsModelRow,
+  SettingsNumberField,
+} from '../src/client/settings.js';
 
 /** One named model the base model carries when a case needs list mode. */
 const NAMED_MODELS = [{ id: 'fast', provider: 'acme', model: 'acme-fast', label: 'Fast' }];
@@ -106,6 +125,22 @@ function cloneForm(values: SettingsFormValues): SettingsFormValues {
 /** A model row with the fields a case needs. */
 function modelRow(fields: Partial<SettingsModelRow>): SettingsModelRow {
   return { id: '', provider: '', model: '', label: '', ...fields };
+}
+
+/** A resolved endpoint view with the fields a case needs; the key is never present. */
+function endpointView(fields: {
+  endpoint?: AnalysisEndpointView['endpoint'];
+  credential?: Partial<AnalysisEndpointCredential>;
+} = {}): AnalysisEndpointView {
+  return {
+    endpoint: fields.endpoint === undefined ? null : fields.endpoint,
+    credential: { configured: false, writable: true, ...fields.credential },
+  };
+}
+
+/** A blank endpoint card with the fields a case overrides. */
+function endpointForm(fields: Partial<SettingsEndpointFormValues> = {}): SettingsEndpointFormValues {
+  return { ...emptySettingsEndpointForm(), ...fields };
 }
 
 /** A translator over one dictionary that fills `{name}` placeholders. */
@@ -715,4 +750,303 @@ test('every form error renders its copy in both languages', () => {
     assert.ok((EN[key] ?? '').length > 0, `English copy for ${key} is not empty`);
     assert.ok((ZH[key] ?? '').length > 0, `Chinese copy for ${key} is not empty`);
   }
+});
+
+/* ── the direct analysis endpoint card (0.15) ───────────────────────────── */
+
+test('the endpoint card ships five presets and maps a saved URL back to one', () => {
+  assert.deepEqual(
+    SETTINGS_ENDPOINT_PRESETS.map((preset) => preset.id),
+    ['custom', 'deepseek', 'glm', 'kimi', 'openrouter'],
+  );
+  const byId = new Map(SETTINGS_ENDPOINT_PRESETS.map((preset) => [preset.id, preset]));
+  assert.deepEqual(byId.get('custom'), { id: 'custom', baseUrl: '', models: [] });
+  assert.deepEqual(byId.get('deepseek'), {
+    id: 'deepseek',
+    baseUrl: 'https://api.deepseek.com',
+    models: ['deepseek-v4-pro', 'deepseek-flash'],
+  });
+  assert.deepEqual(byId.get('glm'), {
+    id: 'glm',
+    baseUrl: 'https://open.bigmodel.cn/api/coding/paas/v4',
+    models: ['glm-5.3-flash', 'glm-5.3', 'glm-4.6'],
+  });
+  assert.deepEqual(byId.get('kimi'), {
+    id: 'kimi',
+    baseUrl: 'https://api.kimi.com/coding/v1',
+    models: ['k3'],
+  });
+  const openrouter = byId.get('openrouter');
+  assert.equal(openrouter?.baseUrl, 'https://openrouter.ai/api/v1');
+  assert.ok(openrouter?.models.includes('deepseek/deepseek-chat'));
+
+  // A saved URL maps to its preset; trailing slashes and surrounding space are
+  // normalisation, and an unknown or empty URL is custom.
+  assert.equal(settingsEndpointPresetOf('https://api.deepseek.com'), 'deepseek');
+  assert.equal(settingsEndpointPresetOf('  https://api.deepseek.com/  '), 'deepseek');
+  assert.equal(settingsEndpointPresetOf('https://open.bigmodel.cn/api/coding/paas/v4/'), 'glm');
+  assert.equal(settingsEndpointPresetOf('https://api.kimi.com/coding/v1'), 'kimi');
+  assert.equal(settingsEndpointPresetOf('https://openrouter.ai/api/v1'), 'openrouter');
+  assert.equal(settingsEndpointPresetOf('https://example.com/v1'), 'custom');
+  assert.equal(settingsEndpointPresetOf(''), 'custom');
+
+  // Every preset name is in both dictionaries, so the select never prints a key.
+  for (const preset of SETTINGS_ENDPOINT_PRESETS) {
+    const key = settingsEndpointPresetLabelKey(preset.id);
+    assert.ok((EN[key] ?? '').length > 0, `English copy for ${key} is not empty`);
+    assert.ok((ZH[key] ?? '').length > 0, `Chinese copy for ${key} is not empty`);
+    assert.doesNotMatch(EN[key] ?? '', /\{\w+\}/);
+    assert.doesNotMatch(ZH[key] ?? '', /\{\w+\}/);
+  }
+  assert.equal(settingsEndpointPresetLabelKey('glm'), 'settingsEndpointPresetGlm');
+});
+
+test('selecting a preset fills the URL and keeps only a suggested model', () => {
+  const blank = endpointForm({ apiKey: 'sk-typed' });
+
+  const filled = fillSettingsEndpointPreset(blank, 'deepseek', enT);
+  assert.equal(filled.preset, 'deepseek');
+  assert.equal(filled.baseUrl, 'https://api.deepseek.com');
+  assert.equal(filled.model, 'deepseek-v4-pro');
+  assert.equal(filled.label, 'DeepSeek');
+  assert.equal(filled.apiKey, 'sk-typed', 'the key field is never touched by a preset');
+
+  // A suggested model the user typed (with space) survives the fill.
+  const keep = fillSettingsEndpointPreset(endpointForm({ model: ' deepseek-flash ' }), 'deepseek', enT);
+  assert.equal(keep.model, 'deepseek-flash');
+
+  // An empty or foreign model is replaced by the preset's first suggestion.
+  assert.equal(fillSettingsEndpointPreset(endpointForm(), 'kimi', enT).model, 'k3');
+  assert.equal(fillSettingsEndpointPreset(endpointForm({ model: 'glm-4.6' }), 'deepseek', enT).model, 'deepseek-v4-pro');
+
+  // Switching to custom keeps the hand-written URL, model, and label.
+  const custom = fillSettingsEndpointPreset(
+    endpointForm({
+      baseUrl: 'http://127.0.0.1:11434/v1',
+      model: 'qwen3:8b',
+      label: 'Local Qwen',
+      apiKey: 'sk-local',
+    }),
+    'custom',
+    enT,
+  );
+  assert.deepEqual(custom, {
+    preset: 'custom',
+    baseUrl: 'http://127.0.0.1:11434/v1',
+    model: 'qwen3:8b',
+    label: 'Local Qwen',
+    apiKey: 'sk-local',
+  });
+
+  // The default label follows the panel's language.
+  assert.equal(fillSettingsEndpointPreset(blank, 'glm', zhT).label, '智谱 GLM');
+  assert.equal(fillSettingsEndpointPreset(blank, 'glm', enT).label, 'Zhipu GLM');
+});
+
+test('the card seeds from the endpoint GET and never prefills the key', () => {
+  // No endpoint: the neutral custom card, which is also the host-default state.
+  assert.deepEqual(settingsEndpointFormValues(endpointView()), {
+    preset: 'custom',
+    baseUrl: '',
+    model: '',
+    label: '',
+    apiKey: '',
+  });
+
+  // A saved endpoint maps to its preset and carries the saved label, but the
+  // key is write-only: the GET answers facts, never the value.
+  const saved = settingsEndpointFormValues(
+    endpointView({
+      endpoint: {
+        baseUrl: 'https://open.bigmodel.cn/api/coding/paas/v4',
+        model: 'glm-4.6',
+        label: '智谱 GLM',
+      },
+      credential: { configured: true, masked: 'sk-…mnop', writable: true, source: 'file' },
+    }),
+  );
+  assert.equal(saved.preset, 'glm');
+  assert.equal(saved.baseUrl, 'https://open.bigmodel.cn/api/coding/paas/v4');
+  assert.equal(saved.model, 'glm-4.6');
+  assert.equal(saved.label, '智谱 GLM');
+  assert.equal(saved.apiKey, '');
+});
+
+test('the save body sends the pair, label, and only a typed key — never a test flag', () => {
+  const built = buildSettingsEndpointRequest(
+    'save',
+    endpointForm({
+      preset: 'kimi',
+      baseUrl: ' https://api.kimi.com/coding/v1/ ',
+      model: ' k3 ',
+      label: ' Kimi ',
+      apiKey: ' sk-kimi ',
+    }),
+  );
+  assert.ok(built.ok);
+  assert.deepEqual(built.body, {
+    baseUrl: 'https://api.kimi.com/coding/v1',
+    model: 'k3',
+    label: 'Kimi',
+    apiKey: 'sk-kimi',
+  });
+  // The route probes on every save and rejects an unknown body field.
+  assert.equal('test' in built.body, false);
+
+  // A blank key means "keep the stored key", so it is omitted from the body.
+  const blankKey = buildSettingsEndpointRequest(
+    'save',
+    endpointForm({ baseUrl: 'https://api.deepseek.com', model: 'deepseek-flash', label: 'DeepSeek', apiKey: '   ' }),
+  );
+  assert.ok(blankKey.ok);
+  assert.equal('apiKey' in blankKey.body, false);
+  assert.deepEqual(blankKey.body, {
+    baseUrl: 'https://api.deepseek.com',
+    model: 'deepseek-flash',
+    label: 'DeepSeek',
+  });
+
+  // Both fields blank is the explicit clear, the same write as Use host default.
+  const cleared = buildSettingsEndpointRequest('save', endpointForm({ baseUrl: ' ', model: '' }));
+  assert.deepEqual(cleared, { ok: true, body: { baseUrl: '', model: '' } });
+
+  // A half pair is refused before a round trip; the host would reject it too.
+  assert.deepEqual(
+    buildSettingsEndpointRequest('save', endpointForm({ baseUrl: 'https://api.deepseek.com', model: '' })),
+    { ok: false, error: { kind: 'pair' } },
+  );
+  assert.deepEqual(
+    buildSettingsEndpointRequest('save', endpointForm({ baseUrl: '', model: 'deepseek-flash' })),
+    { ok: false, error: { kind: 'pair' } },
+  );
+
+  // The URL rules mirror the host's: absolute http(s), no credentials/query/fragment.
+  for (const baseUrl of ['file:///etc/passwd', 'api.deepseek.com', 'https://user:key@api.deepseek.com']) {
+    assert.deepEqual(
+      buildSettingsEndpointRequest('save', endpointForm({ baseUrl, model: 'm' })),
+      { ok: false, error: { kind: 'baseUrl' } },
+      `accepted ${JSON.stringify(baseUrl)}`,
+    );
+  }
+  assert.ok(
+    buildSettingsEndpointRequest('save', endpointForm({ baseUrl: 'http://127.0.0.1:11434/v1', model: 'qwen3:8b' })).ok,
+  );
+
+  // The label is bounded like the host's.
+  const longLabel = 'x'.repeat(SETTINGS_ENDPOINT_LABEL_MAX + 1);
+  assert.deepEqual(
+    buildSettingsEndpointRequest(
+      'save',
+      endpointForm({ baseUrl: 'https://api.deepseek.com', model: 'deepseek-flash', label: longLabel }),
+    ),
+    { ok: false, error: { kind: 'label', max: SETTINGS_ENDPOINT_LABEL_MAX } },
+  );
+  assert.equal(SETTINGS_ENDPOINT_LABEL_MAX, 80);
+
+  // No key at all still sends the pair; the host's 400 message is what the card
+  // shows, because only the server can know whether a stored key exists.
+  const noKey = buildSettingsEndpointRequest(
+    'save',
+    endpointForm({ baseUrl: 'https://api.deepseek.com', model: 'deepseek-flash', label: 'DeepSeek' }),
+  );
+  assert.ok(noKey.ok);
+  assert.equal('apiKey' in noKey.body, false);
+});
+
+test('Clear API key and Use host default build their minimal bodies', () => {
+  assert.deepEqual(
+    buildSettingsEndpointRequest(
+      'clearKey',
+      endpointForm({ baseUrl: 'https://api.deepseek.com', model: 'deepseek-flash', apiKey: 'sk-typed' }),
+    ),
+    { ok: true, body: { clearKey: true } },
+  );
+  assert.deepEqual(
+    buildSettingsEndpointRequest('useDefault', endpointForm({ baseUrl: 'https://api.deepseek.com', model: 'm' })),
+    { ok: true, body: { baseUrl: '', model: '' } },
+  );
+});
+
+test('the card names the mode, the credential facts, and its disabled states', () => {
+  // Mode line: the host pair, or the direct endpoint that overrides it.
+  assert.equal(settingsEndpointModeText(null, enT), 'Using host default: the provider/model pair above.');
+  assert.equal(
+    settingsEndpointModeText({ baseUrl: 'https://api.kimi.com/coding/v1', model: 'k3', label: 'Kimi' }, enT),
+    'Direct endpoint: Kimi · https://api.kimi.com/coding/v1 · k3',
+  );
+  assert.equal(
+    settingsEndpointModeText({ baseUrl: 'https://api.kimi.com/coding/v1', model: 'k3' }, zhT),
+    '直连 endpoint：https://api.kimi.com/coding/v1 · k3',
+  );
+
+  // Credential facts: presence, masked echo, source, writability; never the key.
+  const absent: AnalysisEndpointCredential = { configured: false, writable: true };
+  const saved: AnalysisEndpointCredential = {
+    configured: true,
+    masked: 'sk-…mnop',
+    writable: true,
+    source: 'file',
+  };
+  assert.equal(settingsEndpointCredentialText(absent, enT), 'API key: not set');
+  assert.equal(settingsEndpointCredentialText(saved, enT), 'API key: saved (sk-…mnop) · source: file');
+  assert.equal(
+    settingsEndpointCredentialText({ configured: true, writable: false }, enT),
+    'API key: saved · the credential store is read-only',
+  );
+  assert.equal(settingsEndpointCredentialText(saved, zhT), 'API key：已保存（sk-…mnop） · 来源：file');
+
+  // The key placeholder is the masked echo, or the prompt when nothing is saved.
+  assert.equal(settingsEndpointKeyPlaceholder(absent, enT), 'Paste the API key');
+  assert.equal(
+    settingsEndpointKeyPlaceholder(saved, enT),
+    'Saved (sk-…mnop) — leave blank to keep',
+  );
+  assert.equal(
+    settingsEndpointKeyPlaceholder({ configured: true, writable: true }, zhT),
+    '已保存 key，留空则不修改',
+  );
+
+  // Disabled: not editable, not writable, or a write in flight.
+  assert.equal(settingsEndpointLocked(false, saved, false), true);
+  assert.equal(settingsEndpointLocked(true, { configured: false, writable: false }, false), true);
+  assert.equal(settingsEndpointLocked(true, saved, true), true);
+  assert.equal(settingsEndpointLocked(true, saved, false), false);
+
+  // The card's refusals are complete sentences in both languages.
+  assert.equal(
+    settingsEndpointErrorMessage({ kind: 'pair' }, enT),
+    'Enter both a base URL and a model, or leave both blank to use the host default.',
+  );
+  assert.equal(
+    settingsEndpointErrorMessage({ kind: 'pair' }, zhT),
+    '请同时填写 base URL 和模型；两个都留空则恢复 DSH 默认。',
+  );
+  assert.match(settingsEndpointErrorMessage({ kind: 'baseUrl' }, enT), /absolute http/);
+  assert.equal(
+    settingsEndpointErrorMessage({ kind: 'label', max: SETTINGS_ENDPOINT_LABEL_MAX }, zhT),
+    '标签最多 80 个字符。',
+  );
+  assert.doesNotMatch(settingsEndpointErrorMessage({ kind: 'label', max: 80 }, enT), /\{\w+\}/);
+});
+
+test('an endpoint save failure stays readable and never echoes the key', () => {
+  // The host's own pre-save refusals are shown as they are: the missing-key 400
+  // and a failed probe are both actionable, and both are already key-redacted.
+  const needsKey =
+    'A connection test needs an API key: send the key with the endpoint and it will be stored after the test passes.';
+  assert.equal(settingsEndpointFailure(new Error(needsKey), enT), needsKey);
+  const failedProbe = 'Connection test failed: HTTP 401 Unauthorized';
+  assert.equal(settingsEndpointFailure(new Error(failedProbe), enT), failedProbe);
+
+  // A transport failure falls back to the panel's network copy, not the raw text.
+  assert.equal(
+    settingsEndpointFailure(new Error('fetch failed'), enT),
+    'Could not reach the dsh server; check that it is still running.',
+  );
+  assert.equal(settingsEndpointFailure('', enT), 'Could not save the endpoint.');
+
+  // Long failures are shortened to one line like every settings failure.
+  const shortened = settingsEndpointFailure(new Error('x'.repeat(400)), enT);
+  assert.equal(shortened.length, SETTINGS_ERROR_MAX_LENGTH + 1);
+  assert.ok(shortened.endsWith('…'));
 });

@@ -3853,6 +3853,53 @@ export const PANEL_CSS = `
   letter-spacing: 0.01em;
 }
 
+/* The direct-endpoint card sits inside Analysis and owns its own read/write
+ * route. The status line names the active call target before any editable
+ * control, and the action row carries the save result beside its buttons. */
+.dfp-settings-endpoint-status {
+  margin: 0;
+  padding: 5px 9px;
+  border: 0.5px solid var(--dsw-alias-border-l1);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 3%, transparent);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11.5px;
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}
+
+.dfp-settings-endpoint-status.is-direct {
+  border-color: color-mix(in srgb, var(--dsw-static-blue-500) 38%, var(--dsw-alias-border-l1));
+  background: color-mix(in srgb, var(--dsw-static-blue-500) 7%, transparent);
+  color: var(--dsw-alias-label-primary);
+}
+
+.dfp-settings-endpoint-warn {
+  margin: 0;
+  padding: 6px 9px;
+  border: 0.5px solid color-mix(in srgb, var(--dsw-static-amber-500) 42%, var(--dsw-alias-border-l1));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--dsw-static-amber-500) 9%, transparent);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11px;
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}
+
+.dfp-settings-endpoint-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.dfp-settings-endpoint-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
 .dfp-settings-field {
   display: flex;
   flex-direction: column;
@@ -4157,6 +4204,16 @@ export const PANEL_CSS = `
   }
 
   .dfp-settings-save {
+    width: 100%;
+  }
+
+  .dfp-settings-endpoint-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .dfp-settings-endpoint-actions .dfp-settings-save,
+  .dfp-settings-endpoint-actions .dfp-settings-button {
     width: 100%;
   }
 }

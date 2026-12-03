@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
@@ -297,6 +298,7 @@ test('apply registers twenty-three tools, eight skills, and one prompt section',
   );
   assert.deepEqual([...capture.routes].sort(), [
     '/api/dayflow/activities',
+    '/api/dayflow/analysis/endpoint',
     '/api/dayflow/analysis/setup',
     '/api/dayflow/analysis/status',
     '/api/dayflow/automation/status',
@@ -793,4 +795,226 @@ test('a migration whose import fails writes no configuration', async () => {
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
+});
+
+// ---------------------------------------------------------------------------
+// The direct analysis endpoint (0.15): the composition's bridge
+// ---------------------------------------------------------------------------
+
+/** One analysis endpoint profile block, as the profile would write it. */
+const PROFILE_ENDPOINT = { baseUrl: 'https://api.deepseek.com', model: 'deepseek-flash', label: 'DeepSeek' };
+
+/**
+ * Serve a tiny OpenAI-compatible answer on a loopback port for one test.
+ *
+ * The endpoint save probes before it writes, so a composition test that saves a
+ * key needs a real HTTP answer; a loopback stub keeps that probe off the network
+ * and deterministic.
+ * @param status - the HTTP status to answer with; 200 carries a chat completion.
+ * @returns the base URL and a close function.
+ */
+function loopbackChat(status = 200): Promise<{ baseUrl: string; close: () => Promise<void> }> {
+  return new Promise((resolve, reject) => {
+    const server = createServer((request, response) => {
+      request.resume();
+      request.on('end', () => {
+        response.writeHead(status, { 'content-type': 'application/json' });
+        response.end(
+          JSON.stringify({
+            model: 'stub-model',
+            choices: [{ message: { role: 'assistant', content: '{"title":"ok"}' } }],
+          }),
+        );
+      });
+    });
+    server.on('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address();
+      if (address === null || typeof address === 'string') {
+        reject(new Error('the loopback stub did not bind a port'));
+        return;
+      }
+      resolve({
+        baseUrl: `http://127.0.0.1:${String(address.port)}`,
+        close: () =>
+          new Promise<void>((done, failed) => {
+            server.close((error) => (error === undefined || error === null ? done() : failed(error)));
+          }),
+      });
+    });
+  });
+}
+
+/**
+ * Give a fake context the host credential service the endpoint bridge writes
+ * through, layering over whatever `get` the config-editor helper installed.
+ * @param ctx - the fake context.
+ * @param service - what `get('credentials')` answers; undefined mounts none.
+ */
+function installCredentials(
+  ctx: Context,
+  service: Record<string, unknown> | undefined,
+): { sets: { ref: string; value: string }[]; unsets: string[] } {
+  const sets: { ref: string; value: string }[] = [];
+  const unsets: string[] = [];
+  const host = ctx as unknown as { get?: (name: string) => unknown };
+  const previous = host.get;
+  let stored: string | undefined = typeof service?.stored === 'string' ? service.stored : undefined;
+  const mounted = {
+    async resolve(ref: string) {
+      return stored === undefined ? undefined : { value: stored, source: 'file' };
+    },
+    async describe(ref: string) {
+      return {
+        configured: stored !== undefined,
+        writable: true,
+        source: 'file',
+        ...(stored === undefined ? {} : { masked: `${stored.slice(0, 3)}…${stored.slice(-4)}` }),
+      };
+    },
+    async set(ref: string, value: string) {
+      sets.push({ ref, value });
+      stored = value;
+    },
+    async unset(ref: string) {
+      unsets.push(ref);
+      stored = undefined;
+    },
+  };
+  host.get = (name) => (name === 'credentials' ? mounted : previous?.(name));
+  return { sets, unsets };
+}
+
+/** GET the analysis endpoint route. */
+async function getAnalysisEndpoint(capture: Capture): Promise<Response> {
+  const fetch = capture.fetchers.get('/api/dayflow/analysis/endpoint');
+  assert.ok(fetch, 'the analysis endpoint route is registered');
+  return fetch(new Request('http://127.0.0.1/api/dayflow/analysis/endpoint'));
+}
+
+/** POST one body to the analysis endpoint route. */
+async function postAnalysisEndpoint(capture: Capture, body: unknown): Promise<Response> {
+  const fetch = capture.fetchers.get('/api/dayflow/analysis/endpoint');
+  assert.ok(fetch, 'the analysis endpoint route is registered');
+  return fetch(
+    new Request('http://127.0.0.1/api/dayflow/analysis/endpoint', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
+  );
+}
+
+test('the analysis endpoint route reads the profile endpoint and a masked credential', async () => {
+  const { ctx, capture } = fakeContext();
+  installConfigEditor(ctx);
+  installCredentials(ctx, { stored: 'sk-abcdefghijklmnop' });
+  apply(ctx, {
+    databasePath: fixture.path,
+    analysis: { consent: 'cloud', endpoint: PROFILE_ENDPOINT },
+  });
+
+  const response = await getAnalysisEndpoint(capture);
+  assert.equal(response.status, 200);
+  const text = await response.text();
+  assert.doesNotMatch(text, /sk-abcdefghijklmnop/, 'the GET never returns the key');
+  assert.deepEqual(JSON.parse(text) as unknown, {
+    endpoint: PROFILE_ENDPOINT,
+    credential: { configured: true, writable: true, source: 'file', masked: 'sk-…mnop' },
+  });
+});
+
+test('the analysis endpoint route probes, saves the key, and merges the endpoint into the profile', async () => {
+  const server = await loopbackChat();
+  try {
+    const { ctx, capture } = fakeContext();
+    const { edits, entry } = installConfigEditor(ctx, {
+      panel: true,
+      analysis: { consent: 'cloud', provider: 'deepseek', model: 'deepseek-chat', windowMinutes: 15 },
+    });
+    const credentials = installCredentials(ctx, {});
+    apply(ctx, { databasePath: fixture.path });
+
+    const response = await postAnalysisEndpoint(capture, {
+      baseUrl: ` ${server.baseUrl}/v1/ `,
+      model: ' glm-4.6 ',
+      label: ' 智谱 GLM ',
+      apiKey: 'sk-glm-key',
+    });
+    assert.equal(response.status, 200);
+    const body = (await response.json()) as { saved: boolean; endpoint: unknown; credential: unknown };
+    assert.equal(body.saved, true);
+    assert.deepEqual(body.endpoint, {
+      baseUrl: `${server.baseUrl}/v1`,
+      model: 'glm-4.6',
+      label: '智谱 GLM',
+    });
+
+    assert.deepEqual(credentials.sets, [{ ref: 'DAYFLOW_ANALYSIS_API_KEY', value: 'sk-glm-key' }]);
+    assert.equal(edits.length, 1, 'the route writes the profile exactly once');
+    assert.equal(edits[0]?.entry, entry);
+    const written = edits[0]?.config as { analysis?: Record<string, unknown> };
+    assert.deepEqual(written.analysis, {
+      consent: 'cloud',
+      provider: 'deepseek',
+      model: 'deepseek-chat',
+      windowMinutes: 15,
+      endpoint: {
+        baseUrl: `${server.baseUrl}/v1`,
+        model: 'glm-4.6',
+        label: '智谱 GLM',
+      },
+    });
+  } finally {
+    await server.close();
+  }
+});
+
+test('the analysis endpoint route clears the key and the endpoint block separately', async () => {
+  const { ctx, capture } = fakeContext();
+  const { edits } = installConfigEditor(ctx, {
+    panel: true,
+    analysis: { consent: 'cloud', provider: 'deepseek', model: 'deepseek-chat', endpoint: PROFILE_ENDPOINT },
+  });
+  const credentials = installCredentials(ctx, { stored: 'sk-stored' });
+  apply(ctx, { databasePath: fixture.path });
+
+  const keyCleared = await postAnalysisEndpoint(capture, { clearKey: true });
+  assert.equal(keyCleared.status, 200);
+  assert.deepEqual(credentials.unsets, ['DAYFLOW_ANALYSIS_API_KEY']);
+  assert.equal(edits.length, 0, 'a key-only change never rewrites the profile');
+
+  const endpointCleared = await postAnalysisEndpoint(capture, { baseUrl: '', model: '' });
+  assert.equal(endpointCleared.status, 200);
+  assert.equal(edits.length, 1);
+  const written = edits[0]?.config as { analysis?: Record<string, unknown> };
+  assert.equal('endpoint' in (written.analysis ?? {}), false, 'the endpoint block is removed');
+  assert.equal(written.analysis?.provider, 'deepseek', 'the rest of the analysis block survives');
+});
+
+test('the analysis endpoint route answers 503 without a credential service or config editor', async () => {
+  const noCredentials = fakeContext();
+  installConfigEditor(noCredentials.ctx);
+  apply(noCredentials.ctx, { databasePath: fixture.path });
+
+  const readOnlyCredential = await getAnalysisEndpoint(noCredentials.capture);
+  assert.equal(readOnlyCredential.status, 200);
+  const view = (await readOnlyCredential.json()) as { credential: { configured: boolean; writable: boolean } };
+  assert.deepEqual(view.credential, { configured: false, writable: false });
+
+  const refused = await postAnalysisEndpoint(noCredentials.capture, { clearKey: true });
+  assert.equal(refused.status, 503);
+  const error = (await refused.json()) as { error: string };
+  assert.match(error.error, /cannot store the analysis endpoint/);
+
+  // A profile with no config editor cannot persist the endpoint block either.
+  const noEditor = fakeContext();
+  installCredentials(noEditor.ctx, { stored: 'sk-x' });
+  apply(noEditor.ctx, { databasePath: fixture.path });
+  const noEditorResponse = await postAnalysisEndpoint(noEditor.capture, {
+    baseUrl: 'https://api.deepseek.com',
+    model: 'm',
+    apiKey: 'sk-new',
+  });
+  assert.equal(noEditorResponse.status, 503);
 });

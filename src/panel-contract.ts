@@ -580,6 +580,92 @@ export interface PanelAnalysisSetupResponse {
   restart: boolean;
 }
 
+/**
+ * One complete direct analysis endpoint, as the endpoint route reports it.
+ *
+ * The profile carries no secret: this is what `analysis.endpoint` resolves to,
+ * and the API key lives under the fixed credential reference
+ * `DAYFLOW_ANALYSIS_API_KEY` (see `analyse/endpoint.ts`). `null` in a view
+ * means no complete endpoint is configured and analysis falls back to the
+ * profile's provider/model pair.
+ */
+export interface PanelAnalysisEndpointInfo {
+  /** Normalized base URL, trimmed and without trailing slashes. */
+  baseUrl: string;
+  /** The model id the endpoint serves. */
+  model: string;
+  /** The preset or human label, when one was written. */
+  label?: string;
+}
+
+/**
+ * The endpoint API-key credential's facts, never the key.
+ *
+ * `configured` says whether the credential reference resolves, `writable`
+ * whether the mounted credential service would accept a saved value, `source`
+ * names the provider layer that supplied it, and `masked` is the provider's
+ * display preview when it offers one. A composition without the credential
+ * service answers `{ configured: false, writable: false }`.
+ */
+export interface PanelAnalysisEndpointCredential {
+  configured: boolean;
+  masked?: string;
+  writable: boolean;
+  source?: string;
+}
+
+/** Answer to a direct-endpoint read: the endpoint, or `null`, plus its credential. */
+export interface PanelAnalysisEndpointView {
+  endpoint: PanelAnalysisEndpointInfo | null;
+  credential: PanelAnalysisEndpointCredential;
+}
+
+/**
+ * Answer to one endpoint connection test.
+ *
+ * A failure carries a human-readable `error` (the key is always redacted) and,
+ * when a server answered, its HTTP `status` and latency. `ok: true` names the
+ * model the endpoint reported.
+ */
+export interface PanelAnalysisEndpointTestResult {
+  ok: boolean;
+  status?: number;
+  model?: string;
+  latencyMs?: number;
+  error?: string;
+}
+
+/**
+ * Body the panel sends to test and save the direct analysis endpoint.
+ *
+ * `baseUrl` and `model` together name the endpoint: both non-empty saves it,
+ * both explicitly blank clears it and falls back to the profile's
+ * provider/model pair, and naming only one is rejected. `label` is the optional
+ * preset display name. `apiKey` is written only when non-empty — the field is
+ * never prefilled, so blank means "keep the stored key" — and `clearKey: true`
+ * removes the stored key instead. Unless `test` is `false`, a non-empty
+ * `apiKey` is tested against the endpoint before anything is saved, and a
+ * failed test writes nothing.
+ */
+export interface PanelAnalysisEndpointSaveRequest {
+  baseUrl?: string;
+  model?: string;
+  label?: string;
+  apiKey?: string;
+  clearKey?: boolean;
+}
+
+/**
+ * Answer to a successful endpoint save: the re-read endpoint view.
+ *
+ * The plugin restarts to pick up the new analysis configuration, so the panel
+ * re-reads this answer instead of polling the old instance; `saved` is the
+ * acknowledgement, and the view is what the form should now show.
+ */
+export interface PanelAnalysisEndpointSaveResponse extends PanelAnalysisEndpointView {
+  saved: true;
+}
+
 /** Rows the one-time Dayflow migration imported, keyed by source entity. */
 export interface PanelMigrationCounts {
   readonly [entity: string]: number;
@@ -731,6 +817,17 @@ export interface PanelAnalysisSettings {
   maxCallsPerDay: number;
   dailyTokenBudget: number;
   localProviders: string[];
+  /**
+   * The direct OpenAI-compatible endpoint summary (0.15), present only when
+   * `analysis.endpoint` resolves completely.
+   *
+   * The Settings view shows the label or base URL here and edits it through
+   * `GET/POST /api/dayflow/analysis/endpoint` (the key never rides in the
+   * settings snapshot); a profile without an endpoint falls back to
+   * `provider`/`model` and leaves this field absent, so an older view reads the
+   * payload unchanged.
+   */
+  endpoint?: PanelAnalysisEndpointInfo;
 }
 
 /** The scheduled day/week close group of the settings view. */
@@ -1057,6 +1154,13 @@ export const PANEL_ANALYSIS_STATUS_PATH = '/api/dayflow/analysis/status';
 
 /** Exact Fetch route that saves the first-run analysis consent and model pair. */
 export const PANEL_ANALYSIS_SETUP_PATH = '/api/dayflow/analysis/setup';
+
+/**
+ * Exact Fetch route for the direct analysis endpoint: a GET serves the endpoint
+ * and its credential's facts (never the key), and a POST tests then saves the
+ * endpoint and the credential.
+ */
+export const PANEL_ANALYSIS_ENDPOINT_PATH = '/api/dayflow/analysis/endpoint';
 
 /**
  * Exact Fetch route for the one-time existing-Dayflow migration: import the

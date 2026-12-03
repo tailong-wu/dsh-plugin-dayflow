@@ -40,7 +40,15 @@ import type { Context } from '@deepseek-ai/cordis';
 
 import { Config, resolveConfig } from './config.js';
 import type { DayflowConfig, ResolvedConfig } from './config.js';
-import { createHostAnalyser } from './analyse/host.js';
+import {
+  ANALYSIS_ENDPOINT_CREDENTIAL_REF,
+  credentialServiceFromHost,
+  describeAnalysisEndpoint,
+  resolveAnalysisApiKey,
+  selectAnalysisAnalyser,
+  testAnalysisEndpoint,
+} from './analyse/endpoint.js';
+import type { AnalysisAnalyserFallbackReason, CredentialServiceLike } from './analyse/endpoint.js';
 import type { HostLlmLike } from './analyse/host.js';
 import type { AnalysisRunResult } from './analyse/pipeline.js';
 import { AnalysisWorker } from './analyse/worker.js';
@@ -58,12 +66,14 @@ import { registerMemoryContext } from './context.js';
 import { DayflowError } from './errors.js';
 import { importDayflowDatabase } from './journal.js';
 import {
+  ANALYSIS_ENDPOINT_UNAVAILABLE_TEXT,
   ANALYSIS_SETUP_NO_DEFAULT_MODEL_TEXT,
   ANALYSIS_SETUP_UNAVAILABLE_TEXT,
   CAPTURE_ENABLE_UNAVAILABLE_TEXT,
   MIGRATION_UNAVAILABLE_TEXT,
   registerPanelRoutes,
 } from './panel.js';
+import type { PanelAnalysisEndpointSaveInput } from './panel.js';
 import type {
   PanelAnalysisSetupRequest,
   PanelAutomationStatus,
@@ -146,6 +156,7 @@ const AUTOMATION_UNAVAILABLE_TEXT = 'automation is not enabled or the model serv
 const AUTOMATION_BLOCKED_REASONS: ReadonlySet<string> = new Set([
   'analysis-disabled',
   'consent:none',
+  'consent:endpoint-not-local',
   'provider-unset',
   'model-unset',
 ]);
@@ -338,6 +349,62 @@ async function saveAnalysisSetup(ctx: Context, input: PanelAnalysisSetupRequest)
 }
 
 /**
+ * Persist one validated direct-endpoint save: the key, then the profile block.
+ *
+ * Only the composition owns the credential store and the profile config editor,
+ * so the panel route delegates here after it validated and tested the body.
+ * The key is written first: a failure then leaves an unused credential rather
+ * than an endpoint that cannot authenticate. Setting `endpoint: null` removes
+ * `analysis.endpoint` from the row's analysis block so the legacy
+ * provider/model pair applies again; every other row key survives.
+ * @param ctx - the harness context.
+ * @param input - the validated endpoint/credential change.
+ */
+async function saveAnalysisEndpoint(ctx: Context, input: PanelAnalysisEndpointSaveInput): Promise<void> {
+  const host = ctx as unknown as ConfigurableContext;
+  const credentials = credentialServiceFromHost(host);
+  const editor = host.get?.('configEditor') as ProfileConfigEditor | undefined;
+  const entry = host.fiber?.entry;
+  if (
+    credentials === undefined ||
+    credentials.set === undefined ||
+    credentials.unset === undefined ||
+    editor?.edit === undefined ||
+    entry === undefined
+  ) {
+    throw new DayflowError(ANALYSIS_ENDPOINT_UNAVAILABLE_TEXT, 'bridge_error');
+  }
+  if (input.apiKey !== undefined) {
+    await credentials.set(ANALYSIS_ENDPOINT_CREDENTIAL_REF, input.apiKey);
+  } else if (input.clearKey === true) {
+    await credentials.unset(ANALYSIS_ENDPOINT_CREDENTIAL_REF);
+  }
+  if (input.endpoint === undefined) return;
+  const endpoint = input.endpoint;
+  await editor.edit(entry, (current) => {
+    const existing =
+      typeof current.analysis === 'object' && current.analysis !== null
+        ? (current.analysis as Record<string, unknown>)
+        : {};
+    if (endpoint === null) {
+      const { endpoint: _removed, ...rest } = existing;
+      return { ...current, analysis: rest };
+    }
+    return {
+      ...current,
+      analysis: {
+        ...existing,
+        endpoint: {
+          baseUrl: endpoint.baseUrl,
+          model: endpoint.model,
+          ...(endpoint.label === undefined ? {} : { label: endpoint.label }),
+        },
+      },
+    };
+  });
+}
+
+/**
  * Migrate an existing Dayflow installation onto the plugin-owned journal.
  *
  * The existing-Dayflow first run: import the app's read-only database into the
@@ -400,11 +467,22 @@ export function apply(ctx: Context, config: DayflowConfig = {}): void {
     preferences: () => readPreferences(),
     presence: () => detectDayflow(resolved.databasePath),
   };
+  // The host credential service is optional (a minimal composition need not
+  // mount one). The direct analysis endpoint reads its key through it per call,
+  // and the panel's endpoint bridge describes/writes the same reference; when
+  // it is missing, the endpoint path falls back to the host provider/model.
+  const credentials: CredentialServiceLike | undefined = credentialServiceFromHost(
+    ctx as unknown as ConfigurableContext,
+  );
 
   // The worker and the close scheduler are created only when the host exposes
   // `llm`; the command seam is read lazily because the command registry is
   // injected before either loop exists.
   let analysisWorker: AnalysisWorker | undefined;
+  // Why the analyser selection fell back to the host adapter while an endpoint
+  // is configured (0.15); the panel's analysis status reports it so a configured
+  // endpoint never disappears silently.
+  let analyserFallback: AnalysisAnalyserFallbackReason | undefined;
   let analysisRunner: (() => Promise<{ ok: boolean; text: string }>) | undefined;
   let automationScheduler: AutomationScheduler | undefined;
   let closeRunner: (() => Promise<{ ok: boolean; text: string }>) | undefined;
@@ -537,6 +615,34 @@ export function apply(ctx: Context, config: DayflowConfig = {}): void {
         editable: () => settingsWritable(ctx as unknown as ConfigurableContext),
         write: (patch) => writePanelSettings(ctx as unknown as ConfigurableContext, patch),
       },
+      // The direct analysis endpoint (0.15): the read describes the endpoint
+      // and the key's facts without the value, the test sends the minimal
+      // connection probe, and the save writes the credential and the profile
+      // block. `writable` needs both halves a save touches — the credential
+      // service and the config editor plus this plugin's loader entry.
+      analysisEndpoint: {
+        read: () => describeAnalysisEndpoint(resolved.analysis.endpoint, credentials),
+        writable: () =>
+          credentials?.set !== undefined &&
+          credentials.unset !== undefined &&
+          settingsWritable(ctx as unknown as ConfigurableContext),
+        test: async (input) => {
+          // A blank key means "probe the stored key": resolve it server-side
+          // through the same seam the analyser uses; it is never echoed.
+          const apiKey = input.apiKey?.trim() ?? '';
+          const effectiveKey = apiKey === '' ? ((await resolveAnalysisApiKey(credentials)) ?? '') : apiKey;
+          return testAnalysisEndpoint({
+            baseUrl: input.baseUrl,
+            model: input.model,
+            apiKey: effectiveKey,
+            requireLocalhost: resolved.analysis.consent === 'local',
+          });
+        },
+        save: (input) => saveAnalysisEndpoint(ctx, input),
+      },
+      // The composition is the only layer that chose the analyser, so it owns
+      // the fallback reason the status line reports.
+      analysisEndpointFallback: () => analyserFallback,
     });
   }
 
@@ -595,7 +701,17 @@ export function apply(ctx: Context, config: DayflowConfig = {}): void {
     // pipeline whose missing analyser would write skipped terminal jobs.
     ctx.inject(['llm'], (scoped) => {
       const llm = (scoped as unknown as { llm: HostLlmLike }).llm;
-      const analyser = createHostAnalyser(llm);
+      // One decision feeds the worker and every automation pass: the direct
+      // endpoint when the profile configured one and the credential service is
+      // mounted, otherwise the host provider/model adapter unchanged. The
+      // per-call key resolution means a rotated key is used without a restart.
+      const selection = selectAnalysisAnalyser({
+        analysis: resolved.analysis,
+        llm,
+        ...(credentials === undefined ? {} : { credentials }),
+      });
+      analyserFallback = selection.fallbackReason;
+      const analyser = selection.analyser;
       const worker = new AnalysisWorker({
         journalPath: runtime.config.journalPath,
         framesDirectory: join(dirname(runtime.config.journalPath), 'frames'),

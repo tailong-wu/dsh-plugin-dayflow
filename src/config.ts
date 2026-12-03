@@ -10,6 +10,12 @@ import { join } from 'node:path';
 import z from '@deepseek-ai/schemastery';
 import type Schema from '@deepseek-ai/schemastery';
 
+import type { AnalysisEndpointConfig, ResolvedAnalysisEndpoint } from './analyse/endpoint.js';
+import { assertEndpointConsent, resolveAnalysisEndpointInput } from './analyse/endpoint.js';
+
+// The endpoint block is part of the profile's configuration surface, so its
+// written and resolved shapes are exported beside {@link DayflowConfig}.
+export type { AnalysisEndpointConfig, ResolvedAnalysisEndpoint } from './analyse/endpoint.js';
 import type { AnalysisModelConfig, ResolvedAnalysisModel } from './analyse/models.js';
 import { resolveAnalysisModels } from './analyse/models.js';
 import { resolveDatabasePath } from './db.js';
@@ -118,6 +124,18 @@ export interface AnalysisConfig {
    * {@link resolveAnalysisModels}.
    */
   models?: AnalysisModelConfig[];
+  /**
+   * A direct OpenAI-compatible analysis endpoint (0.15): `{ baseUrl, model, label? }`.
+   *
+   * When both `baseUrl` and `model` are present, analysis calls this endpoint
+   * directly with the API key stored under the credential reference
+   * `DAYFLOW_ANALYSIS_API_KEY`, and the API key never enters this block. An
+   * absent, half-written, or cleared endpoint keeps the legacy
+   * `provider`/`model` pair (or the active named entry) as the call path.
+   * Validation and normalization live in
+   * {@link module:dsh-plugin-dayflow/analyse/endpoint}.
+   */
+  endpoint?: AnalysisEndpointConfig;
   /** Minutes of frames grouped into one analysis window. */
   windowMinutes?: number;
   /** Representative frames sent per window. */
@@ -213,6 +231,16 @@ export interface ResolvedAnalysisConfig {
   readonly models?: readonly ResolvedAnalysisModel[];
   /** The active named entry's id; absent in the legacy shape. */
   readonly modelId?: string;
+  /**
+   * The direct OpenAI-compatible endpoint, when `analysis.endpoint` names both
+   * a base URL and a model (0.15).
+   *
+   * Present only for a complete endpoint, so an unconfigured or half-written
+   * profile keeps the pre-0.15 legacy shape and call path. When set, the
+   * composition calls this endpoint instead of the host provider, and the
+   * consent gate treats it as the configured model pair.
+   */
+  readonly endpoint?: ResolvedAnalysisEndpoint;
   readonly windowMinutes: number;
   readonly framesPerWindow: number;
   readonly maxCallsPerDay: number;
@@ -394,6 +422,15 @@ const AnalysisSchema = z
       .any()
       .description(
         'Named analysis models as [{ id, provider, model, label? }]; empty keeps the legacy provider/model pair. Validated in resolveConfig.',
+      ),
+    // Also a passthrough, for the same byte-identical legacy shape: a nested
+    // object node would inject `endpoint: {}` into every pre-0.15 profile.
+    // The loader carries the raw value and `resolveAnalysisEndpointInput`
+    // validates it, keeping only the complete { baseUrl, model, label? } block.
+    endpoint: z
+      .any()
+      .description(
+        'Direct OpenAI-compatible analysis endpoint as { baseUrl, model, label? }; the API key lives in the credential store. Validated in resolveConfig.',
       ),
     windowMinutes: z
       .natural()
@@ -680,10 +717,15 @@ export function resolveConfig(config: DayflowConfig = {}): ResolvedConfig {
   }
 
   const analysisModels = resolveAnalysisModels(analysisInput.models, analysisInput.provider, analysisInput.model);
+  const analysisConsent = resolveChoice(analysisInput.consent, ANALYSIS_CONSENTS, 'none', 'analysis.consent');
+  const analysisEndpoint = resolveAnalysisEndpointInput(analysisInput.endpoint);
+  // A local consent promises that nothing leaves this machine; a direct remote
+  // endpoint would break that promise, so the profile is refused at load.
+  assertEndpointConsent(analysisEndpoint, analysisConsent);
   const analysis: ResolvedAnalysisConfig = {
     enabled: analysisInput.enabled ?? true,
     intervalMinutes: resolveInteger(analysisInput.intervalMinutes, 5, 1, 60, 'analysis.intervalMinutes'),
-    consent: resolveChoice(analysisInput.consent, ANALYSIS_CONSENTS, 'none', 'analysis.consent'),
+    consent: analysisConsent,
     localProviders: resolveStringList(analysisInput.localProviders, 'analysis.localProviders'),
     provider: analysisModels.provider,
     model: analysisModels.model,
@@ -692,6 +734,7 @@ export function resolveConfig(config: DayflowConfig = {}): ResolvedConfig {
     ...(analysisModels.models.length === 0
       ? {}
       : { models: analysisModels.models, modelId: analysisModels.modelId }),
+    ...(analysisEndpoint === undefined ? {} : { endpoint: analysisEndpoint }),
     windowMinutes: resolveInteger(analysisInput.windowMinutes, 10, 1, 60, 'analysis.windowMinutes'),
     framesPerWindow: resolveInteger(analysisInput.framesPerWindow, 3, 1, 5, 'analysis.framesPerWindow'),
     maxCallsPerDay: resolveInteger(analysisInput.maxCallsPerDay, 120, 1, 1000, 'analysis.maxCallsPerDay'),

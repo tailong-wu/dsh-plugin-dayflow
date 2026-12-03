@@ -1052,3 +1052,40 @@ test('an unset analyser skips every window without touching the provider', async
   assert.equal(second.skipped, 2);
   assert.equal(late.calls.length, 0);
 });
+
+// ---------------------------------------------------------------------------
+// The direct analysis endpoint (0.15)
+// ---------------------------------------------------------------------------
+
+test('a complete direct endpoint is the call pair when the legacy pair is empty', async () => {
+  const fixture = createFixture({
+    capture: { keepFramesDays: 7 },
+    analysis: {
+      consent: 'cloud',
+      provider: '',
+      model: '',
+      endpoint: { baseUrl: 'http://127.0.0.1:11434/v1', model: 'qwen3:8b', label: 'Local Qwen' },
+    },
+  });
+  seedFrames(fixture, [
+    { offsetSeconds: 0, app: CODE_APP, hash: 'aaa111' },
+    { offsetSeconds: 120, app: CODE_APP, hash: 'bbb222' },
+  ]);
+  const analyser = createFakeLlmAdapter([jsonAnswer()]);
+  const pipeline = pipelineFor(fixture, { analyser, categories: WORK_CATEGORIES });
+
+  const result = await pipeline.run();
+  assert.equal(result.outcome, 'analysed');
+  assert.equal(result.analysed, 1);
+  assert.equal(result.failed, 0);
+  assert.equal(analyser.calls.length, 1, 'the endpoint config unblocked the call');
+  // The endpoint supplies the model; the provider field is the bookkeeping
+  // constant the direct adapter ignores.
+  assert.equal(analyser.calls[0]?.model, 'qwen3:8b');
+  assert.equal(analyser.calls[0]?.provider, 'direct-endpoint');
+
+  const activity = activities(fixture)[0] as ActivityRow;
+  const payload = payloadOf(activity);
+  assert.equal(payload.provider, 'direct-endpoint');
+  assert.equal(payload.model, 'qwen3:8b');
+});

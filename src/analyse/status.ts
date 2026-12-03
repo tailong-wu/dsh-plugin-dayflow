@@ -25,6 +25,8 @@ import { dayWindowContaining } from '../day.js';
 import { DayflowError } from '../errors.js';
 import { withJournal } from '../journal.js';
 import { decideAnalysis } from './consent.js';
+import { DIRECT_ANALYSIS_PROVIDER, endpointHostname } from './endpoint.js';
+import type { AnalysisAnalyserFallbackReason } from './endpoint.js';
 import { analysisTokenTotalsForDay, countAnalysisCallsForDay } from './jobs.js';
 
 /** What the caller knows about the analysis runtime. */
@@ -39,6 +41,12 @@ export interface AnalysisStatusInput {
   worker?: { running: boolean };
   /** Injectable clock, so the reported day is deterministic in tests. */
   now?: () => Date;
+  /**
+   * Why the composition did not select a configured endpoint analyser (0.15),
+   * when it fell back to the host provider. The panel route's injected builder
+   * fills this so the status line can say why.
+   */
+  endpointFallback?: AnalysisAnalyserFallbackReason;
 }
 
 /** The active analysis model, as the status line names it. */
@@ -51,6 +59,20 @@ export interface AnalysisModelSummary {
   model: string;
   /** The entry's human label; present only when the profile wrote one. */
   label?: string;
+  /**
+   * The analyser the next call uses (0.15): `direct` for the profile's
+   * OpenAI-compatible endpoint, `host` when a configured endpoint could not be
+   * used (see {@link endpointFallback}). Absent for a pre-0.15 payload and for a
+   * profile without an endpoint, so the legacy resolved shape is unchanged.
+   */
+  source?: 'host' | 'direct';
+  /**
+   * Why a configured endpoint is not in use (0.15): the composition fell back
+   * to the host provider route. Present only with `source: 'host'` on an
+   * endpoint-configured profile, so a configured endpoint never disappears
+   * silently.
+   */
+  endpointFallback?: AnalysisAnalyserFallbackReason;
 }
 
 /** One day's ledger, as the panel's status line renders it. */
@@ -226,7 +248,27 @@ function readDayLedger(db: DatabaseSync, day: string): DayLedger {
  * `model-unset`, and there is no model to name. The id and label ride along
  * only in the named-list shape, so the legacy pair's summary stays the pair.
  */
-function analysisModelSummary(analysis: ResolvedConfig['analysis']): AnalysisModelSummary | undefined {
+function analysisModelSummary(
+  analysis: ResolvedConfig['analysis'],
+  endpointFallback: AnalysisAnalyserFallbackReason | undefined,
+): AnalysisModelSummary | undefined {
+  // A direct endpoint (0.15) is the call path when configured, and it carries
+  // its own model; name it instead of the unused legacy pair. `provider` holds
+  // the endpoint's host (an honest fact, not a made-up provider id) and the
+  // label, when written, is what the panel shows. When the composition could
+  // not use the endpoint, the summary still names it but reports the host
+  // source and the reason, so the panel can explain the fallback.
+  const endpoint = analysis.endpoint;
+  if (endpoint !== undefined) {
+    const summary: AnalysisModelSummary = {
+      provider: endpointHostname(endpoint.baseUrl) || DIRECT_ANALYSIS_PROVIDER,
+      model: endpoint.model,
+      source: endpointFallback === undefined ? 'direct' : 'host',
+    };
+    if (endpoint.label !== undefined) summary.label = endpoint.label;
+    if (endpointFallback !== undefined) summary.endpointFallback = endpointFallback;
+    return summary;
+  }
   const provider = analysis.provider.trim();
   const model = analysis.model.trim();
   if (provider === '' || model === '') return undefined;
@@ -271,7 +313,7 @@ export async function buildAnalysisStatus(input: AnalysisStatusInput): Promise<A
     dailyTokenBudget: input.config.analysis.dailyTokenBudget,
     tokenBudgetExhausted: false,
   };
-  const modelSummary = analysisModelSummary(input.config.analysis);
+  const modelSummary = analysisModelSummary(input.config.analysis, input.endpointFallback);
   if (modelSummary !== undefined) payload.model = modelSummary;
   if (!decision.allowed) payload.reason = decision.reason;
 

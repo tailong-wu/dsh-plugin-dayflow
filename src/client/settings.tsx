@@ -23,10 +23,21 @@
  * @module dsh-plugin-dayflow/client/settings
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 
-import type { SettingsModel, SettingsPatch, SettingsResponse, SettingsSaveResponse } from './data.js';
+import { fetchAnalysisEndpoint, saveAnalysisEndpoint as postAnalysisEndpoint } from './data.js';
+import type {
+  AnalysisEndpointCredential,
+  AnalysisEndpointInfo,
+  AnalysisEndpointSaveBody,
+  AnalysisEndpointSaveResponse,
+  AnalysisEndpointView,
+  SettingsModel,
+  SettingsPatch,
+  SettingsResponse,
+  SettingsSaveResponse,
+} from './data.js';
 import type { Translate } from './format.js';
 
 /** The two read backends a profile can select. */
@@ -657,12 +668,364 @@ export function settingsPatchIsEmpty(patch: SettingsPatch): boolean {
   return Object.keys(patch).length === 0;
 }
 
+/** The provider presets the direct-endpoint card offers, in display order. */
+export type SettingsEndpointProvider = 'custom' | 'deepseek' | 'glm' | 'kimi' | 'openrouter';
+
+/**
+ * One provider preset: the base URL it fills and the model ids it suggests.
+ *
+ * The model list is a suggestion only — the card's model field stays free text,
+ * so a newly released model id never needs a plugin release.
+ */
+export interface SettingsEndpointPreset {
+  /** The select's value. */
+  readonly id: SettingsEndpointProvider;
+  /** The OpenAI-compatible base URL the preset fills; empty for custom. */
+  readonly baseUrl: string;
+  /** Suggested model ids, in display order. */
+  readonly models: readonly string[];
+}
+
+/**
+ * The five presets: the reference project's coding-plan/paas targets, plus the
+ * OpenRouter gateway.
+ *
+ * The base URLs are the migration table's (`docs/PATCH_PLAN_0.15.md` §2.9); only
+ * `custom` leaves the URL to the user, so selecting a preset always names a
+ * target the plugin's probe knows how to call.
+ */
+export const SETTINGS_ENDPOINT_PRESETS: readonly SettingsEndpointPreset[] = [
+  { id: 'custom', baseUrl: '', models: [] },
+  { id: 'deepseek', baseUrl: 'https://api.deepseek.com', models: ['deepseek-v4-pro', 'deepseek-flash'] },
+  {
+    id: 'glm',
+    baseUrl: 'https://open.bigmodel.cn/api/coding/paas/v4',
+    models: ['glm-5.3-flash', 'glm-5.3', 'glm-4.6'],
+  },
+  { id: 'kimi', baseUrl: 'https://api.kimi.com/coding/v1', models: ['k3'] },
+  {
+    id: 'openrouter',
+    baseUrl: 'https://openrouter.ai/api/v1',
+    models: ['deepseek/deepseek-chat', 'moonshotai/kimi-k2', 'z-ai/glm-4.6'],
+  },
+];
+
+/** The most characters an endpoint label may hold, matching the host's bound. */
+export const SETTINGS_ENDPOINT_LABEL_MAX = 80;
+
+/** The locale key naming one preset, for the select and the default label. */
+const SETTINGS_ENDPOINT_PRESET_LABEL_KEYS: Record<SettingsEndpointProvider, string> = {
+  custom: 'settingsEndpointPresetCustom',
+  deepseek: 'settingsEndpointPresetDeepseek',
+  glm: 'settingsEndpointPresetGlm',
+  kimi: 'settingsEndpointPresetKimi',
+  openrouter: 'settingsEndpointPresetOpenrouter',
+};
+
+/**
+ * The locale key naming one preset.
+ * @param preset - the preset id.
+ * @returns the dictionary key for its display name.
+ */
+export function settingsEndpointPresetLabelKey(preset: SettingsEndpointProvider): string {
+  return SETTINGS_ENDPOINT_PRESET_LABEL_KEYS[preset];
+}
+
+/** Trim a base URL the way the host stores it: edges trimmed, trailing slashes dropped. */
+function normalizeSettingsEndpointBaseUrl(baseUrl: string): string {
+  return baseUrl.trim().replace(/\/+$/, '');
+}
+
+/**
+ * Map a base URL back to its preset — the reference project's `providerOf`.
+ *
+ * An empty or unknown URL is `custom`, so a hand-edited profile opens on the
+ * neutral entry instead of claiming to be a preset it is not.
+ * @param baseUrl - the saved or typed base URL.
+ * @returns the matching preset id, or `custom`.
+ */
+export function settingsEndpointPresetOf(baseUrl: string): SettingsEndpointProvider {
+  const normalized = normalizeSettingsEndpointBaseUrl(baseUrl);
+  if (normalized === '') return 'custom';
+  const match = SETTINGS_ENDPOINT_PRESETS.find(
+    (preset) => preset.baseUrl !== '' && preset.baseUrl === normalized,
+  );
+  return match?.id ?? 'custom';
+}
+
+/** The direct-endpoint card's form values; the key is transient and never seeded. */
+export interface SettingsEndpointFormValues {
+  preset: SettingsEndpointProvider;
+  baseUrl: string;
+  model: string;
+  label: string;
+  /** The key the user typed; empty means "keep the stored key". */
+  apiKey: string;
+}
+
+/** A blank card: the state a profile without an endpoint opens on. */
+export function emptySettingsEndpointForm(): SettingsEndpointFormValues {
+  return { preset: 'custom', baseUrl: '', model: '', label: '', apiKey: '' };
+}
+
+/**
+ * Seed the card from the endpoint GET.
+ *
+ * The saved URL maps back to its preset; `endpoint: null` opens the blank custom
+ * card, which is also what "Use host default" leaves behind. The key is always
+ * blank — the host answers only its facts, and the field is a write-only input.
+ * @param view - the endpoint route's GET answer.
+ * @returns the card's initial values.
+ */
+export function settingsEndpointFormValues(view: AnalysisEndpointView): SettingsEndpointFormValues {
+  const endpoint = view.endpoint;
+  if (endpoint === null) return emptySettingsEndpointForm();
+  return {
+    preset: settingsEndpointPresetOf(endpoint.baseUrl),
+    baseUrl: endpoint.baseUrl,
+    model: endpoint.model,
+    label: endpoint.label ?? '',
+    apiKey: '',
+  };
+}
+
+/**
+ * Apply one preset selection to the card.
+ *
+ * The base URL follows the preset. The model keeps the user's value only when it
+ * is one of the preset's suggestions; an empty or foreign model becomes the
+ * first suggestion, which is the reference project's fill rule. Choosing
+ * `custom` keeps the typed URL, model, and label — switching to the neutral
+ * entry never erases a hand-written endpoint. The key field is never touched.
+ * @param values - the card's current values.
+ * @param preset - the preset the select now names.
+ * @param t - the bound translator, for the preset's default label.
+ * @returns the updated card.
+ */
+export function fillSettingsEndpointPreset(
+  values: SettingsEndpointFormValues,
+  preset: SettingsEndpointProvider,
+  t: Translate,
+): SettingsEndpointFormValues {
+  const definition = SETTINGS_ENDPOINT_PRESETS.find((entry) => entry.id === preset);
+  if (definition === undefined || preset === 'custom') return { ...values, preset: 'custom' };
+  const model = values.model.trim();
+  const keepModel = model !== '' && definition.models.includes(model);
+  return {
+    ...values,
+    preset,
+    baseUrl: definition.baseUrl,
+    model: keepModel ? model : (definition.models[0] ?? ''),
+    label: t(settingsEndpointPresetLabelKey(preset)),
+  };
+}
+
+/** Whether a base URL is the absolute credential-free http(s) URL the host accepts. */
+function settingsEndpointBaseUrlValid(baseUrl: string): boolean {
+  try {
+    const url = new URL(baseUrl);
+    return (
+      (url.protocol === 'http:' || url.protocol === 'https:') &&
+      url.hostname !== '' &&
+      url.username === '' &&
+      url.password === '' &&
+      url.search === '' &&
+      url.hash === ''
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** Why the card refused a write; the view renders the copy for it. */
+export type SettingsEndpointFormError =
+  | { kind: 'pair' }
+  | { kind: 'baseUrl' }
+  | { kind: 'label'; max: number };
+
+/**
+ * The copy for one card refusal, in the panel's language.
+ * @param error - the refusal from {@link buildSettingsEndpointRequest}.
+ * @param t - the bound translator.
+ * @returns the message to show beside the card's actions.
+ */
+export function settingsEndpointErrorMessage(error: SettingsEndpointFormError, t: Translate): string {
+  switch (error.kind) {
+    case 'pair':
+      return t('settingsEndpointPairRequired');
+    case 'baseUrl':
+      return t('settingsEndpointInvalidUrl');
+    case 'label':
+      return t('settingsEndpointLabelTooLong', { max: error.max });
+  }
+}
+
+/** The three writes the direct-endpoint card offers. */
+export type SettingsEndpointAction = 'save' | 'clearKey' | 'useDefault';
+
+/** The outcome of {@link buildSettingsEndpointRequest}: a body, or the value that is wrong. */
+export type SettingsEndpointBuildResult =
+  | { readonly ok: true; readonly body: AnalysisEndpointSaveBody }
+  | { readonly ok: false; readonly error: SettingsEndpointFormError };
+
+/**
+ * Build one direct-endpoint POST body from the card.
+ *
+ * `save` sends `baseUrl` and `model` together — both blank is the explicit clear
+ * that returns to the host default — the label as typed (blank removes it), and
+ * the key only when the field is non-empty, because a blank key means "keep the
+ * stored key" on the host. `clearKey` sends only that flag, and `useDefault`
+ * sends the empty pair. The body never carries a `test` field: the route probes
+ * on every save and rejects an unknown body key.
+ * @param action - the button the user pressed.
+ * @param values - the card's current values.
+ * @returns the body, or the field the card can name.
+ */
+export function buildSettingsEndpointRequest(
+  action: SettingsEndpointAction,
+  values: SettingsEndpointFormValues,
+): SettingsEndpointBuildResult {
+  if (action === 'clearKey') return { ok: true, body: { clearKey: true } };
+  if (action === 'useDefault') return { ok: true, body: { baseUrl: '', model: '' } };
+
+  const baseUrl = normalizeSettingsEndpointBaseUrl(values.baseUrl);
+  const model = values.model.trim();
+  if (baseUrl === '' && model === '') return { ok: true, body: { baseUrl: '', model: '' } };
+  if (baseUrl === '' || model === '') return { ok: false, error: { kind: 'pair' } };
+  if (!settingsEndpointBaseUrlValid(baseUrl)) return { ok: false, error: { kind: 'baseUrl' } };
+  const label = values.label.trim();
+  if (label.length > SETTINGS_ENDPOINT_LABEL_MAX) {
+    return { ok: false, error: { kind: 'label', max: SETTINGS_ENDPOINT_LABEL_MAX } };
+  }
+  const apiKey = values.apiKey.trim();
+  return {
+    ok: true,
+    body: { baseUrl, model, label, ...(apiKey === '' ? {} : { apiKey }) },
+  };
+}
+
+/**
+ * Describe the credential facts in one line: presence, the masked preview when
+ * the host offers one, its source, and a read-only warning.
+ *
+ * The key itself never appears — the host answers only
+ * {@link AnalysisEndpointCredential}, and the card must not widen that.
+ * @param credential - the endpoint GET's credential facts.
+ * @param t - the bound translator.
+ * @returns the status line.
+ */
+export function settingsEndpointCredentialText(
+  credential: AnalysisEndpointCredential,
+  t: Translate,
+): string {
+  const line = !credential.configured
+    ? t('settingsEndpointKeyMissing')
+    : credential.masked === undefined || credential.masked === ''
+      ? t('settingsEndpointKeyConfiguredNoMask')
+      : t('settingsEndpointKeyConfigured', { masked: credential.masked });
+  const extras: string[] = [];
+  if (credential.source !== undefined && credential.source !== '') {
+    extras.push(t('settingsEndpointKeySource', { source: credential.source }));
+  }
+  if (credential.writable === false) extras.push(t('settingsEndpointKeyReadOnly'));
+  return extras.length === 0 ? line : `${line} · ${extras.join(' · ')}`;
+}
+
+/**
+ * The API-key field's placeholder: the host's masked echo with the keep-stored
+ * rule, or the prompt when nothing is saved.
+ *
+ * The field is never prefilled, so the key cannot be read back out of the form
+ * and the masked preview is the only echo there is.
+ * @param credential - the endpoint GET's credential facts.
+ * @param t - the bound translator.
+ * @returns the placeholder copy.
+ */
+export function settingsEndpointKeyPlaceholder(
+  credential: AnalysisEndpointCredential,
+  t: Translate,
+): string {
+  if (!credential.configured) return t('settingsEndpointKeyPlaceholderEmpty');
+  if (credential.masked === undefined || credential.masked === '') {
+    return t('settingsEndpointKeyPlaceholderSavedNoMask');
+  }
+  return t('settingsEndpointKeyPlaceholderSaved', { masked: credential.masked });
+}
+
+/**
+ * Name the current call target: the host's provider/model pair, or the direct
+ * endpoint that overrides it.
+ * @param endpoint - the endpoint GET's endpoint, or `null`.
+ * @param t - the bound translator.
+ * @returns the mode line.
+ */
+export function settingsEndpointModeText(endpoint: AnalysisEndpointInfo | null, t: Translate): string {
+  if (endpoint === null) return t('settingsEndpointModeHost');
+  const detail = [endpoint.label, endpoint.baseUrl, endpoint.model]
+    .filter((part): part is string => part !== undefined && part !== '')
+    .join(' · ');
+  return t('settingsEndpointModeCustom', { detail });
+}
+
+/**
+ * Whether the card must render read-only: the profile cannot be written, the
+ * credential service refuses a stored key, or a write is already in flight.
+ *
+ * Disabling the controls keeps the card from spending a probe on a save the
+ * host would refuse.
+ * @param editable - whether the settings profile can be written.
+ * @param credential - the endpoint GET's credential facts.
+ * @param pending - whether an endpoint write is in flight.
+ * @returns whether every control is disabled.
+ */
+export function settingsEndpointLocked(
+  editable: boolean,
+  credential: AnalysisEndpointCredential,
+  pending: boolean,
+): boolean {
+  return !editable || credential.writable === false || pending;
+}
+
+/**
+ * Make an endpoint write failure readable.
+ *
+ * The host's probe failure is already key-redacted and bounded, and the card
+ * never puts the typed key into an error, so the message is shown as-is; a
+ * transport failure falls back to the panel's network copy, and every message is
+ * shortened to one line.
+ * @param cause - the rejected write.
+ * @param t - the bound translator.
+ * @returns the line under the card's actions.
+ */
+export function settingsEndpointFailure(cause: unknown, t: Translate): string {
+  const message = cause instanceof Error ? cause.message : String(cause);
+  const detail = truncateSettingsError(humanize(message, t));
+  return detail === '' ? t('settingsEndpointSaveFailed') : detail;
+}
+
 /** Props the panel body passes to the settings view. */
 export interface SettingsViewProps {
   /** Reads the resolved settings model and whether the profile is writable. */
   loadSettings: (signal?: AbortSignal) => Promise<SettingsResponse>;
   /** Writes one partial settings patch to the profile through the host. */
   saveSettings: (patch: SettingsPatch, signal?: AbortSignal) => Promise<SettingsSaveResponse>;
+  /**
+   * Reads the direct analysis endpoint and its credential facts (0.15).
+   *
+   * Optional so a caller that predates the card still type-checks; the view
+   * falls back to the data module's reader.
+   */
+  loadAnalysisEndpoint?: (signal?: AbortSignal) => Promise<AnalysisEndpointView>;
+  /**
+   * Tests and saves one direct-endpoint change.
+   *
+   * Optional for the same reason as the reader; the view falls back to the data
+   * module's writer.
+   */
+  saveAnalysisEndpoint?: (
+    body: AnalysisEndpointSaveBody,
+    signal?: AbortSignal,
+  ) => Promise<AnalysisEndpointSaveResponse>;
   /** Namespace-bound translation. */
   t: Translate;
 }
@@ -709,21 +1072,39 @@ function SettingsSection(props: { title: string; hint?: string; children: ReactN
   );
 }
 
-/** A text/number field with its label, hint, and error state. */
+/** A text/number/password field with its label, hint, and error state. */
 function SettingsText(props: {
   id: string;
   label: string;
   value: string;
   onChange: (value: string) => void;
   disabled: boolean;
-  type?: 'text' | 'number';
+  type?: 'text' | 'number' | 'password';
   placeholder?: string;
   min?: number;
   max?: number;
+  /** A `datalist` id to attach, for a field that suggests values while staying free text. */
+  list?: string;
+  /** The browser autofill hint; secrets use `new-password` so nothing is prefilled. */
+  autoComplete?: string;
   hint?: string;
   invalid?: boolean;
 }): ReactNode {
-  const { id, label, value, onChange, disabled, type = 'text', placeholder, min, max, hint, invalid } = props;
+  const {
+    id,
+    label,
+    value,
+    onChange,
+    disabled,
+    type = 'text',
+    placeholder,
+    min,
+    max,
+    list,
+    autoComplete,
+    hint,
+    invalid,
+  } = props;
   return (
     <div className="dfp-settings-field">
       <label className="dfp-settings-label" htmlFor={id}>
@@ -739,6 +1120,8 @@ function SettingsText(props: {
         min={type === 'number' ? min : undefined}
         max={type === 'number' ? max : undefined}
         step={type === 'number' ? 1 : undefined}
+        list={list}
+        autoComplete={autoComplete}
         disabled={disabled}
         aria-invalid={invalid === true ? 'true' : undefined}
         onChange={(event) => onChange(event.target.value)}
@@ -842,7 +1225,13 @@ function SettingsModelItem(props: {
  * @param props - the injected readers and translator.
  * @returns the settings view inside the panel.
  */
-export function SettingsView({ loadSettings, saveSettings, t }: SettingsViewProps): ReactNode {
+export function SettingsView({
+  loadSettings,
+  saveSettings,
+  loadAnalysisEndpoint = fetchAnalysisEndpoint,
+  saveAnalysisEndpoint: writeAnalysisEndpoint = postAnalysisEndpoint,
+  t,
+}: SettingsViewProps): ReactNode {
   const [phase, setPhase] = useState<SettingsPhase>('loading');
   const [loadError, setLoadError] = useState('');
   const [nonce, setNonce] = useState(0);
@@ -854,6 +1243,18 @@ export function SettingsView({ loadSettings, saveSettings, t }: SettingsViewProp
   const [saveError, setSaveError] = useState('');
   const [formError, setFormError] = useState<SettingsFormError | undefined>(undefined);
   const [modelDraft, setModelDraft] = useState<SettingsModelDraft>(EMPTY_MODEL_DRAFT);
+  // The direct-endpoint card (0.15) reads and writes its own route, separate from
+  // the settings patch: the endpoint and its key are one atomic write that the
+  // host probes before persisting.
+  const [endpointSummary, setEndpointSummary] = useState<AnalysisEndpointInfo | undefined>(undefined);
+  const [endpointPhase, setEndpointPhase] = useState<SettingsPhase>('loading');
+  const [endpointView, setEndpointView] = useState<AnalysisEndpointView | undefined>(undefined);
+  const [endpointForm, setEndpointForm] = useState<SettingsEndpointFormValues | undefined>(undefined);
+  const [endpointNonce, setEndpointNonce] = useState(0);
+  const [endpointPending, setEndpointPending] = useState<SettingsEndpointAction | undefined>(undefined);
+  const [endpointSaved, setEndpointSaved] = useState(false);
+  const [endpointFailure, setEndpointFailure] = useState('');
+  const endpointAbort = useRef<AbortController | undefined>(undefined);
 
   useEffect(() => {
     // A host that predates the injection leaves the reader unset; say so instead
@@ -874,6 +1275,7 @@ export function SettingsView({ loadSettings, saveSettings, t }: SettingsViewProp
         setValues(seed);
         setInitial(seed);
         setModelDraft(EMPTY_MODEL_DRAFT);
+        setEndpointSummary(answer.settings.analysis.endpoint);
         setStatus('idle');
         setSaveError('');
         setFormError(undefined);
@@ -890,6 +1292,47 @@ export function SettingsView({ loadSettings, saveSettings, t }: SettingsViewProp
     };
     // `t` only renders the failure copy; a locale change remounts the view.
   }, [loadSettings, nonce]);
+
+  useEffect(() => {
+    // The endpoint card reads its own route on mount; a host that predates the
+    // injection leaves the reader unset and the card says so instead of crashing.
+    if (typeof loadAnalysisEndpoint !== 'function') {
+      setEndpointPhase('error');
+      setEndpointFailure(t('settingsEndpointUnavailable'));
+      return;
+    }
+    const controller = new AbortController();
+    setEndpointPhase('loading');
+    setEndpointFailure('');
+    setEndpointSaved(false);
+    loadAnalysisEndpoint(controller.signal).then(
+      (answer) => {
+        if (controller.signal.aborted) return;
+        setEndpointView(answer);
+        setEndpointForm(settingsEndpointFormValues(answer));
+        setEndpointPhase('ready');
+      },
+      (cause: unknown) => {
+        if (controller.signal.aborted) return;
+        setEndpointFailure(truncateSettingsError(humanize(rawMessage(cause), t)));
+        setEndpointPhase('error');
+      },
+    );
+    return () => {
+      controller.abort();
+    };
+    // Retry re-runs the read; `t` only renders the failure copy.
+  }, [loadAnalysisEndpoint, endpointNonce]);
+
+  useEffect(
+    () => () => {
+      // The key field is transient state; aborting the in-flight write on
+      // unmount both stops the request and keeps its handler from touching a
+      // form that no longer exists.
+      endpointAbort.current?.abort();
+    },
+    [],
+  );
 
   /** Apply one form edit and clear the previous result line. */
   const edit = (update: (current: SettingsFormValues) => SettingsFormValues): void => {
@@ -1008,10 +1451,69 @@ export function SettingsView({ loadSettings, saveSettings, t }: SettingsViewProp
     }));
   };
 
+  /** Apply one endpoint-card edit and clear the previous result line. */
+  const editEndpoint = (update: (current: SettingsEndpointFormValues) => SettingsEndpointFormValues): void => {
+    setEndpointForm((current) => (current === undefined ? current : update(current)));
+    setEndpointSaved(false);
+    setEndpointFailure('');
+  };
+
+  /**
+   * Test and save one endpoint-card write.
+   *
+   * The card's three buttons share one path: the pure builder turns the form
+   * into the route's body, the host probes before persisting, and the answer is
+   * the card's new state. A failure keeps the form as typed and shows the host's
+   * redacted message; the key is cleared only by seeding the form from a
+   * successful answer, and the in-flight request is aborted on unmount.
+   */
+  const runEndpointAction = (action: SettingsEndpointAction): void => {
+    if (endpointView === undefined || endpointForm === undefined) return;
+    if (settingsEndpointLocked(editable, endpointView.credential, saving || endpointPending !== undefined)) {
+      return;
+    }
+    const built = buildSettingsEndpointRequest(action, endpointForm);
+    if (!built.ok) {
+      setEndpointSaved(false);
+      setEndpointFailure(settingsEndpointErrorMessage(built.error, t));
+      return;
+    }
+    const controller = new AbortController();
+    endpointAbort.current = controller;
+    setEndpointPending(action);
+    setEndpointSaved(false);
+    setEndpointFailure('');
+    writeAnalysisEndpoint(built.body, controller.signal).then(
+      (answer) => {
+        if (controller.signal.aborted) return;
+        const view: AnalysisEndpointView = { endpoint: answer.endpoint, credential: answer.credential };
+        setEndpointPending(undefined);
+        setEndpointView(view);
+        // Re-seeding drops the typed key after a successful save; the answer's
+        // endpoint is what the form should show until the plugin restarts.
+        setEndpointForm(settingsEndpointFormValues(view));
+        setEndpointSummary(answer.endpoint ?? undefined);
+        setEndpointSaved(true);
+      },
+      (cause: unknown) => {
+        if (controller.signal.aborted) return;
+        setEndpointPending(undefined);
+        setEndpointFailure(settingsEndpointFailure(cause, t));
+      },
+    );
+  };
+
   const weekdayOptions = SETTINGS_WEEKDAYS.map((value) => ({
     value,
     label: t(`settingsWeekday${value.charAt(0).toUpperCase()}${value.slice(1)}`),
   }));
+
+  const endpointCredential = endpointView?.credential;
+  const endpointDisabled =
+    endpointCredential === undefined ||
+    settingsEndpointLocked(editable, endpointCredential, saving || endpointPending !== undefined);
+  const endpointPresetModels =
+    SETTINGS_ENDPOINT_PRESETS.find((preset) => preset.id === endpointForm?.preset)?.models ?? [];
 
   return (
     <div className="dfp-view dfp-settings">
@@ -1231,6 +1733,13 @@ export function SettingsView({ loadSettings, saveSettings, t }: SettingsViewProp
               onChange={(model) => edit((current) => ({ ...current, analysis: { ...current.analysis, model } }))}
             />
           </div>
+          {endpointSummary !== undefined && (
+            <p className="dfp-settings-hint">
+              {t('settingsEndpointSummaryHint', {
+                label: endpointSummary.label ?? endpointSummary.baseUrl,
+              })}
+            </p>
+          )}
           <div className="dfp-settings-field">
             <span className="dfp-settings-label">{t('settingsModels')}</span>
             <p className="dfp-settings-hint">{t('settingsModelsHint')}</p>
@@ -1360,6 +1869,164 @@ export function SettingsView({ loadSettings, saveSettings, t }: SettingsViewProp
               edit((current) => ({ ...current, analysis: { ...current.analysis, localProviders } }))
             }
           />
+          <div className="dfp-settings-subgroup">
+            <h4 className="dfp-settings-subgroup-title">{t('settingsEndpointTitle')}</h4>
+            <p className="dfp-settings-hint">{t('settingsEndpointHint')}</p>
+
+            {endpointPhase === 'loading' && <p className="dfp-settings-hint">{t('loading')}</p>}
+
+            {endpointPhase === 'error' && (
+              <div className="dfp-settings-endpoint-state">
+                <div className="dfp-settings-error" role="alert">
+                  <span className="dfp-settings-error-title">{t('settingsEndpointLoadFailed')}</span>
+                  {endpointFailure !== '' && (
+                    <span className="dfp-settings-error-detail">{endpointFailure}</span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  className="dfp-settings-button"
+                  onClick={() => setEndpointNonce((current) => current + 1)}
+                >
+                  {t('retry')}
+                </button>
+              </div>
+            )}
+
+            {endpointPhase === 'ready' &&
+              endpointView !== undefined &&
+              endpointView.credential !== undefined &&
+              endpointForm !== undefined && (
+                <>
+                  <p
+                    className={`dfp-settings-endpoint-status${
+                      endpointView.endpoint === null ? '' : ' is-direct'
+                    }`}
+                  >
+                    {settingsEndpointModeText(endpointView.endpoint, t)}
+                  </p>
+                  {endpointView.endpoint !== null && (
+                    <p className="dfp-settings-hint">{t('settingsEndpointTakesPrecedence')}</p>
+                  )}
+                  <p className="dfp-settings-hint">
+                    {settingsEndpointCredentialText(endpointView.credential, t)}
+                  </p>
+                  {endpointView.endpoint !== null && !endpointView.credential.configured && (
+                    <p className="dfp-settings-endpoint-warn">{t('settingsEndpointKeyMissingAction')}</p>
+                  )}
+                  {endpointView.credential.writable === false && (
+                    <p className="dfp-settings-endpoint-warn">{t('settingsEndpointReadOnlyAction')}</p>
+                  )}
+                  <SettingsSelect<SettingsEndpointProvider>
+                    id="dfp-settings-endpoint-preset"
+                    label={t('settingsEndpointPreset')}
+                    value={endpointForm.preset}
+                    disabled={endpointDisabled}
+                    options={SETTINGS_ENDPOINT_PRESETS.map((preset) => ({
+                      value: preset.id,
+                      label: t(settingsEndpointPresetLabelKey(preset.id)),
+                    }))}
+                    onChange={(preset) =>
+                      editEndpoint((current) => fillSettingsEndpointPreset(current, preset, t))
+                    }
+                  />
+                  <div className="dfp-settings-grid">
+                    <SettingsText
+                      id="dfp-settings-endpoint-base-url"
+                      label={t('settingsEndpointBaseUrl')}
+                      value={endpointForm.baseUrl}
+                      disabled={endpointDisabled}
+                      placeholder="https://api.deepseek.com"
+                      onChange={(baseUrl) =>
+                        editEndpoint((current) => ({
+                          ...current,
+                          baseUrl,
+                          preset: settingsEndpointPresetOf(baseUrl),
+                        }))
+                      }
+                    />
+                    <SettingsText
+                      id="dfp-settings-endpoint-model"
+                      label={t('settingsEndpointModel')}
+                      value={endpointForm.model}
+                      disabled={endpointDisabled}
+                      placeholder={endpointPresetModels[0] ?? 'model-id'}
+                      list={endpointPresetModels.length === 0 ? undefined : 'dfp-settings-endpoint-models'}
+                      hint={t('settingsEndpointModelHint')}
+                      onChange={(model) => editEndpoint((current) => ({ ...current, model }))}
+                    />
+                  </div>
+                  <datalist id="dfp-settings-endpoint-models">
+                    {endpointPresetModels.map((model) => (
+                      <option key={model} value={model} />
+                    ))}
+                  </datalist>
+                  <SettingsText
+                    id="dfp-settings-endpoint-label"
+                    label={t('settingsEndpointLabel')}
+                    value={endpointForm.label}
+                    disabled={endpointDisabled}
+                    hint={t('settingsEndpointLabelHint')}
+                    onChange={(label) => editEndpoint((current) => ({ ...current, label }))}
+                  />
+                  <SettingsText
+                    id="dfp-settings-endpoint-api-key"
+                    label={t('settingsEndpointApiKey')}
+                    type="password"
+                    autoComplete="new-password"
+                    value={endpointForm.apiKey}
+                    disabled={endpointDisabled}
+                    placeholder={settingsEndpointKeyPlaceholder(endpointView.credential, t)}
+                    hint={t('settingsEndpointKeyStoreHint')}
+                    onChange={(apiKey) => editEndpoint((current) => ({ ...current, apiKey }))}
+                  />
+                  <div className="dfp-settings-endpoint-actions">
+                    <button
+                      type="button"
+                      className="dfp-settings-save"
+                      disabled={endpointDisabled}
+                      onClick={() => runEndpointAction('save')}
+                    >
+                      {endpointPending === 'save'
+                        ? t('settingsEndpointSaving')
+                        : t('settingsEndpointSave')}
+                    </button>
+                    <button
+                      type="button"
+                      className="dfp-settings-button"
+                      disabled={endpointDisabled || !endpointView.credential.configured}
+                      onClick={() => runEndpointAction('clearKey')}
+                    >
+                      {endpointPending === 'clearKey'
+                        ? t('settingsEndpointWorking')
+                        : t('settingsEndpointClearKey')}
+                    </button>
+                    <button
+                      type="button"
+                      className="dfp-settings-button"
+                      disabled={endpointDisabled || endpointView.endpoint === null}
+                      onClick={() => runEndpointAction('useDefault')}
+                    >
+                      {endpointPending === 'useDefault'
+                        ? t('settingsEndpointWorking')
+                        : t('settingsEndpointUseDefault')}
+                    </button>
+                    {endpointSaved && (
+                      <span className="dfp-settings-status is-saved" role="status">
+                        {t('settingsEndpointSaved')}
+                      </span>
+                    )}
+                    {endpointFailure !== '' && (
+                      <span className="dfp-settings-status is-error" role="alert">
+                        {endpointFailure}
+                      </span>
+                    )}
+                  </div>
+                  <p className="dfp-settings-hint">{t('settingsEndpointCodingPlanHint')}</p>
+                  <p className="dfp-settings-hint">{t('settingsEndpointConsentHint')}</p>
+                </>
+              )}
+          </div>
         </SettingsSection>
 
         <SettingsSection title={t('settingsAutomationTitle')}>

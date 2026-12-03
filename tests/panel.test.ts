@@ -18,6 +18,7 @@ import { defaultFramesDirectory, defaultVideosDirectory } from '../src/paths.js'
 import { addMemoryClaim, supersedeMemoryClaim } from '../src/memory.js';
 import {
   PANEL_ACTIVITIES_PATH,
+  PANEL_ANALYSIS_ENDPOINT_PATH,
   PANEL_ANALYSIS_SETUP_PATH,
   PANEL_ANALYSIS_STATUS_PATH,
   PANEL_AUTOMATION_STATUS_PATH,
@@ -329,6 +330,7 @@ test('the day route answers JSON and rejects an impossible date', async () => {
       PANEL_CAPTURE_PAUSE_PATH,
       PANEL_ANALYSIS_STATUS_PATH,
       PANEL_ANALYSIS_SETUP_PATH,
+      PANEL_ANALYSIS_ENDPOINT_PATH,
       PANEL_AUTOMATION_STATUS_PATH,
       PANEL_REVIEW_DECIDE_PATH,
       PANEL_TASK_ATTACH_PATH,
@@ -341,18 +343,18 @@ test('the day route answers JSON and rejects an impossible date', async () => {
     ].sort(),
   );
 
-  // Twenty-eight exact paths carry the twenty-nine routes of this patch: the
-  // settings path owns both a GET and a POST, and every other path owns one
-  // method. The split is thirteen reads and sixteen writes: the card quick-look
-  // read and the media byte read are the newest GETs, and the storage prune its
-  // write.
+  // Twenty-nine exact paths carry the thirty-one routes of this patch: the
+  // settings and analysis-endpoint paths own both a GET and a POST, and every
+  // other path owns one method. The split is fourteen reads and seventeen
+  // writes: the analysis-endpoint read is the newest GET, its save the newest
+  // POST.
   const methodRoutes = [...routes.values()].flatMap((route) =>
     route.methods.map((method) => `${method} ${route.path}`),
   );
-  assert.equal(routes.size, 28);
-  assert.equal(methodRoutes.length, 29);
-  assert.equal(methodRoutes.filter((entry) => entry.startsWith('GET ')).length, 13);
-  assert.equal(methodRoutes.filter((entry) => entry.startsWith('POST ')).length, 16);
+  assert.equal(routes.size, 29);
+  assert.equal(methodRoutes.length, 31);
+  assert.equal(methodRoutes.filter((entry) => entry.startsWith('GET ')).length, 14);
+  assert.equal(methodRoutes.filter((entry) => entry.startsWith('POST ')).length, 17);
 
   // Both quick-look routes are reads: the card media query is a GET, and the
   // byte route it points at is a GET with the same buffered-request registry.

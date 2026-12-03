@@ -81,6 +81,74 @@ test('both dictionaries carry the same keys', () => {
   }
 });
 
+test('the direct-endpoint card copy is in both dictionaries', () => {
+  // Fixed sentences: no placeholder may reach the panel.
+  const fixed = [
+    'settingsEndpointTitle',
+    'settingsEndpointHint',
+    'settingsEndpointCodingPlanHint',
+    'settingsEndpointConsentHint',
+    'settingsEndpointTakesPrecedence',
+    'settingsEndpointModeHost',
+    'settingsEndpointPreset',
+    'settingsEndpointPresetCustom',
+    'settingsEndpointPresetDeepseek',
+    'settingsEndpointPresetGlm',
+    'settingsEndpointPresetKimi',
+    'settingsEndpointPresetOpenrouter',
+    'settingsEndpointBaseUrl',
+    'settingsEndpointModel',
+    'settingsEndpointModelHint',
+    'settingsEndpointLabel',
+    'settingsEndpointLabelHint',
+    'settingsEndpointApiKey',
+    'settingsEndpointKeyPlaceholderEmpty',
+    'settingsEndpointKeyPlaceholderSavedNoMask',
+    'settingsEndpointKeyStoreHint',
+    'settingsEndpointKeyConfiguredNoMask',
+    'settingsEndpointKeyMissing',
+    'settingsEndpointKeyMissingAction',
+    'settingsEndpointReadOnlyAction',
+    'settingsEndpointKeyReadOnly',
+    'settingsEndpointSave',
+    'settingsEndpointSaving',
+    'settingsEndpointWorking',
+    'settingsEndpointSaved',
+    'settingsEndpointClearKey',
+    'settingsEndpointUseDefault',
+    'settingsEndpointLoadFailed',
+    'settingsEndpointSaveFailed',
+    'settingsEndpointUnavailable',
+    'settingsEndpointPairRequired',
+    'settingsEndpointInvalidUrl',
+  ];
+  for (const key of fixed) {
+    assert.ok((EN[key] ?? '').length > 0, `English copy for ${key} is not empty`);
+    assert.ok((ZH[key] ?? '').length > 0, `Chinese copy for ${key} is not empty`);
+    assert.doesNotMatch(EN[key] ?? '', /\{\w+\}/, `English copy for ${key} has no placeholder`);
+    assert.doesNotMatch(ZH[key] ?? '', /\{\w+\}/, `Chinese copy for ${key} has no placeholder`);
+  }
+
+  // The interpolated sentences name every value the panel substitutes.
+  const interpolated: [string, readonly string[]][] = [
+    ['settingsEndpointSummaryHint', ['label']],
+    ['settingsEndpointModeCustom', ['detail']],
+    ['settingsEndpointKeyPlaceholderSaved', ['masked']],
+    ['settingsEndpointKeyConfigured', ['masked']],
+    ['settingsEndpointKeySource', ['source']],
+    ['settingsEndpointLabelTooLong', ['max']],
+  ];
+  for (const [key, placeholders] of interpolated) {
+    for (const dictionary of [EN, ZH]) {
+      const copy = dictionary[key] ?? '';
+      assert.ok(copy.length > 0, `copy for ${key} is not empty`);
+      for (const placeholder of placeholders) {
+        assert.ok(copy.includes(`{${placeholder}}`), `${key} carries {${placeholder}}`);
+      }
+    }
+  }
+});
+
 test('compact durations fit a small ring centre', () => {
   assert.equal(compactDuration(0), '0m');
   assert.equal(compactDuration(28), '28m');

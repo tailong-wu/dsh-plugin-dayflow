@@ -455,6 +455,19 @@ export function buildPanelSettings(runtime: ToolRuntime): PanelSettingsModel {
       maxCallsPerDay: analysis.maxCallsPerDay,
       dailyTokenBudget: analysis.dailyTokenBudget,
       localProviders: [...analysis.localProviders],
+      // The direct endpoint summary (0.15) rides along only when the profile
+      // has a complete one: a legacy profile's snapshot must stay byte-identical
+      // to the pre-0.15 shape, and the API key never appears here — only the
+      // endpoint's base URL, model, and optional label.
+      ...(analysis.endpoint === undefined
+        ? {}
+        : {
+            endpoint: {
+              baseUrl: analysis.endpoint.baseUrl,
+              model: analysis.endpoint.model,
+              ...(analysis.endpoint.label === undefined ? {} : { label: analysis.endpoint.label }),
+            },
+          }),
     },
     automation: {
       enabled: config.automation.enabled,
